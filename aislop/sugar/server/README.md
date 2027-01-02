@@ -223,12 +223,14 @@ sign-in; the POST requires the session and CSRF). The scheme is case-insensitive
 
 | Method and path | Body / query | Response |
 | --- | --- | --- |
-| `GET /` | | Account page (HTML): signed in user, token list, create/revoke token; redirects to `/auth/login` when signed out and OIDC is on |
-| `GET /me` | | `200 { user: { id, email, name, role, bootstrap } }` |
+| `GET /` | | Account page (HTML): signed in user, token list, create/revoke token, sensor account ID form; redirects to `/auth/login` when signed out and OIDC is on |
+| `GET /me` | | `200 { user: { id, email, name, role, bootstrap, accountId } }` (`accountId` is `string \| null`) |
+| `PATCH /me` | `{ accountId: string \| null }` | `200 { user }`; `400 invalid_request` for a missing, non-string or invalid value |
 | `GET /me/tokens` | | `200 { tokens: [{ id, name, createdAt, lastUsedAt, expiresAt }] }` |
 | `POST /me/tokens` | `{ name, expiresInDays? }` | `201 { token, meta: { id, name, createdAt, expiresAt } }`; the token is shown only here |
 | `DELETE /me/tokens/{id}` | | `204`; revokes that token |
 | `POST /me/tokens/revoke-all` | | `200 { revoked }`; revokes every token of the caller |
+| `POST /account/account-id` | form `{ csrf, accountId }` (session only) | `302 /` on save (an empty `accountId` clears it); `400` re-renders the account page with the error; `403` without a session or CSRF token |
 | `POST /auth/logout` | | `204`; ends the session |
 | `GET /me/data` | `?namespace=&since=` | `200 { documents: DataDocument[], now }`; `since` filters `updatedAt > since` (delta sync) |
 | `GET /me/data/{namespace}/{key}` | | `200 DataDocument`, `404` |
@@ -239,6 +241,17 @@ sign-in; the POST requires the session and CSRF). The scheme is case-insensitive
 array, string, number, boolean, null). `namespace` matches `[A-Za-z0-9._-]{1,64}`; `key` matches
 `[A-Za-z0-9._:-]{1,128}`. Limits: value JSON ≤ 64 KiB; ≤ 2000 keys and ≤ 16 MiB total per user.
 `version` starts at 1 and increments on every write; `ifVersion: 0` creates only if absent.
+
+### Sensor account ID
+
+Each user may store their own Lingo account ID (`users.account_id`, nullable) on the account page
+or with `PATCH /me` (`{ "accountId": "<uuid>" }`, `null` to clear). Sugar uses it to derive the
+receiver ID for NFC pairing and takeover: the first 4 ASCII bytes of the account ID read as a
+big-endian uint32, the same derivation as a sensor's `accountId` → `receiverId`. A value must be
+at least 4 ASCII characters (usually the 36-character dashed UUID from the app's debug screen or
+the `customerProfileDetails` GraphQL response) and at most 64; surrounding whitespace is trimmed
+and an empty form submission clears it. The account page form (`POST /account/account-id`) saves
+and redirects to `/`. The value is a public identifier, not a secret, and is never logged.
 
 ### Admin (bearer or session, admin role)
 

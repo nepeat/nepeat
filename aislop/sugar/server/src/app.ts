@@ -53,6 +53,7 @@ export const MAX_VALUE_MGDL = 2000;
 export const MAX_QUALITY = 65_535;
 const MAX_SERIAL = 128;
 const MAX_ACCOUNT_ID = 128;
+const MAX_USER_ACCOUNT_ID = 64;
 const MAX_LABEL = 200;
 const MAX_DEVICE_ID = 128;
 const MAX_DEVICE_NAME = 200;
@@ -107,6 +108,18 @@ export function deriveReceiverId(accountId: string): number | null {
     if (code > 0x7f) return null;
   }
   return accountId.charCodeAt(0) * 0x1000000 + accountId.charCodeAt(1) * 0x10000 + accountId.charCodeAt(2) * 0x100 + accountId.charCodeAt(3);
+}
+
+/** A user's Lingo account ID: null to clear, otherwise at least 4 ASCII characters (like deriveReceiverId). */
+function parseUserAccountId(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== 'string') throw new Invalid('invalid_request', 'accountId must be a string or null');
+  const trimmed = value.trim();
+  if (trimmed.length > MAX_USER_ACCOUNT_ID) {
+    throw new Invalid('invalid_request', `accountId must be at most ${MAX_USER_ACCOUNT_ID} characters`);
+  }
+  if (deriveReceiverId(trimmed) === null) throw new Invalid('invalid_request', 'accountId must be at least 4 ASCII characters');
+  return trimmed;
 }
 
 class Invalid extends Error {
@@ -276,6 +289,7 @@ const publicUser = (user: User) => ({
   name: user.name,
   role: user.role,
   bootstrap: user.bootstrap,
+  accountId: user.accountId,
 });
 
 const safeEqual = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
@@ -693,6 +707,15 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
 
   app.get('/me', requireAccount, (c) => c.json({ user: publicUser(c.get('user')) }));
 
+  app.patch('/me', requireAccount, async (c) => {
+    const body = await readJson(c);
+    if (!('accountId' in body)) throw new Invalid('invalid_request', 'accountId is required (a string or null)');
+    const accountId = parseUserAccountId(body['accountId']);
+    const updated = store.setUserAccountId(c.get('user').id, accountId);
+    if (!updated) return fail(c, 404, 'not_found', 'user not found');
+    return c.json({ user: publicUser(updated) });
+  });
+
   app.get('/me/tokens', requireAccount, (c) => {
     const user = c.get('user');
     return c.json({
@@ -849,6 +872,22 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
     if (!name || name.length > MAX_TOKEN_NAME) return fail(c, 400, 'invalid_request', `name must be 1–${MAX_TOKEN_NAME} characters`);
     const minted = mintToken(c.get('user').id, name, null);
     return c.html(accountPage(c.get('user'), c.get('csrf') ?? '', store.listTokens(c.get('user').id), auth.oidcEnabled, minted.token));
+  });
+
+  app.post('/account/account-id', requireAccount, async (c) => {
+    if (c.get('authKind') !== 'session') return fail(c, 403, 'forbidden', 'use the API to set the account ID with a bearer token');
+    const form = await c.req.parseBody();
+    const raw = typeof form['accountId'] === 'string' ? form['accountId'].trim() : '';
+    let accountId: string | null;
+    try {
+      accountId = raw === '' ? null : parseUserAccountId(raw);
+    } catch (error) {
+      if (!(error instanceof Invalid)) throw error;
+      const user = c.get('user');
+      return c.html(accountPage(user, c.get('csrf') ?? '', store.listTokens(user.id), auth.oidcEnabled, undefined, error.message), 400);
+    }
+    store.setUserAccountId(c.get('user').id, accountId);
+    return c.redirect('/');
   });
 
   app.post('/account/tokens/:id/delete', requireAccount, (c) => {
@@ -1023,6 +1062,7 @@ function accountPage(
   tokens: Array<{ id: string; name: string; createdAt: number; lastUsedAt: number | null; expiresAt: number | null }>,
   oidcEnabled: boolean,
   freshToken?: string,
+  accountIdError?: string,
 ): string {
   const fmt = (value: number | null) => (value === null ? '—' : new Date(value * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
   const rows = tokens
@@ -1056,6 +1096,14 @@ ${freshToken ? `<p>New token (copy it now): <span class="token"><code>${escapeHt
   <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
   <label>New token name <input name="name" maxlength="100" required></label>
   <button type="submit">Create token</button>
+</form>
+<h2>Sensor account ID</h2>
+<p>Your Lingo account ID (the dashed UUID from the app's debug screen). Sugar uses it to derive the receiver ID for NFC pairing and takeover. Leave it empty to clear it.</p>
+${accountIdError ? `<p role="alert">${escapeHtml(accountIdError)}</p>` : ''}
+<form method="post" action="/account/account-id">
+  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
+  <label>Lingo account ID <input name="accountId" maxlength="${MAX_USER_ACCOUNT_ID}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${escapeHtml(user.accountId ?? '')}"></label>
+  <button type="submit">Save</button>
 </form>
 </body>
 </html>`;

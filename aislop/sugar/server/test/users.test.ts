@@ -651,6 +651,146 @@ describe('account page and sessions', () => {
   });
 });
 
+describe('sensor account ID', () => {
+  const ACCOUNT_ID = 'a4210000-1111-2222-3333-444455556666';
+
+  it('sets, reads and clears the account ID with a bearer token', async () => {
+    const t = testApp();
+    const initial = await t.json<{ user: Record<string, unknown> }>('/me');
+    expect(initial.user).toEqual({
+      id: BOOTSTRAP_USER_ID,
+      email: '',
+      name: 'Household',
+      role: 'admin',
+      bootstrap: true,
+      accountId: null,
+    });
+
+    const pat = await t.json<{ token: string }>('/me/tokens', post({ name: 'phone' }));
+    const set = await t.json<{ user: { id: string; accountId: string | null } }>('/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ accountId: ACCOUNT_ID }),
+      auth: pat.token,
+    });
+    expect(set.user).toEqual({ ...initial.user, accountId: ACCOUNT_ID });
+    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: pat.token })).toMatchObject({ user: { accountId: ACCOUNT_ID } });
+    expect(await t.json<{ user: { accountId: string | null } }>('/me')).toMatchObject({ user: { accountId: ACCOUNT_ID } });
+
+    // Surrounding whitespace is trimmed; the legacy token and a PAT see the same user.
+    const trimmed = await t.json<{ user: { accountId: string | null } }>('/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ accountId: `  ${ACCOUNT_ID}  ` }),
+    });
+    expect(trimmed.user.accountId).toBe(ACCOUNT_ID);
+
+    const cleared = await t.json<{ user: { accountId: string | null } }>('/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ accountId: null }),
+    });
+    expect(cleared.user.accountId).toBeNull();
+    expect(await t.json<{ user: { accountId: string | null } }>('/me')).toMatchObject({ user: { accountId: null } });
+  });
+
+  it('rejects invalid account ID values and keeps the stored one', async () => {
+    const t = testApp();
+    await t.json('/me', { method: 'PATCH', body: JSON.stringify({ accountId: ACCOUNT_ID }) });
+    const bad: unknown[] = [{}, { accountId: undefined }, { accountId: 123 }, { accountId: true }, { accountId: ['abcd'] }, { accountId: '' }, { accountId: '   ' }, { accountId: 'abc' }, { accountId: 'aé12' }, { accountId: 'a'.repeat(65) }];
+    for (const body of bad) {
+      const response = await t.request('/me', { method: 'PATCH', body: JSON.stringify(body) });
+      expect(response.status, JSON.stringify(body)).toBe(400);
+      expect(((await response.json()) as { error: { code: string } }).error.code).toBe('invalid_request');
+    }
+    expect((await t.request('/me', { method: 'PATCH', body: '{' })).status).toBe(400);
+    expect(await t.json<{ user: { accountId: string | null } }>('/me')).toMatchObject({ user: { accountId: ACCOUNT_ID } });
+    // The 64-character cap is inclusive.
+    const max = await t.json<{ user: { accountId: string | null } }>('/me', { method: 'PATCH', body: JSON.stringify({ accountId: 'a'.repeat(64) }) });
+    expect(max.user.accountId).toBe('a'.repeat(64));
+  });
+
+  it('is per user and works over a session with CSRF', async () => {
+    const { t, idp } = await oidcApp(['owner@example.org', 'partner@example.org']);
+    const ownerCookie = await signIn(t, 'owner@example.org', idp);
+    const partnerCookie = await signIn(t, 'partner@example.org', idp);
+    const ownerCsrf = await csrfFromPage(t, ownerCookie);
+    const partnerCsrf = await csrfFromPage(t, partnerCookie);
+
+    const set = await t.json<{ user: { accountId: string | null } }>('/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ accountId: ACCOUNT_ID }),
+      auth: null,
+      headers: { cookie: ownerCookie, 'x-csrf-token': ownerCsrf },
+    });
+    expect(set.user.accountId).toBe(ACCOUNT_ID);
+    // The partner is unaffected and cannot change the owner's value.
+    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: null, headers: { cookie: partnerCookie } })).toMatchObject({ user: { accountId: null } });
+    const partnerSet = await t.json<{ user: { accountId: string | null } }>('/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ accountId: 'b9990000-1111-2222-3333-444455556666' }),
+      auth: null,
+      headers: { cookie: partnerCookie, 'x-csrf-token': partnerCsrf },
+    });
+    expect(partnerSet.user.accountId).toBe('b9990000-1111-2222-3333-444455556666');
+    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: null, headers: { cookie: ownerCookie } })).toMatchObject({ user: { accountId: ACCOUNT_ID } });
+
+    // A session mutation needs the CSRF token or same-origin.
+    expect((await t.request('/me', { method: 'PATCH', body: JSON.stringify({ accountId: null }), auth: null, headers: { cookie: ownerCookie } })).status).toBe(403);
+    const sameOrigin = await t.json<{ user: { accountId: string | null } }>('/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ accountId: null }),
+      auth: null,
+      headers: { cookie: ownerCookie, origin: PUBLIC_URL },
+    });
+    expect(sameOrigin.user.accountId).toBeNull();
+  });
+
+  it('saves and clears from the account page form and shows the current value', async () => {
+    const { t, idp } = await oidcApp(['owner@example.org']);
+    const cookie = await signIn(t, 'owner@example.org', idp);
+    const csrf = await csrfFromPage(t, cookie);
+    const page = await t.request('/', { auth: null, headers: { cookie } });
+    const html = await page.text();
+    expect(html).toContain('Sensor account ID');
+    expect(html).toContain('action="/account/account-id"');
+    expect(html).toContain('name="accountId"');
+    expect(html).toContain('NFC pairing');
+
+    const form = (fields: Record<string, string>) => ({
+      method: 'POST',
+      auth: null,
+      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields).toString(),
+    });
+    const saved = await t.request('/account/account-id', { ...form({ accountId: ACCOUNT_ID, csrf }), redirect: 'manual' });
+    expect(saved.status).toBe(302);
+    expect(saved.headers.get('location')).toBe('/');
+    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: null, headers: { cookie } })).toMatchObject({ user: { accountId: ACCOUNT_ID } });
+    const after = await (await t.request('/', { auth: null, headers: { cookie } })).text();
+    expect(after).toContain(`value="${ACCOUNT_ID}"`);
+
+    // An invalid value re-renders the page with an error and leaves the stored value alone.
+    const invalid = await t.request('/account/account-id', form({ accountId: 'abc', csrf }));
+    expect(invalid.status).toBe(400);
+    expect(await invalid.text()).toContain('at least 4 ASCII characters');
+    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: null, headers: { cookie } })).toMatchObject({ user: { accountId: ACCOUNT_ID } });
+
+    // An empty submission clears it.
+    const cleared = await t.request('/account/account-id', { ...form({ accountId: '', csrf }), redirect: 'manual' });
+    expect(cleared.status).toBe(302);
+    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: null, headers: { cookie } })).toMatchObject({ user: { accountId: null } });
+
+    // The form route needs the CSRF token and a session, and refuses bearer tokens.
+    expect((await t.request('/account/account-id', form({ accountId: ACCOUNT_ID }))).status).toBe(403);
+    const bearer = await t.request('/account/account-id', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ accountId: ACCOUNT_ID, csrf }).toString(),
+    });
+    expect(bearer.status).toBe(403);
+    expect((await t.request('/account/account-id', { method: 'POST', auth: null, headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ accountId: ACCOUNT_ID, csrf }).toString() })).status).toBe(401);
+    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: null, headers: { cookie } })).toMatchObject({ user: { accountId: null } });
+  });
+});
+
 describe('storage migration', () => {
   it('backfills existing single-user rows into the bootstrap user without loss', async () => {
     const { DatabaseSync } = await import('node:sqlite');
@@ -702,6 +842,32 @@ describe('storage migration', () => {
       { sensorSerial: 'SERIAL-OLD', userId: BOOTSTRAP_USER_ID, valueMgdl: 123.5, measuredAt: 1700000060, kind: 'realtime', lifeCount: 1, quality: null },
     ]);
     expect(store.getLease('SERIAL-OLD', 1700000200)).toMatchObject({ deviceId: 'phone-1' });
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('adds users.account_id when upgrading a database created before the column existed', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'sugar-migrate-account-'));
+    const file = join(dir, 'sugar.sqlite');
+    // A current-schema (v3) database: create it with Store, then drop the column and roll back user_version.
+    const first = new Store(file);
+    first.ensureBootstrapUser(NOW);
+    first.createUser({ id: 'u_existing', email: 'existing@example.org', name: 'Existing', role: 'member', issuer: ISSUER, subject: 'existing' }, NOW);
+    first.close();
+    const db = new DatabaseSync(file);
+    db.exec('ALTER TABLE users DROP COLUMN account_id; PRAGMA user_version = 3;');
+    db.close();
+
+    const store = new Store(file);
+    const existing = store.getUser('u_existing')!;
+    expect(existing.accountId).toBeNull();
+    expect(store.setUserAccountId('u_existing', 'a4210000-1111-2222-3333-444455556666')?.accountId).toBe('a4210000-1111-2222-3333-444455556666');
+    expect(store.setUserAccountId('u_existing', null)?.accountId).toBeNull();
+    expect(store.setUserAccountId('u_missing', 'abcd')).toBeNull();
     store.close();
     rmSync(dir, { recursive: true, force: true });
   });
