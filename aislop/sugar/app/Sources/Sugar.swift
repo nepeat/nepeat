@@ -93,7 +93,7 @@ struct Dashboard: View {
               .background(Color.surface, in: Capsule())
           }
         }.padding(.vertical, 6)
-        if !model.demo, model.server == nil {
+        if model.signedOut {
           VStack(alignment: .leading, spacing: 10) {
             Label(
               model.signInPrompt ?? "Sign in to your server in Settings to see readings.",
@@ -101,7 +101,7 @@ struct Dashboard: View {
             Button("Sign in") { model.tab = 2 }.bold()
           }.panel()
         }
-        if let error = model.error {
+        if let error = model.error, !model.signedOut {
           VStack(alignment: .leading, spacing: 10) {
             Label(error, systemImage: "exclamationmark.circle")
             HStack {
@@ -193,7 +193,7 @@ struct Dashboard: View {
           }
         } else if model.loading {
           ProgressView("Loading readings").frame(maxWidth: .infinity, minHeight: 300)
-        } else if model.error == nil {
+        } else if model.error == nil, !model.signedOut {
           ContentUnavailableView {
             Label("No sensors yet", systemImage: "sensor")
           } actions: {

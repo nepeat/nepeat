@@ -356,12 +356,19 @@ final class SugarTests: XCTestCase {
     model.demo = false
     model.server = saved
     model.user = DeviceSignIn.User(id: "u1", email: "a@b.c", name: "n", role: "admin")
-    // A 401 on GET /sensors clears the stored credential and prompts sign-in.
+    // A 401 on GET /sensors clears the stored credential and prompts sign-in;
+    // the dashboard shows only the sign-in panel, not an error panel too.
     await model.refresh()
     XCTAssertNil(credentials.stored)
     XCTAssertNil(model.server)
     XCTAssertNil(model.user)
-    XCTAssertEqual(model.signInPrompt, "Your sign-in expired. Sign in again in Settings.")
+    XCTAssertTrue(model.signedOut)
+    XCTAssertEqual(model.signInPrompt, "Sign in to your server in Settings to see readings.")
+    XCTAssertNil(model.error)
+    // Refreshing while signed out keeps a single prompt and no error.
+    await model.refresh()
+    XCTAssertNil(model.error)
+    XCTAssertTrue(model.signedOut)
     XCTAssertFalse(model.handleUnauthorized(Problem("offline")))
     // Expired credential is cleared before any request is made.
     try credentials.save(saved)
@@ -370,12 +377,15 @@ final class SugarTests: XCTestCase {
     model.expireCredentialIfNeeded(at: now + 90_000)
     XCTAssertNil(credentials.stored)
     XCTAssertNil(model.server)
-    XCTAssertNotNil(model.signInPrompt)
+    XCTAssertTrue(model.signedOut)
+    XCTAssertEqual(model.signInPrompt, "Your sign-in expired. Sign in again in Settings.")
+    XCTAssertNil(model.error)
     // Sign-in stores the device credential again and clears the prompt.
     try model.signedIn(
       server: saved, user: DeviceSignIn.User(id: "u1", email: nil, name: nil, role: nil))
     XCTAssertEqual(credentials.stored?.token, "sgr_device")
     XCTAssertNil(model.signInPrompt)
+    XCTAssertFalse(model.signedOut)
   }
 }
 

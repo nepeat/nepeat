@@ -116,17 +116,20 @@ enum HealthAccess {
   }
 
   /// Clears the device credential and asks for device sign-in again.
-  func requireSignIn() {
+  func requireSignIn(
+    prompt: String = "Sign in to your server in Settings to see readings."
+  ) {
     if let address = server?.address, !address.isEmpty { serverAddress = address }
     Model.credentials.clear()
     server = nil
     user = nil
-    signInPrompt = "Your sign-in expired. Sign in again in Settings."
+    signInPrompt = prompt
     reset(clearSensors: true)
   }
 
   /// Handles a rejected credential on any API call. Returns true when the
-  /// error was a 401 and the credential has been cleared.
+  /// error was a 401 and the credential has been cleared. The prompt stays
+  /// neutral: a 401 also covers a credential revoked on the server.
   @discardableResult func handleUnauthorized(_ error: Error) -> Bool {
     guard let failure = error as? API.APIError, failure.isUnauthorized else { return false }
     requireSignIn()
@@ -136,9 +139,13 @@ enum HealthAccess {
   /// Clears the credential when its recorded expiry has passed.
   @discardableResult func expireCredentialIfNeeded(at timestamp: Int) -> Bool {
     guard let expiresAt = server?.expiresAt, expiresAt <= timestamp else { return false }
-    requireSignIn()
+    requireSignIn(prompt: "Your sign-in expired. Sign in again in Settings.")
     return true
   }
+
+  /// True when the app cannot call the server because there is no credential;
+  /// the dashboard shows one sign-in panel instead of an error panel.
+  var signedOut: Bool { !demo && server == nil }
 
   func scheduleReminder(for sensor: Sensor) async {
     guard !demo else { return }
@@ -239,7 +246,8 @@ enum HealthAccess {
           asked: healthAsked, saveSucceeded: savedHealth, saveDenied: healthDenied)
         healthStatus = HealthAccess.title(healthState)
         guard let server else {
-          throw Problem(signInPrompt ?? "Sign in to your server in Settings to see readings.")
+          error = nil
+          return
         }
         let api = Model.api(server)
         let list: [Sensor]
