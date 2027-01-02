@@ -10,23 +10,59 @@ the Vault access and the rule that lets Traefik reach the app are in megarepo
 ArgoCD gives up on a failed deploy after a few minutes and only retries on the next commit, so merge
 these in megarepo first:
 
+### Namespace — why it cannot be created here
+
+The AppProject for this repository (`argocd/projects/nepeat.yaml` in megarepo) has **no**
+`clusterResourceWhitelist`, so cluster-scoped kinds are refused outright, and its
+`namespaceResourceWhitelist` lists only ConfigMap, PersistentVolumeClaim, Service, Deployment,
+StatefulSet, CronJob, Job, CiliumNetworkPolicy, Ingress, NetworkPolicy, ObjectBucketClaim,
+VMPodScrape, Cluster, VaultStaticSecret, IngressRoute, Middleware (plus Pod and ReplicaSet so ArgoCD
+shows their children). A Namespace manifest in this folder would fail the sync — and the file's
+comment forbids whitelisting Namespace/ServiceAccount/RBAC on purpose: a Namespace sets its own PSA
+level, and anyone who can merge here would then control it. The ApplicationSet sets no
+`CreateNamespace` sync option either. So there is no supported way to create the namespace from this
+kustomization; the one-file megarepo change below is the way (it also fixes the PSA level to
+`restricted`, which this pod satisfies).
+
 1. **Namespace** `nepeat-sugar`: add `argocd/apps/infra/namespace/sea1/nepeat-sugar.yaml` (copy
    `nepeat-binventory.yaml`: `kubernetes.io/metadata.name: nepeat-sugar`, `pod-security.kubernetes.io/enforce: restricted`
    and the warn/audit labels) and list it in `argocd/apps/infra/namespace/sea1/kustomization.yaml`.
-2. **Vault access**: add `argocd/apps/infra/vault/sea1/nepeat-sugar.yaml` with a ServiceAccount
-   `sugar` (no token automount) and a `VaultAuth` named `sugar` in namespace `nepeat-sugar`
-   (`vaultConnectionRef: vault/default`, `mount: kubernetes-sea1`, `role: vso-nepeat-sugar`,
-   `serviceAccount: sugar`, `audiences: [vault]`), listed in `argocd/apps/infra/vault/sea1/kustomization.yaml`.
-   Do not use `vso-auth`.
+
+### Vault access (megarepo, before the secret can be projected)
+
+2. **ServiceAccount + VaultAuth**: add `argocd/apps/infra/vault/sea1/nepeat-sugar.yaml` with a
+   ServiceAccount `sugar` (no token automount) and a `VaultAuth` named `sugar` in namespace
+   `nepeat-sugar` (`vaultConnectionRef: vault/default`, `mount: kubernetes-sea1`,
+   `role: vso-nepeat-sugar`, `serviceAccount: sugar`, `audiences: [vault]`), listed in
+   `argocd/apps/infra/vault/sea1/kustomization.yaml`. Do not name it `vso-auth`: that name would let
+   the shared `k8s-read` role read every app's secrets, and a ValidatingAdmissionPolicy
+   (`nepeat-vso-auth-policy.yaml`) refuses it in `nepeat-*` namespaces.
 3. **Vault policy and role**: add `infrastructure/vault/policy-vso-sea1-nepeat-sugar.hcl`:
    `path "secret/data/app/sugar" { capabilities = ["read"] }` (and `/app/sugar/*` if the secret is
    split), then in `infrastructure/vault/setup.sh`:
    `vault policy write vso-sea1-nepeat-sugar policy-vso-sea1-nepeat-sugar.hcl` and
    `vault write auth/kubernetes-sea1/role/vso-nepeat-sugar bound_service_account_names=sugar bound_service_account_namespaces=nepeat-sugar audience=vault token_policies=vso-sea1-nepeat-sugar token_ttl=1h token_max_ttl=1h`.
-4. **Traefik egress**: in `argocd/apps/infra/traefik/sea1/proxy-networkpolicy.yaml`, add
+   The policy must stay scoped to `secret/data/app/sugar` only.
+4. **Keep sugar out of the shared `k8s-read` policy**: `infrastructure/vault/policy-k8s-read.hcl`
+   grants `secret/data/app/*` read to the shared `vso-auth` logins and currently denies
+   `app/papers`, `app/binventory`, `app/wiki` and `app/dokuwiki` explicitly (megarepo#990). Add the
+   same deny block for sugar, so the shared role cannot read it:
+
+   ```hcl
+   # Sugar's own secrets: only vso-nepeat-sugar.
+   path "secret/data/app/sugar" {
+     capabilities = ["deny"]
+   }
+
+   path "secret/data/app/sugar/*" {
+     capabilities = ["deny"]
+   }
+   ```
+
+5. **Traefik egress**: in `argocd/apps/infra/traefik/sea1/proxy-networkpolicy.yaml`, add
    `{ io.kubernetes.pod.namespace: nepeat-sugar, app: sugar }` to the `toEndpoints` list that allows
    port 8080 (next to `nepeat-binventory/binventory` and `nepeat-papers/papers-api`).
-5. **Authentik application**: add `terraform/auth/authentik/app-sugar/app.tf` (copy `app-inventory/app.tf`):
+6. **Authentik application**: add `terraform/auth/authentik/app-sugar/app.tf` (copy `app-inventory/app.tf`):
    - `authentik_application` name `Sugar`, slug `sugar`, `meta_launch_url = "https://sugar.owo.me"`.
    - `authentik_provider_oauth2` name `sugar`, `client_id = "sugar"`, a random 48-character
      `client_secret` written to Vault at `secret/infra/authentik-sugar` (not below `secret/app`, which
@@ -42,21 +78,44 @@ these in megarepo first:
    - `authentik_policy_binding`: owner-only first (`data.authentik_user.owner`), like inventory and
      wiki. To let a second person in, add a binding or leave the group binding open and rely on
      sugar's allowlist (`FIRST_USER_EMAILS` and `/admin/allowed-emails`).
-6. **Vault keys** at `secret/app/sugar` (KV v2 on the `secret` mount; every key becomes an
-   environment variable through `sugar-secrets`, a change restarts the pod within about a minute):
 
-   | Key | Value |
-   | --- | --- |
-   | `OIDC_ISSUER` | `https://auth.generalprogramming.org/application/o/sugar/` (trailing slash) |
-   | `OIDC_CLIENT_ID` | `sugar` |
-   | `OIDC_CLIENT_SECRET` | the provider secret from `secret/infra/authentik-sugar` |
-   | `OIDC_TRUST_EMAILS` | `1` (Authentik reports `email_verified: false`; people cannot change their own email there) |
-   | `FIRST_USER` | the first admin's display name |
-   | `FIRST_USER_EMAILS` | comma-separated emails allowed to sign in; the first becomes admin |
-   | `SUGAR_TOKEN` | optional legacy household bearer token, kept so the existing app configuration works; unset it after the phone moves to a PAT |
+### Populating `secret/app/sugar`
 
-   Do not commit any of these values. `PUBLIC_URL`, `SUGAR_DB`, `VM_URL`, `METRICS_PORT` and
-   `OIDC_TRUST_EMAILS` are set in `deployment.yaml`; `PUBLIC_URL` is `https://sugar.owo.me`.
+KV v2 on the `secret` mount, path `app/sugar`. Every key becomes an environment variable through the
+`sugar-secrets` `VaultStaticSecret` (`vaultAuthRef: sugar` in `secret.yaml`); a change restarts the
+pod within about a minute. Who can write it: a Vault token with write access to `secret/app/sugar`
+(an operator/admin token, not the app's own `vso-nepeat-sugar` role, which is read-only). Who can
+read it: the `vso-nepeat-sugar` role (via the `sugar` ServiceAccount once step 2 exists), and the
+shared `k8s-read` role until step 4's deny block lands.
+
+| Key | Value | Where it comes from |
+| --- | --- | --- |
+| `OIDC_ISSUER` | `https://auth.generalprogramming.org/application/o/sugar/` (trailing slash) | Fixed by the Authentik application slug (step 6) |
+| `OIDC_CLIENT_ID` | `sugar` | Set in the Terraform provider (step 6) |
+| `OIDC_CLIENT_SECRET` | the provider's secret | `bao kv get -field=client_secret secret/infra/authentik-sugar` after the Terraform apply creates it |
+| `OIDC_TRUST_EMAILS` | `1` | Authentik reports `email_verified: false`; people cannot change their own email there |
+| `FIRST_USER` | first admin's display name | Chosen by nepeat (like binventory's) |
+| `FIRST_USER_EMAILS` | comma-separated emails; the first becomes admin | Authentik addresses allowed to sign in |
+| `SUGAR_TOKEN` | optional legacy household bearer token | `openssl rand -hex 32`; keep so the existing app configuration works, unset after the phone moves to a PAT |
+
+With a `bao` (or `vault`) login that can write the path:
+
+```sh
+bao kv put secret/app/sugar \
+  OIDC_ISSUER='https://auth.generalprogramming.org/application/o/sugar/' \
+  OIDC_CLIENT_ID='sugar' \
+  OIDC_CLIENT_SECRET="$(bao kv get -field=client_secret secret/infra/authentik-sugar)" \
+  OIDC_TRUST_EMAILS='1' \
+  FIRST_USER='<first admin name>' \
+  FIRST_USER_EMAILS='<email1>,<email2>' \
+  SUGAR_TOKEN="$(openssl rand -hex 32)"
+```
+
+(`vault kv put secret/app/sugar …` is the same shape.) Check what landed with
+`bao kv get secret/app/sugar`. Do not commit any of these values; `PUBLIC_URL`, `SUGAR_DB`,
+`VM_URL` and `METRICS_PORT` are set in `deployment.yaml` (`PUBLIC_URL` is `https://sugar.owo.me`).
+
+A preflight script for both checks lives at `preflight.sh` in this folder.
 
 ## What this folder creates
 
@@ -83,9 +142,8 @@ these in megarepo first:
 `.github/workflows/sugar.yml` runs lint, typecheck, tests and an image smoke test, then pushes
 `ghcr.io/nepeat/nepeat/sugar-server:sha-<short>` and `:latest` on master. Put the short sha and
 digest in `newTag` in `kustomization.yaml` and merge; ArgoCD rolls it out. The `image:` line is
-pinned with `images:` in `kustomization.yaml`. The tag `awaiting-first-release` in this folder is
-intentionally not a published image; replace it with the first pinned `sha-<short>@sha256:<digest>`
-before the folder first syncs.
+pinned with `images:` in `kustomization.yaml` as `sha-<short>@sha256:<digest>`, currently
+`sha-9481ef6` (the first published image).
 
 Schema migrations run in code at startup. The first start on the existing single-token database
 moves all sensors, leases and readings to the `household` bootstrap user; the first allowed OIDC
