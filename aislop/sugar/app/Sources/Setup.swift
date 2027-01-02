@@ -10,70 +10,55 @@ struct Sensors: View {
   @State private var ending: Sensor?
   var body: some View {
     NavigationStack {
-      ScrollView {
-        VStack(spacing: 14) {
-          if model.demo {
-            Text("Demo sensors • Sample data only").font(.subheadline).foregroundStyle(Color.quiet)
-          }
-          if let error = model.error { Text(error).panel() }
-          ForEach(model.sensors) { sensor in
-            Button {
-              model.selected = sensor.id
-              model.reset()
-              model.tab = 0
-            } label: {
-              VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                  Image(systemName: "sensor.fill").font(.title2)
-                    .foregroundStyle(.black).frame(width: 44, height: 44)
-                    .background(Color.gold, in: Circle())
-                  VStack(alignment: .leading, spacing: 3) {
-                    Text(sensor.title).font(.headline)
-                    Text(sensor.serial).font(.subheadline.monospaced()).foregroundStyle(Color.quiet)
-                  }
-                  Spacer()
-                  if model.selected == sensor.id {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.leaf)
-                  }
-                }
-                Divider()
-                HStack {
-                  Text(sensor.phase(at: model.now).title).bold().foregroundStyle(
-                    sensor.state == "active" ? Color.leaf : Color.quiet)
-                  Spacer()
-                  Text(
-                    "Started \(Date(timeIntervalSince1970: Double(sensor.activationTime)).formatted(date: .abbreviated, time: .omitted))"
-                  )
-                }.font(.subheadline).foregroundStyle(Color.quiet)
-                if sensor.state == "active" {
-                  Text("Estimated end: \(sensor.endDate.formatted())").font(.footnote)
-                    .foregroundStyle(Color.quiet)
-                }
-                if let last = sensor.lastReadingAt {
-                  Text("Last reading: \(Date(timeIntervalSince1970: Double(last)).formatted())")
-                    .font(.footnote)
-                }
+      GeometryReader { geometry in
+        let wide = geometry.size.width >= Layout.wideThreshold
+        ScrollView {
+          VStack(spacing: 14) {
+            if model.demo {
+              Text("Demo sensors • Sample data only").font(.subheadline).foregroundStyle(Color.quiet)
+            }
+            if let error = model.error {
+              HStack(spacing: 16) {
+                Text(error)
+                Spacer(minLength: 0)
+                Button("Try again") { Task { await model.refresh() } }.bold()
+                  .frame(minHeight: 44)
               }.panel()
             }
-          }
-          if let sensor = model.sensor, !model.demo, sensor.state == "active" {
-            VStack(alignment: .leading, spacing: 14) {
-              Text(sensor.title).font(.headline)
-              if sensor.endDate > Date() {
-                Button("Remind me at estimated end") {
-                  Task { await model.scheduleReminder(for: sensor) }
-                }
+            if wide {
+              HStack(alignment: .top, spacing: 16) {
+                VStack(spacing: 14) {
+                  if model.sensors.isEmpty { emptyList }
+                  ForEach(model.sensors) { sensor in
+                    sensorCard(sensor, showsFacts: false)
+                  }
+                }.frame(width: Layout.sensorWidth, alignment: .top)
+                VStack(spacing: 14) {
+                  if let sensor = model.sensor {
+                    VStack(alignment: .leading, spacing: 16) {
+                      Text(sensor.title).font(.title2.bold())
+                      sensorFacts(sensor)
+                    }.panel()
+                  }
+                  sensorActions(titled: false)
+                  if runner.showsReader(model: model) {
+                    DiagnosticsPanel(runner: runner)
+                  }
+                }.frame(maxWidth: .infinity, alignment: .top)
               }
-              if let status = model.reminderStatus { Text(status).font(.footnote) }
-              Button("Mark sensor ended", role: .destructive) { ending = sensor }.disabled(
-                model.ending)
-            }.panel()
-          }
-          if runner.showsReader(model: model) {
-            DiagnosticsPanel(runner: runner)
-          }
-        }.padding()
-      }.background(Color.ground).navigationTitle("Sensors").refreshable { await model.refresh() }
+            } else {
+              if model.sensors.isEmpty { emptyList }
+              ForEach(model.sensors) { sensor in
+                sensorCard(sensor, showsFacts: true)
+              }
+              sensorActions(titled: true)
+              if runner.showsReader(model: model) {
+                DiagnosticsPanel(runner: runner)
+              }
+            }
+          }.padding()
+        }.background(Color.ground).navigationTitle("Sensor").refreshable { await model.refresh() }
+      }
         .toolbar {
           Menu {
             Button {
@@ -107,6 +92,97 @@ struct Sensors: View {
         } message: { _ in
           Text("Existing readings are kept. This does not stop the physical sensor.")
         }
+    }
+  }
+
+  private var emptyList: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(model.signedOut ? "Signed out" : "No sensors").font(.headline)
+      if model.signedOut {
+        Button("Sign in") { model.tab = 2 }.bold().frame(minHeight: 44)
+      } else {
+        Text("Tap + to add one.").font(.subheadline).foregroundStyle(Color.quiet)
+      }
+    }.panel()
+  }
+
+  private func sensorCard(_ sensor: Sensor, showsFacts: Bool) -> some View {
+    Button {
+      guard model.selected != sensor.id else { return }
+      model.selected = sensor.id
+      model.reset()
+    } label: {
+      VStack(alignment: .leading, spacing: 16) {
+        HStack(spacing: 12) {
+          Image(systemName: "sensor.fill").font(.title2)
+            .foregroundStyle(.black).frame(width: 44, height: 44)
+            .background(Color.gold, in: Circle())
+            .dynamicTypeSize(.large)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(sensor.title).font(.headline)
+            Text(sensor.serial).font(.subheadline.monospaced()).foregroundStyle(Color.quiet)
+          }
+          Spacer()
+          if model.selected == sensor.id {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.leaf)
+          }
+        }
+        if showsFacts {
+          Divider()
+          sensorFacts(sensor)
+        }
+      }.panel()
+    }.buttonStyle(.plain)
+      .accessibilityAddTraits(model.selected == sensor.id ? .isSelected : [])
+  }
+
+  private func sensorFacts(_ sensor: Sensor) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Text(sensor.phase(at: model.now).title).bold().foregroundStyle(
+          sensor.state == "active" ? Color.leaf : Color.quiet)
+        Spacer()
+        Text("Started \(FriendlyDate.day(sensor.activationTime))")
+      }.font(.subheadline)
+      if sensor.state == "active", sensor.endDate > Date() {
+        Text("Ends \(FriendlyDate.day(sensor.endDate))").font(.footnote)
+      }
+      if let last = sensor.lastReadingAt {
+        Text("Last reading \(FriendlyDate.ago(last, now: model.now).lowercased())").font(.footnote)
+      }
+    }.foregroundStyle(Color.quiet)
+  }
+
+  /// Reminder and end actions for the selected sensor.
+  @ViewBuilder private func sensorActions(titled: Bool) -> some View {
+    if let sensor = model.sensor, !model.demo, sensor.state == "active" {
+      VStack(alignment: .leading, spacing: 14) {
+        if titled { Text(sensor.title).font(.headline) }
+        if sensor.endDate > Date() {
+          Button("Remind me at estimated end") {
+            Task { await model.scheduleReminder(for: sensor) }
+          }.frame(minHeight: 44)
+        }
+        if let status = model.reminderStatus {
+          Text(status).font(.footnote).foregroundStyle(Color.quiet)
+            .task(id: status) {
+              try? await Task.sleep(for: .seconds(3.5))
+              if !Task.isCancelled { model.reminderStatus = nil }
+            }
+        }
+        Button("Mark sensor ended", role: .destructive) { ending = sensor }
+          .disabled(model.ending).frame(minHeight: 44)
+      }.panel()
+    }
+  }
+}
+
+/// Plain labels for the coexistence picker.
+enum SetupLabels {
+  static func coexistence(_ mode: CoexistenceMode) -> String {
+    switch mode {
+    case .connectAndRelease: "Take turns"
+    case .hold: "Keep connected"
     }
   }
 }
@@ -297,9 +373,6 @@ struct AddSensor: View {
   var body: some View {
     NavigationStack {
       Form {
-        Text(
-          "Pair a new or active sensor over NFC from the + menu, or register an existing pairing here by entering its details. Registration only adds a server record."
-        )
         if model.demo || model.server == nil {
           Text("Preview only. Connect a server in Settings to register a sensor.")
         }
@@ -344,7 +417,7 @@ struct AddSensor: View {
               dismiss()
             } catch {
               if model.handleUnauthorized(error) { dismiss(); return }
-              self.error = error.localizedDescription
+              self.error = PlainError.message(for: error)
             }
           }
         }.disabled(saving || !input.valid || model.server == nil || model.demo)
@@ -460,17 +533,34 @@ struct Settings: View {
   @FocusState private var accountIDFocused: Bool
   var body: some View {
     NavigationStack {
-      Form {
+      GeometryReader { geometry in
+        Form {
+          formSections
+        }
+        .frame(width: min(geometry.size.width, Layout.settingsWidth + 40))
+        .frame(maxWidth: .infinity)
+      }
+      .background(Color.ground)
+      .navigationTitle("Settings").autocorrectionDisabled().textInputAutocapitalization(.never)
+      .onAppear {
+        address = model.server?.address ?? model.serverAddress
+        accountIDField = model.accountID
+        Task { await model.syncAccountID() }
+      }
+      .onChange(of: model.accountID) { _, value in
+        if value != accountIDField { accountIDField = value }
+      }
+    }
+  }
+
+  @ViewBuilder private var formSections: some View {
+    Group {
         #if targetEnvironment(simulator)
           Section {
             Toggle("Demo mode", isOn: $model.demo).tint(Color.leaf).onChange(of: model.demo) {
               UserDefaults.standard.set(model.demo, forKey: "demo")
               model.reset(clearSensors: true)
             }
-          } footer: {
-            Text(
-              "Sample readings update every 10 seconds. Demo mode never contacts your server or writes to Health."
-            )
           }
         #endif
         Section {
@@ -519,7 +609,7 @@ struct Settings: View {
             }
             Button("Sign out", role: .destructive) {
               model.signOut()
-              notice = "Signed out."
+              flash("Signed out.")
             }.disabled(signingIn)
           }
           if let notice { Text(notice).font(.footnote) }
@@ -544,22 +634,28 @@ struct Settings: View {
           )
         }
         Section {
-          Toggle("BLE reader", isOn: $runner.enabled).tint(Color.leaf).onChange(of: runner.enabled)
+          Toggle("Read sensor over Bluetooth", isOn: $runner.enabled).tint(Color.leaf).onChange(of: runner.enabled)
           {
             UserDefaults.standard.set(runner.enabled, forKey: "bleEnabled")
             runner.restart()
           }
-          Picker("Coexistence", selection: $runner.mode) {
+          Picker("Share with other app", selection: $runner.mode) {
             ForEach(CoexistenceMode.allCases, id: \.self) { mode in
-              Text(mode.title).tag(mode)
+              Text(SetupLabels.coexistence(mode)).tag(mode)
             }
           }
         } header: {
           Text("Sensor link")
-        } footer: {
-          Text(
-            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The background reader runs only the cached reconnect; NFC activation and takeover run only when you start them from the + menu. Background BLE is limited by iOS; force-quit stops it."
-          )
+        }
+        Section {
+          Stepper(value: lowBinding, in: 40...(model.range.high - TargetRange.minimumGap), step: 5) {
+            LabeledContent("Low", value: "\(Int(model.range.low)) mg/dL")
+          }
+          Stepper(value: highBinding, in: (model.range.low + TargetRange.minimumGap)...400, step: 5) {
+            LabeledContent("High", value: "\(Int(model.range.high)) mg/dL")
+          }
+        } header: {
+          Text("Target range")
         }
         Section {
           HealthRow(model: model)
@@ -569,22 +665,32 @@ struct Settings: View {
             }
           }
         } footer: {
-          Text(
-            "Writes up to 14 days of readings for the selected sensor. Sugar does not read Apple Health data."
-          )
+          Text("Writes glucose only")
         }
         Text("Not a medical device. Do not use readings for treatment decisions.").font(.footnote)
           .foregroundStyle(Color.quiet)
-      }.navigationTitle("Settings").autocorrectionDisabled().textInputAutocapitalization(.never)
-        .onAppear {
-          address = model.server?.address ?? model.serverAddress
-          accountIDField = model.accountID
-          Task { await model.syncAccountID() }
-        }
-        .onChange(of: model.accountID) { _, value in
-          if value != accountIDField { accountIDField = value }
-        }
     }
+  }
+
+  /// Shows a confirmation that clears itself; failures stay on screen.
+  private func flash(_ text: String) {
+    notice = text
+    Task {
+      try? await Task.sleep(for: .seconds(3.5))
+      if notice == text { notice = nil }
+    }
+  }
+
+  private var lowBinding: Binding<Double> {
+    Binding(
+      get: { model.range.low },
+      set: { model.setRange(model.range.settingLow($0)) })
+  }
+
+  private var highBinding: Binding<Double> {
+    Binding(
+      get: { model.range.high },
+      set: { model.setRange(model.range.settingHigh($0)) })
   }
 
   @ViewBuilder private var accountIDStatus: some View {
@@ -626,6 +732,8 @@ struct Settings: View {
         base: base, deviceName: DeviceIdentity.name, client: DeviceSignIn.client)
       signInCode = start.userCode
       signInURL = URL(string: start.verificationUriComplete ?? start.verificationUri)
+      // Keep the code on screen briefly before handing off to the browser.
+      try? await Task.sleep(for: .seconds(2))
       #if canImport(UIKit)
         if let url = signInURL { await UIApplication.shared.open(url) }
       #endif
@@ -651,7 +759,7 @@ struct Settings: View {
             try model.signedIn(server: server, user: user)
             await model.syncAccountID()
             accountIDField = model.accountID
-            notice = "Signed in as \(user.name ?? user.email ?? user.id)."
+            flash("Signed in as \(user.name ?? user.email ?? user.id).")
             signInCode = nil
             confirmURL = nil
             return

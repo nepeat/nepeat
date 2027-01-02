@@ -21,11 +21,26 @@ enum HealthAccess {
   static func title(_ state: State) -> String {
     switch state {
     case .needsRequest: "Not connected"
-    case .allowed: "Writes allowed"
-    case .writing: "Connected"
-    case .denied: "Allow writes in Health settings."
+    case .allowed: "On"
+    case .writing: "Synced"
+    case .denied: "Off"
     case .unavailable: "Health unavailable"
     }
+  }
+
+  /// The row's second line: "Synced 2:51 AM" once a write has succeeded,
+  /// otherwise the plain state.
+  static func status(_ state: State, syncedAt: Date?) -> String {
+    if state == .writing, let syncedAt {
+      return "Synced " + syncedAt.formatted(date: .omitted, time: .shortened)
+    }
+    return title(state)
+  }
+
+  /// The Apple Health card sits on the dashboard only when writes are
+  /// denied; every other state lives in Settings.
+  static func showsOnDashboard(_ state: State) -> Bool {
+    state == .denied
   }
 }
 
@@ -42,8 +57,16 @@ enum HealthAccess {
   #endif
   var tab = Int(ProcessInfo.processInfo.environment["SUGAR_TAB"] ?? "") ?? 0
   var sensors: [Sensor] = []
-  var selected = ""
+  var selected = "" {
+    didSet {
+      guard !demo, oldValue != selected, !selected.isEmpty else { return }
+      Model.defaults.set(selected, forKey: Model.selectedKey)
+    }
+  }
   var sensor: Sensor? { sensors.first { $0.id == selected } }
+  static let selectedKey = "sugarSelected"
+  var range = TargetRange.load(from: Model.defaults)
+  private var reminders = ReminderCleanup()
   var window = Window.six
   var summary: Summary?
   var latest: Reading?
@@ -64,6 +87,7 @@ enum HealthAccess {
   }
   var healthStatus = "Not connected"
   var healthState = HealthAccess.State.needsRequest
+  private var healthSyncedAt: Date?
   var offline = false
   init() {
     accountID = Model.defaults.string(forKey: Model.accountIDKey) ?? ""
@@ -283,8 +307,8 @@ enum HealthAccess {
         throw Problem("Check notification permission and the estimated end date.")
       }
       try await center.add(reminder)
-      reminderStatus = "Reminder set for \(sensor.endDate.formatted())."
-    } catch { reminderStatus = error.localizedDescription }
+      reminderStatus = "Reminder set for \(sensor.endDate.formatted(date: .abbreviated, time: .omitted))."
+    } catch { reminderStatus = PlainError.reminderMessage(for: error) }
   }
 
   func markEnded(_ sensor: Sensor) async {
@@ -294,27 +318,36 @@ enum HealthAccess {
     do {
       let updated = try await Model.api(server).end(sensor.serial)
       guard updated.state == "ended" else { throw Problem("The server did not end this sensor.") }
-      UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
-        sensor.reminderID
-      ])
+      reminders.markCleared(sensor.reminderID)
+      Model.clearPendingReminders([sensor.reminderID])
       reset()
     } catch {
       if handleUnauthorized(error) { return }
-      self.error = error.localizedDescription
+      self.error = PlainError.message(for: error)
     }
   }
 
-  var trend: (String, String)? {
+  /// Removes pending reminder requests away from the main actor.
+  nonisolated static func clearPendingReminders(_ identifiers: [String]) {
+    Task.detached(priority: .utility) {
+      UNUserNotificationCenter.current().removePendingNotificationRequests(
+        withIdentifiers: identifiers)
+    }
+  }
+
+  var trend: Trend? {
     guard let latest,
       let previous = summary?.readings.last(where: {
         (240...600).contains(latest.measuredAt - $0.measuredAt)
       })
     else { return nil }
-    switch latest.valueMgdl - previous.valueMgdl {
-    case 5...: return ("arrow.up.right", "Rising")
-    case ...(-5): return ("arrow.down.right", "Falling")
-    default: return ("arrow.right", "Steady")
-    }
+    return Trend.between(latest: latest, previous: previous)
+  }
+
+  func setRange(_ new: TargetRange) {
+    guard new.valid, new != range else { return }
+    range = new
+    new.save(to: Model.defaults)
   }
 
   func reset(clearSensors: Bool = false) {
@@ -333,6 +366,9 @@ enum HealthAccess {
       savedHealth = false
       healthDenied = false
       healthStatus = "Not connected"
+      healthSyncedAt = nil
+      offline = false
+      reminders.forgetAll()
     }
   }
 
@@ -347,30 +383,31 @@ enum HealthAccess {
       let result: Summary
       let current: Reading?
       if demo {
-        sensors = [
-          Sensor(
-            serial: "SG-2048", label: "Daily sensor", activationTime: timestamp - 604_800,
-            state: "active", lastReadingAt: timestamp),
-          Sensor(
-            serial: "SG-1024", label: "Previous sensor", activationTime: timestamp - 2_419_200,
-            state: "ended", lastReadingAt: timestamp - 1_209_600),
-          Sensor(
-            serial: "SG-4096", label: "New sensor", activationTime: timestamp - 900,
-            state: "active", lastReadingAt: nil),
-        ]
-        if selected.isEmpty { selected = sensors[0].id }
+        sensors = Self.demoSensors(now: timestamp)
+        if !sensors.contains(where: { $0.id == selected }) {
+          selected = sensors[0].id
+        }
         healthStatus = "Demo • No writes"
         healthState = .unavailable
-        result =
-          selected == sensors[0].id
-          ? .demo(window: window, now: timestamp)
-          : Summary(min: nil, max: nil, avg: nil, count: 0, readings: [])
-        current = result.readings.last
+        guard let sensor else { return }
+        let demo = Self.demoSummary(for: sensor, at: timestamp, window: window)
+        let display = sensor.filtered(demo, at: timestamp)
+        now = timestamp
+        summary = display
+        if case .active = sensor.phase(at: timestamp) {
+          latest = display.readings.last
+        } else {
+          latest = nil
+        }
+        points = display.points(window: window, now: timestamp)
+        error = nil
+        offline = false
+        return
       } else {
         healthState = HealthAccess.state(
           available: HKHealthStore.isHealthDataAvailable(),
           asked: healthAsked, saveSucceeded: savedHealth, saveDenied: healthDenied)
-        healthStatus = HealthAccess.title(healthState)
+        healthStatus = HealthAccess.status(healthState, syncedAt: healthSyncedAt)
         guard let server else {
           error = nil
           return
@@ -389,26 +426,18 @@ enum HealthAccess {
           if handleUnauthorized(error) { return }
           // Offline: serve the local mirror and keep the queued uploads.
           let cached = await LocalStore.shared.loadSensors()
+          guard id == request else { return }
           guard !cached.isEmpty else { throw error }
+          adoptSensors(cached, at: timestamp)
           await serveOffline(window: window, at: timestamp)
-          self.error = "Can't reach the server. Showing saved data; uploads will resume when it's back."
+          guard id == request else { return }
+          self.error = PlainError.savedDataMessage(for: error)
           polling.record(success: false)
           return
         }
         await LocalStore.shared.saveSensors(list)
         guard id == request else { return }
-        sensors = list
-        let ended = list.filter { $0.state == "ended" }.map(\.reminderID)
-        if !ended.isEmpty {
-          UNUserNotificationCenter.current().removePendingNotificationRequests(
-            withIdentifiers: ended)
-        }
-        if sensor == nil {
-          selected = list.first(where: { $0.state == "active" })?.id ?? list.first?.id ?? ""
-          latest = nil
-          summary = nil
-          points = []
-        }
+        adoptSensors(list, at: timestamp)
         guard !selected.isEmpty else {
           await flushQueue(api: api)
           polling.record(success: true)
@@ -417,6 +446,7 @@ enum HealthAccess {
         }
         let serial = selected
         let period = window
+        offline = false
         let graphResult: Summary
         let liveReading: Reading?
         do {
@@ -427,7 +457,8 @@ enum HealthAccess {
           if id != request || Task.isCancelled { return }
           if handleUnauthorized(error) { return }
           await serveOffline(window: window, at: timestamp)
-          self.error = "Can't reach the server. Showing saved data; uploads will resume when it's back."
+          guard id == request else { return }
+          self.error = PlainError.savedDataMessage(for: error)
           polling.record(success: false)
           return
         }
@@ -437,11 +468,15 @@ enum HealthAccess {
         await flushQueue(api: api)
         guard id == request, let sensor else { return }
         polling.record(success: true)
+        // The reply can hold a reading newer than the start of this refresh.
+        let timestamp = Int(Date().timeIntervalSince1970)
         now = timestamp
         let display = sensor.filtered(result, at: timestamp)
         summary = display
         if case .active = sensor.phase(at: timestamp) {
-          latest = current.flatMap { sensor.accepts($0, at: timestamp) ? $0 : nil }
+          latest =
+            current.flatMap { sensor.accepts($0, at: timestamp) ? $0 : nil }
+            ?? display.readings.last
         } else {
           latest = nil
         }
@@ -470,10 +505,8 @@ enum HealthAccess {
             healthState = HealthAccess.state(
               available: true, asked: healthAsked, saveSucceeded: savedHealth,
               saveDenied: healthDenied)
-            healthStatus =
-              savedHealth
-              ? "Synced at " + Date().formatted(date: .omitted, time: .shortened)
-              : HealthAccess.title(healthState)
+            healthSyncedAt = savedHealth ? Date() : nil
+            healthStatus = HealthAccess.status(healthState, syncedAt: healthSyncedAt)
           } catch {
             if request == id {
               if handleUnauthorized(error) { return }
@@ -481,9 +514,7 @@ enum HealthAccess {
               healthState = HealthAccess.state(
                 available: true, asked: healthAsked, saveSucceeded: false,
                 saveDenied: healthDenied)
-              healthStatus = healthDenied
-                ? HealthAccess.title(healthState)
-                : "Sync failed: " + error.localizedDescription
+              healthStatus = HealthAccess.status(healthState, syncedAt: healthSyncedAt)
             }
           }
         }
@@ -492,9 +523,73 @@ enum HealthAccess {
       if request == id && !Task.isCancelled {
         if handleUnauthorized(error) { return }
         polling.record(success: false)
-        self.error = error.localizedDescription
+        self.error = PlainError.message(for: error)
       }
     }
+  }
+
+  /// Installs the sensor list and restores the selected sensor (the last
+  /// selection when it still exists, otherwise the active one). Reminder
+  /// cleanup runs once per sensor turning ended, away from the main actor.
+  private func adoptSensors(_ list: [Sensor], at timestamp: Int) {
+    sensors = list
+    let ended = reminders.newlyEnded(list)
+    if !ended.isEmpty { Model.clearPendingReminders(ended) }
+    if sensor == nil {
+      let remembered = Model.defaults.string(forKey: Model.selectedKey) ?? ""
+      if list.contains(where: { $0.id == remembered }) {
+        selected = remembered
+      } else {
+        selected = list.first(where: { $0.state == "active" })?.id ?? list.first?.id ?? ""
+      }
+      latest = nil
+      summary = nil
+      points = []
+    }
+    now = timestamp
+  }
+
+  /// Demo sensors cover every dashboard state: fresh, warmup, stale, low,
+  /// high and ended. Serials and readings are invented.
+  nonisolated static func demoSensors(now: Int) -> [Sensor] {
+    [
+      Sensor(
+        serial: "SG-2048", label: "Daily sensor", activationTime: now - 604_800,
+        state: "active", lastReadingAt: now),
+      Sensor(
+        serial: "SG-4096", label: "New sensor", activationTime: now - 20 * 60,
+        state: "active", lastReadingAt: nil),
+      Sensor(
+        serial: "SG-3072", label: "Old reading", activationTime: now - 5 * 86400,
+        state: "active", lastReadingAt: now - 47 * 60),
+      Sensor(
+        serial: "SG-3073", label: "Low reading", activationTime: now - 3 * 86400,
+        state: "active", lastReadingAt: now),
+      Sensor(
+        serial: "SG-3074", label: "High reading", activationTime: now - 3 * 86400,
+        state: "active", lastReadingAt: now),
+      Sensor(
+        serial: "SG-1024", label: "Previous sensor", activationTime: now - 2_419_200,
+        state: "ended", lastReadingAt: now - 1_209_600),
+    ]
+  }
+
+  nonisolated static func demoPattern(for serial: String) -> DemoPattern {
+    switch serial {
+    case "SG-3072": .stale
+    case "SG-3073": .low
+    case "SG-3074": .high
+    case "SG-4096", "SG-1024": .none
+    default: .normal
+    }
+  }
+
+  nonisolated static func demoSummary(for sensor: Sensor, at now: Int, window: Window) -> Summary {
+    let pattern = demoPattern(for: sensor.serial)
+    let end = pattern == .stale ? now - 47 * 60 : now
+    return Summary.makeDemo(
+      pattern: pattern, window: window, end: end, now: now,
+      activation: sensor.activationTime, serial: sensor.serial)
   }
 
   func authorize() async {
@@ -508,7 +603,7 @@ enum HealthAccess {
       healthDenied = false
       await refresh()
     } catch {
-      healthStatus = error.localizedDescription
+      healthStatus = "Could not connect"
     }
   }
 
@@ -516,7 +611,6 @@ enum HealthAccess {
     let ns = error as NSError
     if ns.domain == HKError.errorDomain,
       ns.code == HKError.errorAuthorizationDenied.rawValue
-        || ns.code == HKError.Code.errorNotDeterminedClearanceRequired.rawValue
     {
       healthDenied = true
     }
@@ -536,16 +630,23 @@ enum HealthAccess {
   /// Renders the graph from the local mirror (cached readings plus queued
   /// offline captures) while the server is unreachable.
   private func serveOffline(window: Window, at timestamp: Int) async {
+    let id = request
+    offline = true
+    now = timestamp
     guard let sensor else { return }
     let cached = await LocalStore.shared.loadReadings()[sensor.serial] ?? []
     let queued = await LocalStore.shared.pendingReadings().filter { $0.sensorSerial == sensor.serial }
+    guard id == request else { return }
     let all = Reading.unique(cached + queued)
     let display = OfflineSummary.make(
       readings: all, window: window, now: timestamp,
       warmup: sensor.warmup, duration: sensor.duration, activation: sensor.activationTime)
     summary = display
-    now = timestamp
-    latest = display.readings.last
+    if case .active = sensor.phase(at: timestamp) {
+      latest = display.readings.last
+    } else {
+      latest = nil
+    }
     points = display.points(window: window, now: timestamp)
   }
 }

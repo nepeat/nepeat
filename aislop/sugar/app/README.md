@@ -6,11 +6,18 @@ Generate the project with `xcodegen generate` in this directory, open `Sugar.xco
 
 ## Demo and server client
 
-The simulator starts in demo mode. Change the time window, drag on the chart to inspect a point, or select the previous sensor for the empty state. Demo readings refresh every ten seconds and never contact the server, Bluetooth, or Apple Health.
+The simulator starts in demo mode. Change the time window, drag on the chart to inspect a point, or pick another demo sensor from the menu at the top to see the warmup, old, low, high and ended states. Demo readings refresh every ten seconds and never contact the server, Bluetooth, or Apple Health.
 
 Save the HTTPS base URL and bearer token in Settings, then turn off demo mode. Loopback HTTP is allowed for local development. The URL and token live in this device’s Keychain. Register sensors from Sensors → Add sensor with serial, 32 hex kAuth, 8 hex blePin, activation time, and label; the account ID comes from Settings → Sensor account. Registration adds a server record; it does not activate or take over a sensor.
 
 Sugar polls the selected sensor’s latest value and summary every 30 seconds in the foreground. Failed requests retry with 3-second exponential backoff capped at 60 seconds. The graph keeps local extrema for long windows. Health access is optional and write-only; with authorization, Sugar reconciles up to 14 days of server history into Apple Health using `<sensorSerial>:<lifeCount>` as the sync identifier.
+
+## Reading states
+
+- From 6 minutes the number turns grey and its age replaces the unit. The trend goes away after 10 minutes. From 15 minutes the number becomes a dash with the last value and its age below it.
+- Readings outside the target range (Settings, default 70 to 180 mg/dL) are coloured and labelled **Low** or **High**. The chart shows the range as a faint band.
+- The trend compares the newest reading with one 4 to 10 minutes older: rising or falling from 1 mg/dL per minute, fast from 2.
+- Without the server, Sugar shows the last selected sensor and its saved readings under "Offline · saved data".
 
 ## App icon
 
@@ -24,11 +31,11 @@ Rebuilds are byte-identical. The icon uses no text or sensor branding.
 
 ## Sensor reader
 
-The optional BLE reader is off by default. Enable it in Settings, choose **Connect and release** (default: lease, cached reconnect, pull up to 90 seconds, upload, release lease, then 180-second cooldown) or **Hold** (keep the link and stream), and select an active sensor. Each pull cycle takes a server lease with `POST /sensors/{serial}/lease` before touching Bluetooth and releases it with `DELETE /sensors/{serial}/lease` afterward, even when capture or upload fails. Readings are posted to `POST /readings` as `realtime`, `historic`, or `clinical` and deduplicated by `(sensorSerial, lifeCount, kind)`. Readings are uploaded every few seconds while the link is up (not only when it is released), the lease is renewed during a long hold, and failed uploads stay queued for the next attempt.
+The optional BLE reader is off by default. Turn on **Read sensor over Bluetooth** in Settings, choose **Take turns** (default: lease, cached reconnect, pull up to 90 seconds, upload, release lease, then 180-second cooldown) or **Keep connected** (keep the link and stream), and select an active sensor. Each pull cycle takes a server lease with `POST /sensors/{serial}/lease` before touching Bluetooth and releases it with `DELETE /sensors/{serial}/lease` afterward, even when capture or upload fails. Readings are posted to `POST /readings` as `realtime`, `historic`, or `clinical` and deduplicated by `(sensorSerial, lifeCount, kind)`. Readings are uploaded every few seconds while the link is up (not only when it is released), the lease is renewed during a long hold, and failed uploads stay queued for the next attempt.
 
 The reader performs only the cached reconnect (`0x11` → Challenge → Phase 5 with stored kAuth and blePin → Phase 6, fresh per-connection keys) during routine pulls. It never runs the full certificate/ephemeral handshake, never uses NFC, and never reads credentials out of another app. Sensor credentials are user-supplied and stored by your self-hosted backend. Pairing actions (NFC activation, takeover, full handshake fallback) run only when you start them from the Pair a sensor panel.
 
-Warmup is estimated from the sensor’s activation time and `warmupMinutes` (60-minute default for this family); readings during warmup are suppressed. Remaining wear comes from the sensor’s reported `currentLifeCount` and the configured wear duration (14-day default) and is shown in Sensors. Patch status, error codes, analyte bytes, temperature, rate, and trend are exposed in the diagnostics panel and log. End-of-wear or terminal errors stop the reader, show attention in the UI, and mark the sensor ended on the server. Connection loss drops the link; retries use 3-second doubling backoff to 60 seconds and always re-enter the cached path. The app declares `bluetooth-central` for iOS background BLE, but iOS controls background execution; force-quitting stops BLE until reopened. Connect-and-release is the recommended coexistence mode.
+Warmup is estimated from the sensor’s activation time and `warmupMinutes` (60-minute default for this family); readings during warmup are suppressed. Remaining wear comes from the sensor’s reported `currentLifeCount` and the configured wear duration (14-day default) and is shown in Sensors. Patch status, error codes, analyte bytes, temperature, rate, and trend are exposed in the diagnostics panel and log. End-of-wear or terminal errors stop the reader, show attention in the UI, and mark the sensor ended on the server. Connection loss drops the link; retries use 3-second doubling backoff to 60 seconds and always re-enter the cached path. The app declares `bluetooth-central` for iOS background BLE, but iOS controls background execution; force-quitting stops BLE until reopened. **Take turns** is the recommended coexistence mode.
 
 ### History backfill and full resync
 
