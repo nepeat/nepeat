@@ -13,7 +13,8 @@ final class SugarTests: XCTestCase {
     XCTAssertEqual(sensor.phase(at: 3599), .warming(1))
     XCTAssertEqual(sensor.phase(at: 3600), .active(20100))
     XCTAssertEqual(sensor.phase(at: 1_209_599), .active(1))
-    XCTAssertEqual(sensor.phase(at: 1_209_600), .expired)
+    XCTAssertEqual(sensor.phase(at: 1_209_600), .overtime)
+    XCTAssertTrue(sensor.isReading(at: 1_209_600 + 86400))
     XCTAssertNil(sensor.reminder(at: sensor.endDate))
     let request = try XCTUnwrap(sensor.reminder(at: sensor.endDate.addingTimeInterval(-90)))
     XCTAssertEqual(request.identifier, sensor.reminderID)
@@ -37,8 +38,9 @@ final class SugarTests: XCTestCase {
     }
     let filtered = sensor.filtered(
       Summary(min: 100, max: 200, avg: 125, count: rows.count, readings: rows), at: 86400)
-    XCTAssertEqual(filtered.readings.map(\.lifeCount), [10, 1439])
-    XCTAssertEqual(filtered.readings.map(\.kind), ["realtime", "realtime"])
+    XCTAssertEqual(
+      filtered.readings.map(\.lifeCount), [10, 1439, 1440], "the wear time drops no reading")
+    XCTAssertEqual(filtered.readings.map(\.kind), ["realtime", "realtime", "realtime"])
     XCTAssertEqual(filtered.max, 100)
     XCTAssertEqual(filtered.avg, 100)
     XCTAssertFalse(sensor.accepts(point, at: 599))
@@ -116,9 +118,19 @@ final class SugarTests: XCTestCase {
     let summary = OfflineSummary.make(
       readings: [first, second, Reading(
         sensorSerial: "A", valueMgdl: 99, measuredAt: 120, kind: "realtime", lifeCount: 2)],
-      window: .hour, now: 3700, warmup: 60, duration: 20160, activation: 0)
+      window: .hour, now: 3700, warmup: 60, activation: 0)
     XCTAssertEqual(summary.readings.map(\.lifeCount), [60, 61])
     XCTAssertEqual(summary.max, 102)
+
+    let dayAfter = 15 * 1440
+    let late = OfflineSummary.make(
+      readings: [
+        Reading(
+          sensorSerial: "A", valueMgdl: 104, measuredAt: dayAfter * 60, kind: "realtime",
+          lifeCount: dayAfter)
+      ],
+      window: .hour, now: dayAfter * 60 + 30, warmup: 60, activation: 0)
+    XCTAssertEqual(late.readings.map(\.lifeCount), [dayAfter])
   }
 
   func testDeviceFlowStateMachine() {

@@ -343,8 +343,7 @@ import ProtocolKit
       let mapper = GlucoseSampleMapper(
         sessionID: sessionID,
         activationEpoch: activationEpoch,
-        warmupMinutes: configuration.warmupMinutes,
-        wearDurationMinutes: configuration.wearDurationMinutes
+        warmupMinutes: configuration.warmupMinutes
       )
       dedupe = SampleDeduplicator()
       let startedAt = Date()
@@ -511,8 +510,7 @@ import ProtocolKit
           warmupMinutes: configuration.warmupMinutes,
           wearDurationMinutes: configuration.wearDurationMinutes
         )
-        snapshot.telemetry.ended = status.hasEnded(
-          wearDurationMinutes: configuration.wearDurationMinutes)
+        snapshot.telemetry.ended = status.hasEnded
         snapshot.lastPatchStatus = snapshot.telemetry.lastStatusText
         await log.append(
           .notice,

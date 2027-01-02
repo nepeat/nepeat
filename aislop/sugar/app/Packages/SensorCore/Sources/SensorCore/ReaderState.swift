@@ -28,11 +28,11 @@ public enum ReaderPhase: Equatable, Sendable {
 }
 
 extension PatchStatus {
-  /// The sensor will not deliver readings any more: shut down (by its error
-  /// code or by patch state 6), failed at insertion, or past its wear time.
-  func hasEnded(wearDurationMinutes: Int?) -> Bool {
+  /// The sensor says that it will not deliver readings any more: shut down (by
+  /// its error code or by patch state 6) or failed at insertion. The wear time
+  /// does not count: a sensor may go on past it.
+  var hasEnded: Bool {
     isShutdownTerminated || isPatchStateTerminated || isInsertionFailure
-      || (wearDurationMinutes.map { Int(currentLifeCount) >= $0 } ?? false)
   }
 }
 

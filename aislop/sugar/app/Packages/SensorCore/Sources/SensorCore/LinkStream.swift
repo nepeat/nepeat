@@ -46,8 +46,7 @@ struct LinkStream {
   ) {
     self.data = data
     self.mapper = GlucoseSampleMapper(
-      sessionID: serial, activationEpoch: activationEpoch, warmupMinutes: warmupMinutes,
-      wearDurationMinutes: wearDurationMinutes)
+      sessionID: serial, activationEpoch: activationEpoch, warmupMinutes: warmupMinutes)
     self.warmupMinutes = warmupMinutes
     self.wearDurationMinutes = wearDurationMinutes
     self.anchor = anchor
@@ -142,7 +141,7 @@ struct LinkStream {
       snapshot.lastStatus = status
       var telemetry = SensorTelemetry(
         status: status, warmupMinutes: warmupMinutes, wearDurationMinutes: wearDurationMinutes)
-      telemetry.ended = status.hasEnded(wearDurationMinutes: wearDurationMinutes)
+      telemetry.ended = status.hasEnded
       snapshot.telemetry = telemetry
       snapshot.lastPatchStatus = telemetry.lastStatusText
       if status.currentLifeCount >= 0 {

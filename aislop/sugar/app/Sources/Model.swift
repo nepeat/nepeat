@@ -402,7 +402,7 @@ enum HealthAccess {
         let display = sensor.filtered(demo, at: timestamp)
         now = timestamp
         summary = display
-        if case .active = sensor.phase(at: timestamp) {
+        if sensor.isReading(at: timestamp) {
           latest = display.readings.last
         } else {
           latest = nil
@@ -481,7 +481,7 @@ enum HealthAccess {
         now = timestamp
         let display = sensor.filtered(result, at: timestamp)
         summary = display
-        if case .active = sensor.phase(at: timestamp) {
+        if sensor.isReading(at: timestamp) {
           latest =
             current.flatMap { sensor.accepts($0, at: timestamp) ? $0 : nil }
             ?? display.readings.last
@@ -652,9 +652,9 @@ enum HealthAccess {
     let all = Reading.unique(cached + queued)
     let display = OfflineSummary.make(
       readings: all, window: window, now: timestamp,
-      warmup: sensor.warmup, duration: sensor.duration, activation: sensor.activationTime)
+      warmup: sensor.warmup, activation: sensor.activationTime)
     summary = display
-    if case .active = sensor.phase(at: timestamp) {
+    if sensor.isReading(at: timestamp) {
       latest = display.readings.last
     } else {
       latest = nil

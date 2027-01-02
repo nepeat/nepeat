@@ -465,9 +465,7 @@ public actor SensorEngine {
   }
 
   private static func isUploadable(_ sample: GlucoseSample, configuration: Configuration) -> Bool {
-    guard sample.lifeCount >= configuration.warmupMinutes else { return false }
-    if let wear = configuration.wearDurationMinutes, sample.lifeCount >= wear { return false }
-    return true
+    sample.lifeCount >= configuration.warmupMinutes
   }
 
   private static func dedupeForUpload(_ samples: [GlucoseSample]) -> [GlucoseSample] {
