@@ -41,6 +41,18 @@ public struct FirstPairPreambleResult: Sendable {
     public let sensorR1Wire: Data
     public let sensorR1: Data
     public let nonce7: Data
+
+    public init(
+        phaseHandshake: PairingHandshakeResult,
+        sensorR1Wire: Data,
+        sensorR1: Data,
+        nonce7: Data
+    ) {
+        self.phaseHandshake = phaseHandshake
+        self.sensorR1Wire = sensorR1Wire
+        self.sensorR1 = sensorR1
+        self.nonce7 = nonce7
+    }
 }
 
 /// The command-gated authorization preamble is the same wire operation used by
@@ -71,6 +83,12 @@ public struct CachedReconnectPreambleResult: Sendable {
     public let sensorR1Wire: Data
     public let sensorR1: Data
     public let nonce7: Data
+
+    public init(sensorR1Wire: Data, sensorR1: Data, nonce7: Data) {
+        self.sensorR1Wire = sensorR1Wire
+        self.sensorR1 = sensorR1
+        self.nonce7 = nonce7
+    }
 }
 
 /// Result of the cached/direct reconnect handshake through Phase 6.
@@ -80,6 +98,20 @@ public struct CachedReconnectHandshakeResult: Sendable {
     public let phase6Raw: Data
     public let phase6: Phase6Response
     public let sessionMaterial: Phase6SessionMaterial
+
+    public init(
+        preamble: CachedReconnectPreambleResult,
+        phase5Sent: Phase5Challenge,
+        phase6Raw: Data,
+        phase6: Phase6Response,
+        sessionMaterial: Phase6SessionMaterial
+    ) {
+        self.preamble = preamble
+        self.phase5Sent = phase5Sent
+        self.phase6Raw = phase6Raw
+        self.phase6 = phase6
+        self.sessionMaterial = sessionMaterial
+    }
 }
 
 /// Pairing/handshake errors.

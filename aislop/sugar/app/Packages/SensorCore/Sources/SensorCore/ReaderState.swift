@@ -17,7 +17,7 @@ public enum ReaderPhase: Equatable, Sendable {
     case .waiting(let reason, let seconds): return "Waiting \(Int(seconds.rounded()))s (\(reason))"
     case .scanning: return "Scanning for sensor"
     case .connecting: return "Connecting"
-    case .handshaking: return "Cached reconnect handshake"
+    case .handshaking: return "Pairing handshake"
     case .streaming(let remaining):
       if let remaining { return "Streaming, releasing in \(Int(remaining.rounded()))s" }
       return "Streaming (hold)"

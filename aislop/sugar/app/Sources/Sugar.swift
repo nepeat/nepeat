@@ -1,4 +1,5 @@
 import Charts
+import SensorCore
 import SwiftUI
 
 extension Color {
@@ -46,6 +47,10 @@ extension View {
         }.tag(2)
       }
       .tint(Color.ink)
+      .task(id: "identity") {
+        // Fail soft: without the bundled identity only cached reconnect works.
+        _ = AppIdentityBootstrap.installFromBundle()
+      }
       .task(id: "\(model.revision)-\(phase)") {
         while phase == .active && !Task.isCancelled {
           await model.refresh()

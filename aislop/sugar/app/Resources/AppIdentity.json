@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "curve": "P-256",
+  "identities": [
+    {
+      "label": "sensor-v3",
+      "privateKeyHex": "c32f765439021eae2dc8833f8f5817a0497dcb81b59d13da8264d4b33829fdb3",
+      "certificateHex": "030144524f4944414c44414443300000000000025f149fe1010f0000000000000004e3635ae3c7a747d33dedd701745712dbf1ebe7bb56b82d93928ebb2019d17d16cd909b5504f91f4baa2a2a0f4db7ab7101a7588ce91982f15c173e0d1d6c0f2902e1a619d0f155009801dfb99c82b9a0ed2b8e7553ac5c699a226fb351f14ea8680f511cac6c077e05dc9333f069b3acb76e163eab9f0c660ac95a0b5204529d",
+      "productTypes": [
+        9
+      ],
+      "securityVersions": [
+        3
+      ],
+      "patchSigningPublicKeyHex": "04e7886230f7dc77a2c12065e1a26cacca9482e90386ff2646953151493f6e3cf2d0c60c437d0e488079b9e11d26bed80e7c3da22e66350d7fac54c0051f68c27d"
+    }
+  ]
+}
