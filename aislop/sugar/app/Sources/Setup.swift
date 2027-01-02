@@ -790,6 +790,7 @@ struct Settings: View {
         case .waitAndPoll:
           continue
         case .restart, .showDenied, .showRateLimited, .showUnavailable:
+          AppLog.note(.signIn, "sign-in not completed: \(action)", level: .warning)
           notice =
             action == .showDenied
             ? "This account is not on the allowlist."

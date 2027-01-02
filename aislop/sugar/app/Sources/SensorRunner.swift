@@ -4,7 +4,6 @@ import Observation
 import ProtocolKit
 import SensorCore
 import UIKit
-import os
 
 /// Device-local reconnect hints for a sensor: the CoreBluetooth peripheral
 /// identifier this iPhone assigned to it and its advertised local name. Kept
@@ -129,24 +128,7 @@ enum RejectedKeyStore {
   /// True from a full resync request until its backfill has been requested.
   private(set) var fullResyncPending = false
 
-  /// One log for the app's lifetime, mirrored to the unified system log
-  /// (subsystem `com.nepeat.sugar`, category `reader`) so a pairing or a
-  /// failed cycle can still be read after the screen changed. Messages carry
-  /// no keys, PINs or sensor identifiers.
-  let log: ReaderLog = {
-    let logger = Logger(subsystem: "com.nepeat.sugar", category: "reader")
-    return ReaderLog(
-      limit: 600,
-      file: LocalStore.directory().appending(path: "reader.log"),
-      sink: { level, message in
-        switch level {
-        case .debug: logger.debug("\(message, privacy: .public)")
-        case .info: logger.info("\(message, privacy: .public)")
-        case .warning: logger.warning("\(message, privacy: .public)")
-        case .error: logger.error("\(message, privacy: .public)")
-        }
-      })
-  }()
+  let log = AppLog.shared
 
   private var engine: SensorEngine?
   private var held: HeldLink?
@@ -186,9 +168,9 @@ enum RejectedKeyStore {
   /// app that asks for it while launching.
   func resume() {
     foreground = UIApplication.shared.applicationState != .background
-    note(
-      "started \(foreground ? "by the person" : "in the background by iOS"), phone \(UIApplication.shared.isProtectedDataAvailable ? "unlocked" : "locked")"
-    )
+    // Whether a person or iOS started it shows in the next line: only a person
+    // brings it to the front.
+    note("started, phone \(UIApplication.shared.isProtectedDataAvailable ? "unlocked" : "locked")")
     guard enabled, mode == .hold, let serial = UserDefaults.standard.string(forKey: Self.serialKey)
     else { return }
     _ = central
@@ -208,7 +190,7 @@ enum RejectedKeyStore {
 
   /// For the log: what iOS does with the app explains most gaps.
   func note(_ event: String) {
-    Task { await log.append(.info, "app: \(event)") }
+    Task { await log.append(.notice, "app: \(event)", category: .app) }
   }
 
   func setForeground(_ value: Bool) {
@@ -322,6 +304,7 @@ enum RejectedKeyStore {
     self.engine = engine
     Task {
       await retiring?.value
+      await log.protect([serial, accountID, kAuth, blePin, server.token])
       await engine.setAnchor(startAnchor(serial: serial, server: server))
       await engine.start()
     }
@@ -337,6 +320,7 @@ enum RejectedKeyStore {
     let central = central
     Task {
       await retiring?.value
+      await log.protect([serial, sensor.accountID, sensor.kAuth, sensor.blePin, server.token])
       let anchor = await startAnchor(serial: serial, server: server)
       guard generation == self.generation else { return }
       let link = SensorLinkStore.load(serial)
@@ -359,7 +343,8 @@ enum RejectedKeyStore {
         of: HeldLink.Status.self, bufferingPolicy: .bufferingNewest(1))
       let held = HeldLink(
         configuration: configuration, central: central,
-        host: LiveHeldLinkHost(server: server, serial: serial, log: log), log: log, foreground: foreground,
+        host: LiveHeldLinkHost(server: server, serial: serial, log: log), log: log,
+        foreground: foreground,
         onStatus: { updates.yield($0) })
       self.held = held
       await held.start()
@@ -384,10 +369,11 @@ enum RejectedKeyStore {
     let serverMax = stored == nil ? await serverMaxLifeCount(serial: serial, server: server) : nil
     let anchor = BackfillAnchorStore.seed(stored: stored, serverMaxLifeCount: serverMax)
     await log.append(
-      .info,
+      .notice,
       stored == nil
         ? "reader starting: no stored history position, pulling the sensor's full history"
-        : "reader starting: history covered through lc \(anchor.lastHistoricLifeCount.map(String.init) ?? "-")"
+        : "reader starting: history covered through lc \(anchor.lastHistoricLifeCount.map(String.init) ?? "-")",
+      category: .sync
     )
     return anchor
   }
@@ -488,7 +474,9 @@ enum RejectedKeyStore {
     guard let sensor = savedSensor else { return }
     BackfillAnchorStore.clear(sensor.serial)
     fullResyncPending = true
-    Task { await log.append(.info, "full resync requested: history position reset") }
+    Task {
+      await log.append(.notice, "full resync requested: history position reset", category: .sync)
+    }
     configure(server: savedServer, sensor: sensor, demo: savedDemo, force: true)
   }
 
