@@ -61,6 +61,16 @@ def exercise():
     link = recent.replace("&", "&amp;").encode()
     assert link in page_html and b"home-recent" not in page_html
     assert request(200, path="/", user="erin").count(link) == 2
+    assets = "/lib/tpl/aislop/dist/"
+    for name in ["wiki.css", "wiki.js"]:
+        assert (assets + name).encode() in page_html
+        assert request(200, path=assets + name, user="erin")
+        request(403, path=assets + name)
+    assert b'class="explorer"' in page_html and b'data-wiki-id="test:page"' in page_html
+    for action in ["edit", "revisions", "index", "media", "search&q=sample"]:
+        screen = request(200, path="/doku.php?id=human&do=" + action, user="erin")
+        assert link in screen and (assets + "wiki.css").encode() in screen
+        assert screen.count(b'id="index__tree"') == 1
     request(200, {"op": "create", "id": "other:notes", "text": prefix}, user="agent-codex")
     docker("exec", container, "php84", "-r", """
         $_SERVER['REMOTE_USER'] = 'erin';
