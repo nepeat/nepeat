@@ -38,8 +38,9 @@ enum Layout {
 }
 
 @main struct Sugar: App {
+  @UIApplicationDelegateAdaptor private var delegate: SugarDelegate
   @State private var model = Model()
-  @State private var runner = SensorRunner()
+  @State private var runner = SensorRunner.shared
   @Environment(\.scenePhase) var phase
   var body: some Scene {
     WindowGroup {

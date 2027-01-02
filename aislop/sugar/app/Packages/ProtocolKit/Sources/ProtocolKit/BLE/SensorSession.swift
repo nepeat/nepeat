@@ -182,6 +182,9 @@ public final class SensorSession: NSObject, @unchecked Sendable {
             return cont
         }
     }
+    /// Receives the strength of the link in dBm after `readSignal()`, on the
+    /// session's queue. Set it before the session is used.
+    public var onSignal: ((Int?) -> Void)?
     private var pendingWrites: [CBUUID: [PendingWrite]] = [:]
     private var pendingReads: [CBUUID: [PendingRead]] = [:]
     private var pendingNotifyChanges: [CBUUID: [PendingNotifyChange]] = [:]
@@ -244,6 +247,12 @@ public final class SensorSession: NSObject, @unchecked Sendable {
                 ])
             }
         }
+    }
+
+    /// Asks the phone's radio for the strength of the link. Sends the sensor
+    /// nothing.
+    public func readSignal() {
+        queue.async { self.peripheral.readRSSI() }
     }
 
     /// Stream of every incoming notify fragment, tagged by characteristic UUID.
@@ -722,6 +731,10 @@ extension SensorSession: CBPeripheralDelegate {
         guard error == nil, let value = characteristic.value else { return }
         let event = NotifyEvent(characteristic: characteristic.uuid, fragment: value, receivedAt: Date())
         for cont in notifyContinuations { cont.yield(event) }
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        onSignal?(error == nil ? RSSI.intValue : nil)
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {

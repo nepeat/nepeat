@@ -189,10 +189,28 @@ struct Server: Codable {
     else { return nil }
     return try? JSONDecoder().decode(Server.self, from: data)
   }
+  /// Readable while the phone is locked, once it was unlocked after a restart:
+  /// iOS may relaunch the app behind a locked screen to take a reading.
+  static let accessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+
+  /// Moves an item saved by an earlier version to the current accessibility.
+  /// Works only while the phone is unlocked.
+  static func updateAccessibility() {
+    var query = Self.query
+    query[kSecReturnAttributes as String] = true
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+      let item = result as? [String: Any],
+      item[kSecAttrAccessible as String] as? String != accessibility as String
+    else { return }
+    SecItemUpdate(
+      Self.query as CFDictionary, [kSecAttrAccessible as String: accessibility] as CFDictionary)
+  }
+
   func save() throws {
     let attributes: [String: Any] = [
       kSecValueData as String: try JSONEncoder().encode(self),
-      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+      kSecAttrAccessible as String: Self.accessibility,
     ]
     var status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
     if status == errSecItemNotFound {

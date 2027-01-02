@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SensorCore
 
 struct SensorSecret: Codable, Equatable {
   var kAuth: String?
@@ -64,6 +65,7 @@ actor LocalStore {
   static let shared = LocalStore()
 
   private let queueFile: URL
+  private let uploadedFile: URL
   private let sensorsFile: URL
   private let readingsFile: URL
   private let secrets: any SensorSecretStore
@@ -74,6 +76,13 @@ actor LocalStore {
 
   private var queue: [PendingBatch] = []
   private var loaded = false
+  private var flushing = false
+  /// Uploaded, but not yet in the history file.
+  private var unmerged: [Reading] = []
+  /// Sensors the server has closed. It refuses their readings, which must not
+  /// hold up those of the next sensor; tried again after a relaunch.
+  private var closedSensors: Set<String> = []
+  private let batchSize = 500
 
   static func directory() -> URL {
     let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
@@ -87,6 +96,7 @@ actor LocalStore {
     self.secrets = secrets
     let dir = directory ?? Self.directory()
     queueFile = dir.appending(path: "upload-queue.json")
+    uploadedFile = dir.appending(path: "uploaded.json")
     sensorsFile = dir.appending(path: "sensors.json")
     readingsFile = dir.appending(path: "readings.json")
   }
@@ -95,6 +105,7 @@ actor LocalStore {
     guard !loaded else { return }
     loaded = true
     queue = (try? decoder.decode([PendingBatch].self, from: Data(contentsOf: queueFile))) ?? []
+    unmerged = (try? decoder.decode([Reading].self, from: Data(contentsOf: uploadedFile))) ?? []
   }
 
   private func persistQueue() {
@@ -106,7 +117,14 @@ actor LocalStore {
   func enqueue(_ readings: [Reading]) {
     loadIfNeeded()
     guard !readings.isEmpty else { return }
-    queue.append(PendingBatch(readings: readings))
+    // A batch may be on its way to the server while `flushing`.
+    if !flushing, let last = queue.last, last.readings.count + readings.count <= batchSize,
+      Set((last.readings + readings).map(\.sensorSerial)).count == 1
+    {
+      queue[queue.count - 1].readings += readings
+    } else {
+      queue.append(PendingBatch(readings: readings))
+    }
     var total = queue.reduce(0) { $0 + $1.readings.count }
     while total > queueCap, !queue.isEmpty {
       total -= queue.removeFirst().readings.count
@@ -118,24 +136,72 @@ actor LocalStore {
   /// refuses, so a retry never loses or duplicates readings. Returns the
   /// number of readings accepted.
   func flush(upload: ([Reading]) async throws -> Int) async -> Int {
-    loadIfNeeded()
+    await flushQueue { readings in
+      UploadReceipt(accepted: try await upload(readings), duplicates: 0)
+    }.accepted
+  }
+
+  struct FlushReport {
     var accepted = 0
-    var refused: [PendingBatch] = []
-    for batch in queue {
+    var duplicates = 0
+    var error: Error?
+    /// Nothing was sent, because another flush is at it.
+    var busy = false
+    var closedSensors: Set<String> = []
+  }
+
+  /// Like `flush`, with the reason for what stayed. Readings stored while an
+  /// upload runs stay queued, and a second flush at the same time does nothing.
+  func flushQueue(upload: ([Reading]) async throws -> UploadReceipt) async -> FlushReport {
+    loadIfNeeded()
+    var report = FlushReport()
+    guard !flushing else {
+      report.busy = true
+      return report
+    }
+    flushing = true
+    defer { flushing = false }
+    for batch in queue where closedSensors.isDisjoint(with: batch.readings.map(\.sensorSerial)) {
       do {
-        accepted += try await upload(batch.readings)
+        let receipt = try await upload(batch.readings)
+        report.accepted += receipt.accepted
+        report.duplicates += receipt.duplicates
+        queue.removeAll { $0.id == batch.id }
+        persistQueue()
+        unmerged += batch.readings
+        if unmerged.count >= 60 {
+          mergeUploaded()
+        } else {
+          try? encoder.encode(unmerged).write(to: uploadedFile, options: .atomic)
+        }
+      } catch let error as API.APIError where error.code == "ended" {
+        closedSensors.formUnion(batch.readings.map(\.sensorSerial))
       } catch {
-        refused.append(batch)
+        report.error = error
+        // Without a connection the other batches would only wait as well.
+        if error is URLError { break }
       }
     }
-    queue = refused
-    persistQueue()
-    return accepted
+    report.closedSensors = closedSensors
+    return report
+  }
+
+  /// The history file is large; rewriting it for every reading would cost more
+  /// than reading the sensor.
+  private func mergeUploaded() {
+    let readings = unmerged
+    unmerged = []
+    mergeReadings(readings)
+    try? FileManager.default.removeItem(at: uploadedFile)
   }
 
   func pendingReadings() -> [Reading] {
     loadIfNeeded()
     return queue.flatMap(\.readings)
+  }
+
+  func pendingCount(serial: String) -> Int {
+    pendingReadings().filter { $0.sensorSerial == serial }.count
   }
 
   func pendingCount() -> Int {
@@ -187,14 +253,18 @@ actor LocalStore {
   }
 
   func loadReadings() -> [String: [Reading]] {
-    (try? decoder.decode([String: [Reading]].self, from: Data(contentsOf: readingsFile))) ?? [:]
+    loadIfNeeded()
+    if !unmerged.isEmpty { mergeUploaded() }
+    return (try? decoder.decode([String: [Reading]].self, from: Data(contentsOf: readingsFile))) ?? [:]
   }
 
   func clear() {
     queue = []
+    unmerged = []
     loaded = true
     _ = secrets.save([:])
     try? FileManager.default.removeItem(at: queueFile)
+    try? FileManager.default.removeItem(at: uploadedFile)
     try? FileManager.default.removeItem(at: sensorsFile)
     try? FileManager.default.removeItem(at: readingsFile)
   }
