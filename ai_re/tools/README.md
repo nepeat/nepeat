@@ -267,3 +267,41 @@ The tool finds the directory from the working directory (or
 
 The node_exporter interface/disk label is `exported_device` because targets
 carry `device=<name>` (the target's label wins).
+
+## glasgow: Glasgow Interface Explorer
+
+The [Glasgow Interface Explorer](https://github.com/GlasgowEmbedded/glasgow)
+CLI (`glasgow`, nixpkgs, 0-unstable-2025-07-25) is in the devshell on Linux and
+macOS. Besides the USB-serial adapters, it is a UART console with built-in
+auto-baud, and it also does SPI, I2C, JTAG, SWD and logic capture. The `uart`
+applet needs no extra hardware beyond the Glasgow itself.
+
+Wire the board's TX to Glasgow `A0`, the board's RX to `A1`, GND to GND; 3.3 V
+logic, and do not feed the Glasgow's supply into an already-powered board.
+
+```sh
+glasgow list                                 # connected devices
+glasgow run uart -V 3.3 --rx A0 --tx A1 -a tty          # interactive console
+glasgow run uart -V 3.3 --rx A0 --tx A1 -a pty          # prints a /dev/pts/N to point tio/tmux at
+glasgow run uart -V 3.3 --rx A0 --tx A1 -a socket unix:/tmp/uart.sock
+```
+
+- `-a`/`--auto-baud` locks onto the shortest bit time in the RX stream and
+  re-locks when frame/parity errors appear. It mis-locks on glitchy or
+  un-diverse data (all-0x00/all-0x55 style), so power-cycle the board while it
+  runs to give it a boot log.
+- `-V 3.3` sets the I/O standard and supply (1.8..5 V, or `S` for the sense
+  pin). `--rx`/`--tx` default to `A0`/`A1`; 8 data bits, 1-8 stop bits, parity
+  none/zero/one/odd/even (`--parity`, `--stop-bits`).
+- `tty` is interactive on stdin/stdout (works in tmux; `~` then `.` quits);
+  `pty` prints a pseudo-terminal path for any serial client; `socket` is for
+  scripted capture. See the serial-console workflow in `AGENTS.md`.
+- Applet bitstreams are synthesized on first use and cached under the user's
+  cache dir (XDG on Linux, `~/Library/Caches` on macOS). `flake.nix` pins
+  `yosys`, `nextpnr-ice40`/`icepack` (via `glasgow`) and `nextpnr-ecp5`/`ecppack`
+  (via `nextpnr` + `trellis`) so revC and revD boards both build offline. The
+  first run for an applet takes tens of seconds; later runs reuse the cache.
+- On Linux the FX2 (04b4:8613) and Glasgow (20b7:9db1) USB IDs need access:
+  the package ships udev rules in its `etc/udev/rules.d` (`TAG+="uaccess"`,
+  which covers a local seat, not SSH). On NixOS use `hardware.glasgow.enable`.
+  The device firmware is bundled and flashed on first use.
