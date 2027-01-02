@@ -101,7 +101,7 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
   });
   app.get('/invalid-codes', async (c) => c.json(await invalidCodes(db, c.req.query('before'))));
   app.post('/invites', async (c) => {
-    if (!enabled) throw fail(403, 'Invites for new households are off.');
+    if (!enabled) throw fail(403, 'Invites for new spaces are off.');
     const person = c.get('session').userId;
     const invite = await db.transaction((tx) => makeInvite(tx, person, publicUrl, secret, null));
     securityEvent(person, { event: 'invite-created', invite: invite.id });
@@ -121,7 +121,7 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
     const household = idOf(c.req.param('id'));
     const { premium } = await readBody(c, z.strictObject({ premium: z.boolean() }));
     const found = await db.first('UPDATE households SET premium = ? WHERE id = ? RETURNING id', Number(premium), household);
-    if (!found) throw fail(404, 'Household not found.');
+    if (!found) throw fail(404, 'Space not found.');
     securityEvent(c.get('session').userId, { event: premium ? 'premium-on' : 'premium-off', household });
     return c.body(null, 204);
   });
@@ -133,12 +133,12 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
       const state = await tx.first<{ closed: number | null; paused: number }>(
         'SELECT closed_at AS closed, paused FROM households WHERE id = ?', id,
       );
-      if (!state) throw fail(404, 'Household not found.');
+      if (!state) throw fail(404, 'Space not found.');
       const { closed, paused } = state;
       const wasClosed = closed !== null && !paused;
       if (action === 'restore' && wasClosed && closed + RECOVERY <= now) throw fail(409, 'The 14 days are up.');
       if ((wasClosed && (action === 'resume' || action === 'pause')) || (paused && action === 'restore')) {
-        throw fail(409, 'The household changed. Refresh and try again.');
+        throw fail(409, 'The space changed. Refresh and try again.');
       }
       const stop = action === 'pause' || action === 'close';
       if ((action === 'pause' && paused) || (action === 'close' && wasClosed) || (!stop && closed === null)) return;
@@ -146,7 +146,7 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
         `UPDATE households SET closed_at = ?, paused = ? WHERE id = ? AND paused = ? AND COALESCE(closed_at, -1) = ? RETURNING id`,
         stop ? now : null, Number(action === 'pause'), id, paused, closed ?? -1,
       );
-      if (!saved) throw fail(409, 'The household changed. Refresh and try again.');
+      if (!saved) throw fail(409, 'The space changed. Refresh and try again.');
       if (action === 'close') await inHousehold(id, () => endHouseholdAccess(tx));
     });
     securityEvent(c.get('session').userId, { event: action, household: id });

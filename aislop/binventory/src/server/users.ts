@@ -188,7 +188,7 @@ export function addLogin(
   return db.transaction(async (db) => {
     await holdPerson(db, userId);
     if (!(await db.first('SELECT 1 FROM members WHERE user_id = ?', userId))) {
-      throw fail(403, 'You are no longer in this household.');
+      throw fail(403, 'You are no longer a member of this space.');
     }
     const known = await findLogin(db, issuer, identity.subject);
     if (known) return known.user_id === userId ? 'known' : 'taken';

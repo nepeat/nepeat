@@ -1,7 +1,7 @@
 # binventory
 
-A home inventory for one household. Everything has a place, and a place can be
-inside another place: house, basement, metal rack, level 2, plastic tote.
+An inventory for a home, a workshop or a hackerspace, each in a space of its own.
+Everything has a place, and a place can be inside another place: house, basement, metal rack, level 2, plastic tote.
 
 - **Locations and bins** are either stationary (a room, a rack, a shelf) or
   portable (a tote, a car). Moving one moves everything inside it.
@@ -50,9 +50,9 @@ For several assets of the same type, choose or describe the type on **Add** or *
 serial number. The Enter of a scanner does not save it yet, so that its asset tag can follow.
 Use **Add** for the last one.
 
-## The household cat
+## The cat
 
-Tap the cat on Home to rename it, change its seat, see your level and the household’s daily mission,
+Tap the cat on Home to rename it, change its seat, see your level and the space’s daily mission,
 or turn on sound for this device. Sound starts off. Uncheck **Gamification** in Account to hide it all.
 Work still feeds the cat and earns points. A first visit each day is a snack. Each history entry earns
 one point, including past work, and so does sending a label or adding a photo. An undo takes the point
@@ -62,7 +62,7 @@ so a problem with it never holds up or undoes one. Saved assistant actions inclu
 
 ## Pace
 
-**History → Pace** shows the current or last household session. Tap a bar to see an earlier
+**History → Pace** shows the current or last session of the space. Tap a bar to see an earlier
 one. A gap longer than 20 minutes starts a session; time runs from first to last entry,
 including edits and label requests in History. Each thing counts at its first addition,
 receipt, stock change, count, find, move or disposal in the session. Linked undos cancel
@@ -110,7 +110,7 @@ points out the papers still in the inventory. It never moves or sells them.
 
 ### 3D scans
 
-A type can have one 3D scan, and every thing of that type shows it. In a home with premium,
+A type can have one 3D scan, and every thing of that type shows it. In a space with premium,
 **Add 3D scan** on the type takes a GLB, such as one from Scaniverse or KIRI Engine. Give its height in
 centimeters, tip it until it stands, turn it to its best side, then tap **Save**. That side becomes the picture
 among the photos. A tap on the picture opens the scan to turn, zoom and, on an iPhone, stand in the room.
@@ -247,7 +247,7 @@ For items already in a list, choose **Select items**, tick the rows and choose *
 ## Tags
 
 Give a thing or place a tag when adding or editing it, or change its tags directly on its page.
-Choose an existing name or type a new one. Names are private to this household; **Field kit** and
+Choose an existing name or type a new one. Names are private to this space; **Field kit** and
 **field kit** are the same tag. Removing a tag from one thing leaves the tag available for reuse.
 
 Search includes tag names. Open a tag to see all its things and places, narrow the list, rename
@@ -284,7 +284,7 @@ a full payload it also draws that exact QR code. Scan or search for either form
 to find the item, except for UniFi: only the MAC in the QR identifies the device.
 The six characters are case-sensitive and not searchable. The UniFi field is
 created on first save. Anyone with the code can connect while the device is in pairing
-mode. Household members and their connected assistants can read it. The code
+mode. Members of the space and their connected assistants can read it. The code
 is not printed on inventory labels or sent to product or photo services by these
 fields. Use **Scan QR**, not a photo for identification, for private labels.
 
@@ -612,7 +612,7 @@ never adds, moves or confirms anything and never changes stock, dates, lists
 or History. **Add an item here** opens the ordinary form with the words filled
 in; only submitting that form adds anything. Photos are not sent for recognition.
 
-There is one hint per place, shared with the household. It shows who looked
+There is one hint per place, shared with the space. It shows who looked
 and when. Moving the whole place keeps the hint; moving things in or out
 marks it as changed, even if that happened while the photo waited to upload.
 Editing just the words keeps the original photographer and date. Taking a new
@@ -651,9 +651,9 @@ A PDF opens in a new tab, and so does a picture that is clicked with Control or 
 `src/client/pictures.tsx` is the list of files and the viewer. The open picture has a history
 entry of its own, so Back leaves only the picture, and a reload shows it again.
 
-## Household pick lists
+## Pick lists
 
-Open **Pick lists** in More or the desktop sidebar. A list belongs to the household.
+Open **Pick lists** in More or the desktop sidebar. A list belongs to the space.
 Add an asset, a whole bin or a quantity of a counted consumable from its page, beside a
 Find result or with **Select items**. The last open list used on this device appears
 first. **New list** needs only a name. **Add** on a list also accepts a scan. A thing
@@ -789,7 +789,7 @@ At startup and hourly the app checks only those IDs, never everything in the buc
   transaction. After 24 hours an upload that never finished can no longer attach, and the app removes
   the unreferenced file and any partial copy.
 - Deleting a thing hides its attached photos and receipts immediately. Their files stay in storage
-  for 30 days and count toward the household limit until the next successful cleanup. The app
+  for 30 days and count toward the storage limit of the space until the next successful cleanup. The app
   has no undo for deletion. Restoring the attachments also requires the earlier database records.
   These unreferenced files use the timed `upload` queue with its 24-hour grace period starting
   on day 29. Older workers also honor that deadline, even during a rollback.
@@ -847,7 +847,7 @@ place that is open. Return to **Add** to continue an unfinished item, including
 its photos, until the page reloads.
 
 When the page goes into the background or reloads, Add, Edit and order forms
-keep their fields for this account and household. A browser tab keeps them in
+keep their fields for this account and space. A browser tab keeps them in
 that tab. The installed app can recover them for 24 hours after closing. Return
 to the same form to continue. These drafts exclude photos, receipt files,
 factory logins and pairing codes. Count ticks, pick list marks and the receiving
@@ -1042,19 +1042,20 @@ column only in a later release than the one that stops using it.
 A version does not start on a database with a migration that it does not know. To
 be able to go back, release the migration first, and what uses it one version later.
 
-Since `0028_households.sql`, PostgreSQL keeps shared tables in `public`, the first
-household in the schema named after the database user and each later one in
-`household_<id>`. Only the first household exists on SQLite. A new migration
-ending in `_shared.sql` runs once in `public`; otherwise it runs in each household,
-including closed ones. The whole migration is one transaction. Keep shared and
-household changes in separate files. Update the lists in `test/crossing-tables.ts`
+A space is called `household` in the code, the database, settings and addresses. Since
+`0028_households.sql`, PostgreSQL keeps shared tables in `public`, the first
+space in the schema named after the database user and each later one in
+`household_<id>`. Only the first space exists on SQLite. A new migration
+ending in `_shared.sql` runs once in `public`; otherwise it runs in each space,
+including closed ones. The whole migration is one transaction. Keep changes to shared
+tables and to spaces in separate files. Update the lists in `test/crossing-tables.ts`
 and the examples in `test/crossing-calls.ts` for new tables and routes.
 
 `startHousehold` creates empty tables from the first schema's definitions. Add
-any required starting rows or new defaults that call household functions in
+any required starting rows or new defaults that call functions of a space in
 `src/server/add-household.ts`. Requests select a membership before entering
 `inHousehold`; jobs use `openHouseholds` and enter each one explicitly. Database
-work outside a household uses only `public`. Run the two-household checks with
+work outside a space uses only `public`. Run the checks for two spaces with
 `pnpm exec tsx dev/check.ts --postgres crossing`.
 
 `0009_ids.sql` gives everything its random ID. On PostgreSQL it only adds: the old key
@@ -1124,7 +1125,7 @@ a thousand things it would compile every larger query, which takes longer than r
 
 Each connection keeps the plans of the queries that it has run, because planning takes longer
 than running most of them. They need up to 20 MB for each connection. After that a new one takes
-its place, and a query of more than 10,000 characters is planned each time. The first household always keeps
+its place, and a query of more than 10,000 characters is planned each time. The first space always keeps
 three connections ready, and three more serve accounts and sessions. After an update has changed a table,
 the older version that still runs asks again by itself.
 
@@ -1233,7 +1234,7 @@ it. If the session is older than ten minutes, the app asks for a new sign-in
 first. Google may show only its account list for that and not ask for a password.
 Removing a login signs it out everywhere. The last login cannot be removed.
 
-The server log records sign-ins, login changes, invites, household removals,
+The server log records sign-ins, login changes, invites, removals from a space,
 opening a factory login, and changes to station access. These lines identify
 people, invites and stations by number and things by short code. They do not
 appear in History.
@@ -1245,13 +1246,13 @@ HTTP MCP client. In Capy use **Settings → MCP & plugins → MCP server → Onl
 **Sign in** and **Connect**. In Claude use **Connectors → Add → Add custom
 connector** and automatic registration. Sign in to binventory, check the destination
 host and full return address; the assistant supplies its own name, which binventory
-does not verify. Check the household or choose another one you belong to. Set **Name**
+does not verify. Check the space or choose another one you belong to. Set **Name**
 (shown in history), choose **Read only** or
 **Read/Write**, then select **Allow**.
 
 Each connection acts as you. **Account → Connected assistants** shows access
 and last use and lets you revoke a connection. Connections end after 90 days
-without use, when the issuing login goes away or when you leave the household.
+without use, when the issuing login goes away or when you leave the space.
 
 Use `find`, `look`, `orders`, `picks`, `jobs` and `pace` to read. Give `pace` the viewer's
 IANA `timeZone` and optionally a `day` (`YYYY-MM-DD`) instead of today. Something that is lent
@@ -1291,7 +1292,7 @@ Registering an assistant and getting or renewing its tokens need no sign-in. Eac
 network address has 30 such calls a minute, and two are answered at a time for
 everybody together. An assistant that is refused tries again after the time in
 `Retry-After`. Of the registrations that nobody went on to use, the newest 5,000
-are kept. Each session can have 20 requests for consent open in a household,
+are kept. Each session can have 20 requests for consent open in a space,
 with a limit of 400 for everyone in it. They end after ten minutes. When opening
 the page from another site, you may see **Review assistant connection** first.
 
@@ -1309,107 +1310,107 @@ sales or administration are available to assistants.
 ### Admin
 
 Only the service operator sees **Admin**, last in the sidebar or in **More**. The
-original account starts as operator. Owning a household does not grant access. **Dashboard** links
-to household totals, people, monthly Claude use and the shared budget. It flags
+original account starts as operator. Owning a space does not grant access. **Dashboard** links
+to totals for spaces, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
 
-**Households** shows owners, counts and usage, never the contents of a home. With
-premium, the cost of Claude stands next to the household’s limit for the month.
-Check the household number and owner sign-in addresses before confirming a
-premium change, pause or closure. The original household starts with premium
+**Spaces** shows owners, counts and usage, never what is in them. With
+premium, the cost of Claude stands next to the space’s limit for the month.
+Check the number of the space and owner sign-in addresses before confirming a
+premium change, pause or closure. The original space starts with premium
 and new ones start without it. Joining, leaving
 or handing over ownership does not change it. Pause blocks access until you
 resume; close cancels open invites and allows 14 days to restore.
 
-**People** shows sign-in addresses, roles in each household and last use.
-**Invite Codes** lists the operator’s own invitations to start a household,
+**People** shows sign-in addresses, roles in each space and last use.
+**Invite Codes** lists the operator’s own invitations to start a space,
 their outcomes and mistyped codes. Open invitations can be copied again.
-Invitations to join a household are visible to its members,
+Invitations to join a space are visible to its members,
 not listed in Admin.
 
 **UX Preview** (`/admin/ux-preview`) shows every part that the pages are made
 of in all its variants, in light and dark: shelves, labels in every size, bins,
 buttons, fields, lists, messages and dialogs. What it shows is invented.
 Nothing on it saves, prints or reads the inventory. On a phone its link is on
-the Dashboard. **Game**, a page below it, sets off everything that the household cat does,
+the Dashboard. **Game**, a page below it, sets off everything that the cat does,
 with a cat of its own.
 
-Invites to start a household are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
+Invites to start a space are off unless `ALLOW_NEW_HOUSEHOLDS=true` on
 PostgreSQL. Only the operator can make one. The invited person chooses a name
-and country and becomes the owner of a new, empty household after signing in.
+and country and becomes the owner of a new, empty space after signing in.
 
-### Households
+### Spaces
 
 In **Account**, open **People and settings**. Owners can edit the name and
 country, set up printers, invite or remove people and make another person an
 owner. **Hand over ownership** makes you a member instead. Members can leave
-at any time; the last owner must hand over or close the household first.
+at any time; the last owner must hand over or close the space first.
 Whatever is still being sent when somebody leaves is not saved. Closing
 requires the exact name. Everyone loses access immediately; the site
 operator can reopen it for 14 days. Unused invites and assistant access end.
 
-If you belong to several households, the current name stays at the top of the
-page. A new device opens a household you own first. Choose another in **More**
+If you belong to several spaces, the current name stays at the top of the
+page. A new device opens a space you own first. Choose another in **More**
 (the sidebar on a wide screen) to use it for this tab and future visits on this
-device. Other tabs keep their household, even on reload, and links opened from
+device. Other tabs keep their space, even on reload, and links opened from
 them in a new tab stay in it. A label or a link to a
-thing, order, pick list, type or script opens its household in this tab only.
-A draft or queued save stays with its original household. Come back to that
-household to finish it.
+thing, order, pick list, type or script opens its space in this tab only.
+A draft or queued save stays with its original space. Come back to that
+space to finish it.
 
-### Household limits
+### Limits of a space
 
-Each household has 500 Claude readings per calendar month (UTC). Each call,
+Each space has 500 Claude readings per calendar month (UTC). Each call,
 including a script attempt or catalog refinement, counts once when Claude returns
 usage, and also when somebody leaves or it takes too long. Barcodes, cached results
-and typing need no readings. In a household with premium, the first 300 label
+and typing need no readings. In a space with premium, the first 300 label
 or receipt readings use Sonnet, then Haiku.
-Scripts and catalog lookups always use Haiku. All other households use Haiku
-and share $10 a month. A household with premium has $10 a month of its own
+Scripts and catalog lookups always use Haiku. All other spaces use Haiku
+and share $10 a month. A space with premium has $10 a month of its own
 (`PREMIUM_BUDGET` in `src/server/claude-usage.ts`). Neither limit applies to the first
-household.
+space.
 The app reserves room for calls in progress and bills the reported tokens
 ($0.10/$0.50 per million input/output for Haiku, $0.50/$2.50 when more than 100,000
 go in; $2/$10 for Sonnet). A call without an answer is billed with its input and the
 longest reply.
 In the last few cents, it counts input tokens first and caps the reply.
 
-Photos, attachments and uploads in progress share 2 GB per household. It can have
+Photos, attachments and uploads in progress share 2 GB per space. It can have
 5,000 things and 200 MB of entries with their history. Two of its requests are
-answered at a time, and the next hundred wait. The first household has none of these
-limits. Each household has separate save locks, script workers and places for photo
-processing, so a busy home need not block another.
+answered at a time, and the next hundred wait. The first space has none of these
+limits. Each space has separate save locks, script workers and places for photo
+processing, so a busy space need not block another.
 
-### Inviting a household member
+### Inviting someone to a space
 
-Open **Account → Household → Create invite**. Copy the link or the nine-character
+Open **Account → Space → Create invite**. Copy the link or the nine-character
 code, or use **Share link** on a device with a share sheet. In **People and settings**,
-everyone in the household can see past invites and copy an open code or link again.
+everyone in the space can see past invites and copy an open code or link again.
 Anyone with it can join once, for seven days or until an owner cancels it.
 Open invites are also canceled when somebody leaves or is removed.
 Only owners can create or cancel invites and remove people. Everyone can
 see and edit the whole inventory, including factory logins where available.
 
-Invites to join and invites to start a household use separate encryption keys
+Invites to join and invites to start a space use separate encryption keys
 derived from the primary sign-in provider’s client secret. The database finds an
 invite by a hash of its code, keyed in the same way. After a change of that secret
 open codes no longer work or show; cancel them and make new ones. Invites to start
-new households do not appear here.
+new spaces do not appear here.
 
 The link carries the code after `#`, out of HTTP requests and referrers. The
 splash removes that fragment and posts the code. Without JavaScript, paste the
-whole link or enter the code. The spaces in it do not matter, and a message with
-the link in it works too. Going back from Google shows the invitation again. The first verified sign-in by a person outside that household
+whole link or enter the code. Gaps in the code do not matter, and a message with
+the link in it works too. Going back from Google shows the invitation again. The first verified sign-in by a person outside that space
 claims it, not a preview, a current member or an abandoned sign-in.
 The primary provider supplies the verified email; the part before `@`, with a
 number if needed, is the name in History. The signed, ten-minute sign-in cookie
 binds the invitation number and code hash to one OpenID Connect attempt.
 
-The first user owns the first household. Removing someone ends access only
-to that household. When an ordinary user leaves their last household, their
+The first user owns the first space. Removing someone ends access only
+to that space. When an ordinary user leaves their last space, their
 logins, sessions and pending approvals go away, not their name or history.
 The invite record stays, including after removal. Local drafts, counts, printer
-settings and receiving queues are separate per account and household. The original user
+settings and receiving queues are separate per account and space. The original user
 keeps the pre-invite storage keys. This is not isolation from someone who can
 inspect the browser's storage; use separate browser profiles for that.
 
@@ -1479,7 +1480,7 @@ form; check them there before saving. Cancel leaves the form as it was.
 Amazon product link of up to 4096 characters with its ASIN) and `scanned` (a
 boolean). The server checks GTIN-8, UPC-A, EAN-13, GTIN-14 and ISBN checksums.
 It checks saved barcodes, including equivalent zero padding and ISBN-10/13,
-and the household cache before asking catalogs. It rejects invalid scans,
+and the cache of the space before asking catalogs. It rejects invalid scans,
 known unit identifiers and the names of places. A place called Kitchen does not
 stop "KitchenAid mixer": in a longer question only a name of several words
 counts. This is a safeguard, not a way to identify every private value in free
@@ -1498,7 +1499,7 @@ each stage. Cached results do not spend another request. The version in
 explicit lookup. Successful answers and misses are retained; when no catalog
 matched, a later lookup after a minute can retry unavailable sources only.
 
-Each rolling 24-hour budget below is divided among open households. The
+Each rolling 24-hour budget below is divided among open spaces. The
 service still observes the provider's overall cap, spacing and pauses.
 
 | Source | Lookup | Cap / minimum interval | HTTPS host |
@@ -1728,7 +1729,7 @@ one cost. Nothing needs an order, and a thing without one works as before.
   show up in searches, lists, counts or metrics. **Receive** at the top starts a
   delivery into one or more bins. **Receive with details** on a line still opens
   the form for a single unit, attaching photos or adding to a consumable already here.
-  That tab keeps the unfinished details for the same person, household and line,
+  That tab keeps the unfinished details for the same person, space and line,
   except photos and factory logins. After a lost reply it checks the order with
   the same request key. Opening the form never sends a receipt.
 - **Linking.** An asset that is already here can be linked to a line, on the page
@@ -1771,9 +1772,9 @@ else. It signs in with a Kubernetes service account token for the audience
 `inventory-invoices`. The keys come from the cluster's API, so there is no shared secret.
 The header `x-person` has the issuer, account number and address of the person who pressed
 the button, as Google gave them to papers. All three have to match a login here, and the
-invoice goes into that person's household as if they had added it themselves. With several
-households the answer lists them, and papers asks. At most 200 invoices wait in a
-household, with 200 lines each and files up to 15 MB, which count for its storage.
+invoice goes into that person's space as if they had added it themselves. With several
+spaces the answer lists them, and papers asks. At most 200 invoices wait in a
+space, with 200 lines each and files up to 15 MB, which count for its storage.
 
 | Setting | Meaning |
 | --- | --- |
@@ -1860,7 +1861,7 @@ and the item, including later changes to stock, lots, files or history.
 ### What happens with a receipt
 
 The whole file goes to Claude, with the addresses on it, because they are stored
-with the order. The metadata of a photo is removed first. The household country
+with the order. The metadata of a photo is removed first. The country of the space
 helps Claude choose a currency when the receipt doesn't spell it out.
 Receipts and [photos of labels](#adding-things-from-a-photo-of-their-labels) use the same model policy.
 Reading saves nothing. The file and the values are stored when the person saves the
@@ -1981,7 +1982,7 @@ The black bar on an item label shows its **Serial number** when available, other
 The serial keeps its case. Above 17 characters on Small or 15 on Big (which has a narrower bar),
 only the first and last four appear, separated by an ellipsis. This never changes either scan code.
 Choose **ID** in the print dialog or on **Print labels** for one batch. Under **Manage printers**,
-choose the household default. An assistant can call `labels` with no arguments to read it, use
+choose the default for the space. An assistant can call `labels` with no arguments to read it, use
 `itemLabel: "serial"` or `"id"` for one batch, or preview `setDefault` alone and repeat with
 `save`, `key` and the preview `digest` to save the setting without printing.
 
@@ -2141,7 +2142,7 @@ See [the NixOS package, module and thin-client installation](daemon-nix.md).
 The service connects out to this site over HTTPS. It needs no inbound port,
 browser, user password or inventory access.
 
-1. A household owner opens **Label printer → Add daemon**. By default a new station
+1. An owner of the space opens **Label printer → Add daemon**. By default a new station
    prints its one-hour code, fingerprint prefix and QR on the first ready
    configured USB printer. Scan that QR or enter the code from the journal.
    Compare the fingerprint before confirming. Reboot the computer for a new
@@ -2187,7 +2188,7 @@ The tests run against a simulated USB SignMaker and a loopback Zebra
 
 ### Setting up a mobile Zebra
 
-With a print host connected, a household owner can use **Label printer → Mobile Zebras**
+With a print host connected, an owner of the space can use **Label printer → Mobile Zebras**
 to read a ZQ610 in an Ethernet cradle, set its name, labels, IPBarcode button
 and Wi-Fi profile, and check that it reappears on Wi-Fi. See [Mobile Zebra
 setup](zebra.md) for the host file, security limits, recovery steps and what
@@ -2217,8 +2218,8 @@ An old 42 mm preference now selects **Small** and one of 75 mm **Big**. Jobs alr
 
 All tape and Zebra label pictures can use a font that is not in this repository or the
 image, for example because its license does not allow that. It is kept with the
-photos in the bucket or `FILES_DIR`, and only signed-in people of the first household
-can load it. Without it, and in every other household, labels use Barlow Semi Condensed.
+photos in the bucket or `FILES_DIR`, and only signed-in people of the first space
+can load it. Without it, and in every other space, labels use Barlow Semi Condensed.
 The file must be WOFF2, with the
 bold weight:
 

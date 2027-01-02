@@ -31,7 +31,7 @@ export async function saveFactoryLogin(db: Queries, id: string, type: ThingType,
     await db.run('DELETE FROM factory_logins WHERE thing_id = ?', id);
     return;
   }
-  if (requireHousehold() !== FIRST) throw fail(403, 'Factory logins are not available in this household.');
+  if (requireHousehold() !== FIRST) throw fail(403, 'Factory logins are not available in this space.');
   if (current && username === current.username && password === current.password && hostname === current.hostname) return;
   await db.run(
     `INSERT INTO factory_logins (thing_id, username, password, hostname, revision) VALUES (?, ?, ?, ?, ?)

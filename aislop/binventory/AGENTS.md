@@ -79,6 +79,7 @@ or `test/client/ux-preview.test.tsx` fails.
 - Every request that changes something is safe to repeat (`changeOnce`), and what other devices
   see is announced by itself.
 - Codes and addresses that were printed keep working. Say "level", never "tier".
+- What the code calls a household is a "space" wherever people or assistants read it. Lint checks the texts in `src`.
 - Widths decide, not devices: closed phone 382 x 580, open 669 x 867, on its side 951 x 585,
   desktop from 1104. Both themes. Nothing sits flush on the edge of a dialog, panel or button row.
 - Everything here is public: tests, pictures and pull requests show invented data only.

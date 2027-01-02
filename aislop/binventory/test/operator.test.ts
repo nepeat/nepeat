@@ -103,7 +103,7 @@ it.skipIf(!SERVER)('starts exactly one household for the verified invitee, with 
     const response = await browser.call('POST', '/auth/invite');
     expect(response.status).toBe(403);
     const attempt = await enabled.request('/auth/invite', { method: 'POST', body: new URLSearchParams({ code }) });
-    expect(await attempt.text()).toContain('Household name');
+    expect(await attempt.text()).toContain('Space name');
     const start = await browser.call('POST', '/auth/invite', { code, join: '1', name: 'Elm Street', country: 'Canada' });
     const callback = await browser.approve(new URL(start.headers.get('location')!), email);
     return () => browser.visit(callback);

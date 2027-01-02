@@ -312,7 +312,7 @@ it('keys the hashes of invites that an earlier version stored, whose codes keep 
   for (const { code } of [joins, older]) expect(await (await attempt(code)).text()).toContain('demo invited you');
   if (SERVER) {
     expect(await running.get('/api/admin/invites')).toMatchObject({ invites: [{ code: starts.code, link: link(starts.code), status: 'open' }] });
-    expect(await (await attempt(starts.code)).text()).toContain('Invites for new households are off.');
+    expect(await (await attempt(starts.code)).text()).toContain('Invites for new spaces are off.');
   }
   expect((await guest.finish()).status).toBe(302);
   expect((await people()).people).toHaveLength(2);

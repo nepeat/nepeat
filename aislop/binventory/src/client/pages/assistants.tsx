@@ -42,9 +42,9 @@ function Consent({ ticket, question }: { ticket: string; question: AssistantQues
           <code dir="ltr" class={address}>{question.redirectUri}</code>
         </div>
         {question.households.length === 1 ? (
-          <p>Household: <bdi><strong>{question.households[0]!.name}</strong></bdi></p>
+          <p>Space: <bdi><strong>{question.households[0]!.name}</strong></bdi></p>
         ) : (
-          <Field label="Household">
+          <Field label="Space">
             <select value={household} onChange={(event) => setHousehold(Number(event.currentTarget.value))}>
               {question.households.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>

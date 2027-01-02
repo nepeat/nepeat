@@ -102,7 +102,7 @@ it.skipIf(!SERVER)('gives each premium household but the first ten dollars of it
   expect(await budgets()).toEqual([null, { dollars: 10, limit: 10 }, { dollars: 0, limit: 10 }]);
 
   const day = new Date(monthStart(Date.now(), 1)).toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  const refusal = { status: 429, message: `Your household’s Claude budget is used up until ${day}; type it in or scan a barcode instead.` };
+  const refusal = { status: 429, message: `This space’s Claude budget is used up until ${day}; type it in or scan a barcode instead.` };
   for (const kind of ['label', 'script'] as const) await expect(inHousehold(a, () => ask(kind))).rejects.toMatchObject(refusal);
   expect(fake.requests).toHaveLength(5);
   await inHousehold(b, () => ask('label'));
@@ -136,7 +136,7 @@ it('holds the last places across servers, releases failures, counts unusable ans
   const blocked = await send();
   expect(blocked.status).toBe(429);
   const day = new Date(monthStart(Date.now(), 1)).toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  expect(await blocked.json()).toEqual({ error: `Your household has used all 500 readings until ${day}; type it in or scan a barcode instead.` });
+  expect(await blocked.json()).toEqual({ error: `This space has used all 500 readings until ${day}; type it in or scan a barcode instead.` });
   form.delete('photo');
   expect((await send()).status).toBe(200);
   const item = await app.add({ name: 'Lamp', type: 'asset' });

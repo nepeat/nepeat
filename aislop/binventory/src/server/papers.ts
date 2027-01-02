@@ -173,7 +173,7 @@ export function papersApp({ db, metrics, providers, verify, ...options }: Papers
          WHERE l.issuer = ? AND l.subject = ? AND l.email = ? ORDER BY h.id`,
         key, subject, email.trim().toLowerCase(),
       ) : []);
-      if (!c.get('homes').length) throw fail(403, 'No household in inventory belongs to this account');
+      if (!c.get('homes').length) throw fail(403, 'This account is not in any space in inventory');
       await next();
       return {};
     });
@@ -210,7 +210,7 @@ export function papersApp({ db, metrics, providers, verify, ...options }: Papers
     let home = (await whereIs(homes, paper))?.home;
     if (asked !== undefined) home ??= homes.find(({ id }) => String(id) === asked);
     else if (homes.length === 1) home ??= homes[0];
-    if (!home) return c.json({ error: 'Choose a household', households: homes.map(({ id, name }) => ({ id, name })) }, 409);
+    if (!home) return c.json({ error: 'Choose a space', households: homes.map(({ id, name }) => ({ id, name })) }, 409);
 
     const form = await c.req.formData().catch(() => { throw fail(400, 'The invoice could not be read'); });
     const [details, file] = [form.get('invoice'), form.get('file')];

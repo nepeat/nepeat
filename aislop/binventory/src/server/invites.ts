@@ -182,7 +182,7 @@ export async function invalidCodes(db: Queries, before: string | undefined): Pro
 }
 
 async function checkOwner(db: Queries, userId: number) {
-  if (!await isAdmin(db, userId)) throw fail(403, 'Only owners can manage the household.');
+  if (!await isAdmin(db, userId)) throw fail(403, 'Only owners can manage the space.');
 }
 
 async function cancelOpenInvites(db: Queries, userId?: number) {
@@ -206,10 +206,10 @@ async function removePerson(db: Queries, id: number, leaving: boolean) {
   const home = requireHousehold();
   await holdPerson(db, id);
   if (leaving && !await db.first("SELECT 1 FROM members WHERE household_id = ? AND user_id <> ? AND role = 'owner'", home, id)) {
-    throw fail(409, 'Hand over ownership or close the household first.');
+    throw fail(409, 'Hand over ownership or close the space first.');
   }
   const removed = await db.first('DELETE FROM members WHERE household_id = ? AND user_id = ? RETURNING user_id', home, id);
-  if (!removed) throw fail(409, 'This person is not in the household.');
+  if (!removed) throw fail(409, 'This person is not a member of the space.');
   await revokeCreatedStations(db, id);
   await cancelOpenInvites(db);
   const invite = await db.first<{ id: number }>(
@@ -248,7 +248,7 @@ async function manage(db: Queries, userId: number, input: HouseholdChange) {
         'UPDATE households SET closed_at = ? WHERE id = ? AND name = ? AND closed_at IS NULL RETURNING id',
         Date.now(), home, input.name,
       );
-      if (!closed) throw fail(409, 'The household name does not match.');
+      if (!closed) throw fail(409, 'The space name does not match.');
       await endHouseholdAccess(db);
       break;
     }
@@ -258,7 +258,7 @@ async function manage(db: Queries, userId: number, input: HouseholdChange) {
       const promoted = await db.first(
         "UPDATE members SET role = 'owner' WHERE household_id = ? AND user_id = ? RETURNING user_id", home, input.person,
       );
-      if (!promoted) throw fail(409, 'This person is not in the household.');
+      if (!promoted) throw fail(409, 'This person is not a member of the space.');
       if (input.action === 'handover') {
         await db.run("UPDATE members SET role = 'member' WHERE household_id = ? AND user_id = ?", home, userId);
         await cancelOpenInvites(db, userId);
@@ -311,7 +311,7 @@ export function householdRoutes(db: Database, publicUrl: string, secret: string)
   app.delete('/people/:id', async (c) => {
     const id = Number(c.req.param('id'));
     const actor = actorFor(c, db);
-    if (actor.userId === id) throw fail(409, 'Choose Leave household instead.');
+    if (actor.userId === id) throw fail(409, 'Choose Leave this space instead.');
     const invite = await changeOnce(actor, ['remove-person', id], async ({ db, userId }) => {
       await checkOwner(db, userId);
       return removePerson(db, id, false);

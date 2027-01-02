@@ -179,10 +179,10 @@ it.skipIf(!SERVER)('opens an owned household before an older membership on a new
   expect(await page.evaluate('document.documentElement.dataset.household')).toBe(String(second));
   for (const [width, height] of [[382, 580], [669, 867], [951, 585], [1280, 800]] as const) {
     await page.setViewportSize({ width, height });
-    await page.getByRole('link', { name: 'Current household: Elm Street' }).waitFor();
+    await page.getByRole('link', { name: 'Current space: Elm Street' }).waitFor();
     expect(await page.locator('.current-home').evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(height);
   }
-  await page.getByRole('group', { name: 'Households' }).getByRole('link', { name: 'Maple Lodge' }).click();
+  await page.getByRole('group', { name: 'Spaces' }).getByRole('link', { name: 'Maple Lodge' }).click();
   await page.locator('.current-home').getByText('Maple Lodge').waitFor();
   const later = await page.context().newPage();
   await later.goto('/');
@@ -201,7 +201,7 @@ it('keeps Admin separate and can resume even the operator’s only household', a
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
   await page.getByText('Within limits').waitFor();
   expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
-  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invites', 'Inventory']);
+  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Spaces', 'People', 'Invites', 'Inventory']);
   await nav.getByRole('link', { name: 'People' }).click();
   await page.getByText(EMAIL, { exact: true }).waitFor();
   expect(await page.locator('.service-roles').innerText()).toContain('#1 · Home');
@@ -222,7 +222,7 @@ it('keeps Admin separate and can resume even the operator’s only household', a
   await question.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Pause' }).click();
   await checkHome();
-  await page.getByRole('button', { name: 'Pause household' }).click();
+  await page.getByRole('button', { name: 'Pause space' }).click();
   await page.getByText('Paused', { exact: true }).waitFor();
   await page.reload();
   await page.getByRole('button', { name: 'Resume' }).click();
@@ -243,7 +243,7 @@ it('keeps Admin separate and can resume even the operator’s only household', a
   await page.getByText('No mistyped codes yet.').waitFor();
   expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(382);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.locator('aside').getByRole('link', { name: 'Households' }).waitFor();
+  await page.locator('aside').getByRole('link', { name: 'Spaces' }).waitFor();
   expect(await page.getByRole('searchbox').count()).toBe(0);
   await nav.getByRole('link', { name: 'Inventory' }).click();
   await page.waitForURL(address + '/');
@@ -259,7 +259,7 @@ it('keeps every label of the Admin bar on one line, with the icons at one height
   await page.goto('/admin');
   await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
   const nav = page.getByRole('navigation', { name: 'Admin', exact: true });
-  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Households', 'People', 'Invites', 'Inventory']);
+  expect(await nav.getByRole('link').allTextContents()).toEqual(['Dashboard', 'Spaces', 'People', 'Invites', 'Inventory']);
   const bar = await nav.getByRole('link').evaluateAll((links) => links.map((link) => {
     const icon = link.querySelector('svg')!.getBoundingClientRect();
     const range = link.ownerDocument.createRange();
@@ -294,7 +294,7 @@ it.skipIf(!SERVER)('starts an empty household from a shared link, not from its p
   expect(await owner.locator('.invite-card span').innerText()).toBe(link);
   const page = await open();
   await page.goto(link);
-  await page.getByLabel('Household name').fill('Cedar cottage');
+  await page.getByLabel('Space name').fill('Cedar cottage');
   expect(await page.locator('.offer p').count()).toBe(0);
   expect(await page.getByRole('link', { name: 'About binventory' }).getAttribute('href')).toBe('/about');
   await page.getByLabel('Country').fill('Canada');
@@ -334,7 +334,7 @@ it('shares from Account, joins through the test provider, then closes an open pa
   await login(guest, STRANGER);
   await guest.goto('/account');
   await guest.getByRole('heading', { name: 'stranger' }).waitFor();
-  expect(await guest.getByText('Household').count()).toBe(0);
+  expect(await guest.getByText('Space').count()).toBe(0);
   expect(sent.join(' ').toLowerCase()).not.toContain(code);
   const member = (await members()).people.find((person) => !person.admin)!;
   expect((await running.send('DELETE', `/api/household/people/${member.id}`)).status).toBe(204);

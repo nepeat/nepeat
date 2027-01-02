@@ -323,7 +323,7 @@ const jobs = tool('jobs', 'read', 'Check recent label job states by number. Wait
   }));
 
 const report = tool('pace', 'read',
-  'Household pace today or on day, latest session (active if still going) and all days. Best = highest things/hour over 20+ minutes with distinct first-touch seconds for at least half the things. Count each thing once per session when added, received, stocked, taken, counted, found, moved or disposed. Edits and label requests keep time; linked undos cancel. Gaps over 20 minutes split sessions. Things/hour and takt (median seconds between first touches) require 3 distinct seconds; batches count but give one timestamp. Confirmed labels by request time, null beyond 7 days. Times in ISO UTC.',
+  'Pace of everyone in the space today or on day, latest session (active if still going) and all days. Best = highest things/hour over 20+ minutes with distinct first-touch seconds for at least half the things. Count each thing once per session when added, received, stocked, taken, counted, found, moved or disposed. Edits and label requests keep time; linked undos cancel. Gaps over 20 minutes split sessions. Things/hour and takt (median seconds between first touches) require 3 distinct seconds; batches count but give one timestamp. Confirmed labels by request time, null beyond 7 days. Times in ISO UTC.',
   z.strictObject({ timeZone: z.string().min(1).max(100).describe('Viewer’s IANA time zone, e.g. America/Los_Angeles.'), day: z.iso.date().optional() }),
   async ({ actor }, { timeZone, day }) => {
     const { recent: _recent, ...data } = await pace(actor, timeZone, day);

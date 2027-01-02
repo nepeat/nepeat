@@ -95,7 +95,7 @@ export function Navigation() {
           <Block name="Menu" wide><Screen class="ux-menu"><OpenTabs /></Screen></Block>
         </>
       )}
-      <Block name="Current household"><CurrentHousehold /></Block>
+      <Block name="Current space"><CurrentHousehold /></Block>
     </Households>
   );
 }
