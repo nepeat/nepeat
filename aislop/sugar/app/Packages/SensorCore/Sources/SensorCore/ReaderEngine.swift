@@ -230,7 +230,7 @@ import ProtocolKit
 
       snapshot.peripheralUUID = session.peripheral.identifier
       snapshot.phaseDetail = nil
-      await log.append(.info, "connected to sensor; starting cached reconnect handshake")
+      await log.append(.notice, "connected to sensor; starting cached reconnect handshake")
       await setPhase(.handshaking)
 
       let transport = SensorSessionTransport(session: session)
@@ -259,7 +259,7 @@ import ProtocolKit
       await setDetail("Enabling sensor notifications")
       let dataPlane = try DataPlaneSession(sessionMaterial: handshake.sessionMaterial)
       snapshot.progress.handshakeCompleted = true
-      await log.append(.info, "Phase 6 OK; session keys fresh for this connection")
+      await log.append(.notice, "Phase 6 OK; session keys fresh for this connection")
       await emit()
 
       try Task.checkCancellation()
@@ -267,7 +267,7 @@ import ProtocolKit
         try await session.setNotify(false, for: uuid, timeout: configuration.cccdTimeout)
         try await session.setNotify(true, for: uuid, timeout: configuration.cccdTimeout)
       }
-      await log.append(.info, "data-plane notifications armed")
+      await log.append(.notice, "data-plane notifications armed")
       await setDetail("Waiting for the sensor's first reading")
 
       return await streamAndDecide(session: session, dataPlane: dataPlane)
@@ -288,7 +288,7 @@ import ProtocolKit
               "connect to remembered sensor failed (\(Self.describe(error))); scanning instead")
           }
         } else {
-          await log.append(.info, "remembered sensor is unknown to Bluetooth; scanning instead")
+          await log.append(.notice, "remembered sensor is unknown to Bluetooth; scanning instead")
         }
       }
       let attempts = max(1, configuration.scanAttempts)
@@ -301,7 +301,7 @@ import ProtocolKit
         await setPhase(.scanning)
         if let found = try await scanFirst(expectedName: expected) {
           await log.append(
-            .info,
+            .notice,
             "found sensor (\(expected == nil ? "first advertiser" : "name match")) rssi=\(found.rssi) on scan \(attempt)"
           )
           snapshot.peripheralName = found.name
@@ -455,7 +455,7 @@ import ProtocolKit
         enqueue(samples)
         await log.append(
           .debug,
-          "realtime lc=\(reading.lifeCount) glucose=\(snapshot.lastValueMgDL.map(String.init) ?? "-") mg/dL"
+          "realtime lc=\(reading.lifeCount)"
         )
         await emit()
         await requestBackfillIfNeeded(
@@ -474,13 +474,15 @@ import ProtocolKit
         if let drain {
           if wasDraining, drain.state == .complete {
             await log.append(
-              .info,
-              "historic backfill complete through lc \(drain.coveredThrough) (\(drain.pageCount) page(s), \(drain.requestCount) request(s))"
+              .notice,
+              "historic backfill complete through lc \(drain.coveredThrough) (\(drain.pageCount) page(s), \(drain.requestCount) request(s))",
+              category: .sync
             )
           } else if drain.state == .draining, drain.pageCount % 50 == 0 {
             await log.append(
-              .info,
-              "historic backfill at lc \(drain.coveredThrough) of \(drain.target) (\(drain.pageCount) pages)"
+              .notice,
+              "historic backfill at lc \(drain.coveredThrough) of \(drain.target) (\(drain.pageCount) pages)",
+              category: .sync
             )
           }
         }
@@ -498,7 +500,7 @@ import ProtocolKit
         snapshot.lastClinicalRecord = record
         await log.append(
           .debug,
-          "clinical record lc=\(record.lifeCount) current=\(record.currentGlucoseMgDL.map(String.init) ?? "-")"
+          "clinical record lc=\(record.lifeCount)"
         )
         await emit()
       case .patchStatus(let status):
@@ -513,7 +515,7 @@ import ProtocolKit
           wearDurationMinutes: configuration.wearDurationMinutes)
         snapshot.lastPatchStatus = snapshot.telemetry.lastStatusText
         await log.append(
-          .info,
+          .notice,
           "patchStatus state=\(status.patchState) lc \(status.currentLifeCount) error=\(status.errorData) disconnect reasons stack=\(Self.text(status.stackDisconnectReason)) app=\(Self.text(status.appDisconnectReason))"
         )
         await emit()
@@ -542,7 +544,9 @@ import ProtocolKit
         }
       }
       if commands.isEmpty {
-        await log.append(.info, "backfill: nothing to request at lc \(current), history is current")
+        await log.append(
+          .notice, "backfill: nothing to request at lc \(current), history is current",
+          category: .sync)
       }
       snapshot.progress.backfillSent = !commands.isEmpty
       syncBackfillProgress()
@@ -556,11 +560,13 @@ import ProtocolKit
       do {
         let frame = try dataPlane.patchControlFrame(for: command)
         try await session.writeRaw(frame.raw, to: PatchSensorGATT.Char.patchControl)
-        await log.append(.info, "backfill request: \(command.label)")
+        await log.append(.notice, "backfill request: \(command.label)", category: .sync)
         return true
       } catch {
         await log.append(
-          .warning, "backfill request \(command.label) not sent: \(Self.describe(error))")
+          .warning, "backfill request \(command.label) not sent: \(Self.describe(error))",
+          category: .sync
+        )
         return false
       }
     }
@@ -575,8 +581,9 @@ import ProtocolKit
         return
       case .request(let from):
         await log.append(
-          .info,
-          "historic backfill quiet at lc \(current.coveredThrough) of \(current.target); asking again"
+          .notice,
+          "historic backfill quiet at lc \(current.coveredThrough) of \(current.target); asking again",
+          category: .sync
         )
         if let lifeCount = UInt16(exactly: from) {
           await send(
@@ -586,7 +593,8 @@ import ProtocolKit
       case .finished:
         await log.append(
           .warning,
-          "historic backfill stalled at lc \(current.coveredThrough) of \(current.target); it resumes from there on the next connection"
+          "historic backfill stalled at lc \(current.coveredThrough) of \(current.target); it resumes from there on the next connection",
+          category: .sync
         )
       }
       syncBackfillProgress()
@@ -653,11 +661,11 @@ import ProtocolKit
       snapshot.lastHealthOutcome = outcome
       switch outcome {
       case .written(let count):
-        await log.append(.info, "HealthKit wrote \(count) sample(s)")
+        await log.append(.notice, "HealthKit wrote \(count) sample(s)", category: .health)
       case .skipped(let reason):
-        await log.append(.warning, "HealthKit skipped: \(reason)")
+        await log.append(.warning, "HealthKit skipped: \(reason)", category: .health)
       case .failed(let reason):
-        await log.append(.error, "HealthKit failed: \(reason)")
+        await log.append(.error, "HealthKit failed: \(reason)", category: .health)
       }
       await emit()
     }

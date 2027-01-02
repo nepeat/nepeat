@@ -3,8 +3,17 @@ import Foundation
 public enum LogLevel: String, Codable, Sendable {
   case debug
   case info
+  /// What explains a gap later: iOS stores it for days, `info` only briefly.
+  case notice
   case warning
   case error
+}
+
+/// Categories of the unified log, subsystem `com.nepeat.sugar`.
+public enum LogCategory: String, Codable, Sendable, CaseIterable {
+  case bluetooth, pairing, sync, upload, app
+  case signIn = "sign-in"
+  case health
 }
 
 public struct LogEntry: Identifiable, Codable, Equatable, Sendable {
@@ -12,8 +21,13 @@ public struct LogEntry: Identifiable, Codable, Equatable, Sendable {
   public let date: Date
   public let level: LogLevel
   public let message: String
+  /// `nil` in entries written before categories existed.
+  public let category: LogCategory?
 
-  public init(date: Date = Date(), level: LogLevel, message: String) {
+  public init(
+    date: Date = Date(), level: LogLevel, message: String, category: LogCategory? = nil
+  ) {
+    self.category = category
     self.id = UUID()
     self.date = date
     self.level = level
@@ -21,16 +35,18 @@ public struct LogEntry: Identifiable, Codable, Equatable, Sendable {
   }
 }
 
-/// Bounded in-memory log. Never pass secrets (kAuth, PIN, R1/R2, session keys)
-/// into it: the transport logger is intentionally not wired to this sink.
+/// Bounded log. Never pass secrets (kAuth, PIN, R1/R2, session keys), sensor
+/// identifiers or readings into it. Error texts from elsewhere may quote one, so
+/// `protect` takes the known values and every message is checked for them.
 public actor ReaderLog {
-  public typealias Sink = @Sendable (LogLevel, String) -> Void
+  public typealias Sink = @Sendable (LogEntry) -> Void
 
   private var entries: [LogEntry] = []
   private let limit: Int
   private let sink: Sink?
   private let file: URL?
   private var lines = 0
+  private var secrets: [String] = []
 
   /// `file` keeps the log across launches, without `debug` messages: those can
   /// contain readings. `sink` mirrors every message (for example to the unified system log).
@@ -49,13 +65,28 @@ public actor ReaderLog {
   }
 
   /// High-volume detail that goes to the sink only and is not kept in memory.
-  public func trace(_ message: String) {
-    sink?(.debug, message)
+  public func trace(_ message: String, category: LogCategory = .bluetooth) {
+    sink?(LogEntry(level: .debug, message: redacted(message), category: category))
   }
 
-  public func append(_ level: LogLevel, _ message: String) {
-    sink?(level, message)
-    let entry = LogEntry(level: level, message: message)
+  /// Values that must never appear, for example the serial and the token.
+  public func protect(_ values: [String?]) {
+    for case let value? in values where value.count >= 4 && !secrets.contains(value) {
+      secrets.append(value)
+    }
+  }
+
+  private func redacted(_ message: String) -> String {
+    secrets.reduce(message) {
+      $0.replacingOccurrences(of: $1, with: "<private>", options: .caseInsensitive)
+    }
+  }
+
+  public func append(
+    _ level: LogLevel, _ message: String, category: LogCategory = .bluetooth
+  ) {
+    let entry = LogEntry(level: level, message: redacted(message), category: category)
+    sink?(entry)
     entries.append(entry)
     if entries.count > limit {
       entries.removeFirst(entries.count - limit)

@@ -49,13 +49,24 @@ The optional BLE reader is off by default. Turn on **Read sensor over Bluetooth*
 - After a gap the sensor is asked once for the missed minutes and for the missed five-minute history.
 - The server token, the sensor and link keys and the stored files are readable from the first unlock after a restart of the phone.
 
-`reader.log` in Application Support keeps the log across launches, without readings: launches and app states, link loss with its reason, the signal and the age of the last message, and every connect left with iOS.
-
 What iOS does not allow: after a swipe in the app switcher the reader stays off until the app is opened, because since iOS 26 only apps that use AccessorySetupKit are relaunched then (Apple TN3115). The same holds when Bluetooth is switched off in Settings while the app is not in memory.
 
 The reader performs only the cached reconnect (`0x11` → Challenge → Phase 5 with stored kAuth and blePin → Phase 6, fresh per-connection keys) during routine pulls. It never runs the full certificate/ephemeral handshake, never uses NFC, and never reads credentials out of another app. Sensor credentials are user-supplied and stored by your self-hosted backend. Pairing actions (NFC activation, takeover, full handshake fallback) run only when you start them from the Pair a sensor panel.
 
 Warmup is estimated from the sensor’s activation time and `warmupMinutes` (60-minute default for this family); readings during warmup are suppressed. Remaining wear comes from the sensor’s reported `currentLifeCount` and the configured wear duration (14-day default) and is shown in Sensors. Patch status, error codes, analyte bytes, temperature, rate, and trend are exposed in the diagnostics panel and log. End-of-wear or terminal errors stop the reader, show attention in the UI, and mark the sensor ended on the server. Retries always re-enter the cached path; in **Take turns** they back off from 3 to 60 seconds. A sensor that refuses the stored key drops the link after Phase 5; after three refusals in a row the reader slows down to one attempt every five minutes, and the status bar says so and offers **Pair again** and **Try again**. It never gives up for good, because a dropped link does not prove that the key is wrong. The refusal is remembered on the device as a digest of the credentials, so a relaunch shows the message after one refusal, and new credentials start afresh. The app declares `bluetooth-central` for iOS background BLE, but iOS controls background execution; force-quitting stops BLE until reopened. **Take turns** only helps while the manufacturer's app still has a valid pairing of its own.
+
+### Reading the log from the Mac
+
+```
+tools/phone-log last 60    # the last 60 minutes
+tools/phone-log live       # new lines as they come
+```
+
+The phone must be paired with the Mac and reachable by cable or Wi-Fi. Nothing happens on its screen.
+
+`AppLog` is the only way to log. Each entry has a category (`bluetooth`, `pairing`, `sync`, `upload`, `app`, `sign-in`, `health`) and goes to the unified log of iOS, subsystem `com.nepeat.sugar`, and without `debug` messages to `reader.log` in Application Support, which the command copies. Use `notice` and above for what explains a gap later: connects, drops and their reasons, setup steps, app states, history requests, failures. iOS keeps `info` and `debug` only briefly.
+
+Entries contain no readings, keys, PINs, tokens, serials or account IDs. Error texts from elsewhere may quote one, so `ReaderLog.protect` takes the known values and replaces them.
 
 ### History backfill and full resync
 
@@ -65,7 +76,7 @@ Sensors → Sensor diagnostics → Advanced → **Full resync…** resets the st
 
 ### Connection handling and status
 
-The reader remembers the CoreBluetooth peripheral and the advertised name per sensor on the device (`SensorLinkStore`), connects to the remembered peripheral directly (75-second deadline, the sensor accepts connections about once a minute), and otherwise scans for that name in up to three 30-second windows before reporting that the sensor was not found. Changed credentials on the server record (after a takeover) restart the reader. The Glucose tab shows a sync status bar: phase and reason, backfill progress, live/history/uploaded/pending counts, last sample and upload times, and a countdown to the next pull or retry. Errors are shown as sentences (`ReaderErrorText`), never as a bare "error N". The reader log is mirrored to the unified log (subsystem `com.nepeat.sugar`, category `reader`); it carries no keys, PINs or sensor identifiers.
+The reader remembers the CoreBluetooth peripheral and the advertised name per sensor on the device (`SensorLinkStore`), connects to the remembered peripheral directly (75-second deadline, the sensor accepts connections about once a minute), and otherwise scans for that name in up to three 30-second windows before reporting that the sensor was not found. Changed credentials on the server record (after a takeover) restart the reader. The Glucose tab shows a sync status bar: phase and reason, backfill progress, live/history/uploaded/pending counts, last sample and upload times, and a countdown to the next pull or retry. Errors are shown as sentences (`ReaderErrorText`), never as a bare "error N". 
 
 Pairing strategies live behind `PairingStrategy`: `CachedReconnectStrategy` (default), `FullHandshakeStrategy` (certificate/ephemeral handshake with the installed app identity), and the NFC pairing flow (`NFCPairingService`, `BLEPairingRunner`) in Sensors → Pair a sensor.
 
