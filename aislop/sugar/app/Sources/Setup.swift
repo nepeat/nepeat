@@ -457,7 +457,10 @@ struct DiagnosticsPanel: View {
         Text("Warmup: \(remaining) min remaining").font(.footnote).foregroundStyle(.orange)
       }
       if let remaining = runner.snapshot.telemetry.remainingWearMinutes {
-        Text("Wear: \(remaining / 1440)d \(remaining % 1440 / 60)h remaining").font(.footnote)
+        Text(
+          remaining > 0
+            ? "Wear: \(remaining / 1440)d \(remaining % 1440 / 60)h remaining" : "Past wear time"
+        ).font(.footnote)
       }
       if let attention = runner.snapshot.telemetry.sensorAttention, attention != "none" {
         Label("Sensor attention: \(attention)", systemImage: "exclamationmark.triangle")
