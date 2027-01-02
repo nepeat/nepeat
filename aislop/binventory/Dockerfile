@@ -1,4 +1,4 @@
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS reader
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS reader
 WORKDIR /opt/ocr
 RUN apk add --no-cache curl g++ nlohmann-json libseccomp-dev libjpeg-turbo-dev zxing-cpp-dev onnxruntime-dev openssl-dev
 RUN source=https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx \
@@ -13,7 +13,7 @@ RUN g++ -std=c++20 -O3 -Wall -Wextra -o /usr/local/bin/package-reader /reader/ma
     -lZXing -lturbojpeg -lonnxruntime -lcrypto -lseccomp
 RUN apk add --no-cache py3-pillow font-dejavu && python3 /reader/test.py
 
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY binventory/package.json binventory/
@@ -28,7 +28,7 @@ RUN mkdir /runtime \
 ARG COMMIT=unknown
 RUN VITE_BUILD=$COMMIT pnpm run build
 
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 WORKDIR /app
 RUN apk add --no-cache libseccomp libturbojpeg zxing-cpp onnxruntime libcrypto3 tesseract-ocr tesseract-ocr-data-eng
 COPY --from=reader /opt/ocr /opt/ocr
