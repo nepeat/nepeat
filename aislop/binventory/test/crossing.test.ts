@@ -106,7 +106,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
 
   it('accounts for every route, including the method-independent MCP endpoint', () => {
     const middleware = new Set(['/*', '/mcp/*', '/auth/*', '/api/daemon/*', '/api/print/socket', '/api/changes',
-      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*', '/api/admin/*']);
+      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*', '/api/household/sign-in/*', '/api/admin/*']);
     const routes = site.routes.filter(({ method, path }) => method !== 'ALL' || !middleware.has(path));
     const covered = [...calls(ours, theirs).map(({ route }) => route), ...OPEN, ...APART];
     expect([...new Set(covered)].sort()).toEqual([...new Set(routes.map(({ method, path }) => `${method} ${path}`))].sort());
@@ -216,7 +216,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
     const before = [await first(), await second()];
     for (const route of OPEN) {
       const [method, pattern] = route.split(' ') as [string, string];
-      const path = pattern.replace('/assets/*', `/assets/${theirs.binCode}`).replace(/:file\{.*$/, `${theirs.binCode}.js`);
+      const path = pattern.replace('/assets/*', `/assets/${theirs.binCode}`).replace(/:file\{.*$/, `${theirs.binCode}.js`).replace(/:household\{.*$/, String(theirs.household));
       const body = method === 'GET' ? undefined : { code: theirs.binCode, id: theirs.station, household: theirs.household };
       const response = await ask(site, null, method, `${path}?code=${theirs.binCode}&id=${theirs.station}&household=${theirs.household}`, body);
       const text = [await response.text(), response.headers.get('location') ?? ''].join(' ');
@@ -252,6 +252,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
         ['GET', root + '/build'], ['GET', root + '/people'], ['GET', root + '/invites'],
         ['PUT', root + '/homes/' + ours.household + '/premium', { premium: false }],
         ['PUT', root + '/homes/' + theirs.household + '/premium', { premium: true }],
+        ['PUT', root + '/homes/' + theirs.household + '/sign-in', { allowed: true }],
         ['PUT', root + '/homes/' + ours.household, { action: 'pause' }],
       ] as const) {
         const response = await ask(site, theirs.cookie, method, address, body);

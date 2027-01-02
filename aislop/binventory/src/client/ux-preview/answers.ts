@@ -54,6 +54,11 @@ const ANSWERS: Record<string, unknown> = {
     people: [{ id: 1, name: 'Kim', admin: true, emails: ['kim@example.com'] }, { id: 2, name: 'Robin', admin: false, emails: ['robin@example.com'] }],
   }),
   '/api/household/invites': INVITES,
+  '/api/household/sign-in': as('ownSignIn', {
+    provider: { name: 'Authentik', issuer: 'https://auth.example.org/application/o/inventory/', clientId: 'inventory', state: 'on' },
+    callback: 'https://inventory.example.com/auth/callback/home/1', page: 'https://inventory.example.com/auth/home/k7m2p9x4q8w3t6bz',
+    onlyWay: 1, assistants: [], confirm: null,
+  }),
   '/api/assistants': as('assistants', [
     { id: 1, name: 'Desk assistant', access: 'change', createdAt: ago(30), lastUsedAt: ago(1), expiresAt: ago(-60), revokedAt: null },
   ]),
