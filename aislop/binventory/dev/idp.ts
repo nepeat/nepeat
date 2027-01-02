@@ -19,8 +19,11 @@ interface Grant {
 }
 
 export async function createTestIdp({ issuer, clientId, clientSecret, redirectUri, accounts }: IdpOptions) {
-  const { publicKey, privateKey } = await generateKeyPair('RS256');
-  const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: 'sig' };
+  const makeKey = async (kid: string) => {
+    const { publicKey, privateKey } = await generateKeyPair('RS256');
+    return { privateKey, jwk: { ...(await exportJWK(publicKey)), kid, alg: 'RS256', use: 'sig' } };
+  };
+  let current = await makeKey('test');
   const grants = new Map<string, Grant>();
   const tampering: { claims?: JWTPayload; key?: CryptoKey } = {};
 
@@ -40,7 +43,7 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
     }),
   );
 
-  app.get('/jwks', (c) => c.json({ keys: [jwk] }));
+  app.get('/jwks', (c) => c.json({ keys: [current.jwk] }));
 
   app.get('/authorize', (c) => {
     const query = c.req.query();
@@ -108,12 +111,17 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
       ...tampering.claims,
     };
     const token = await new SignJWT(claims)
-      .setProtectedHeader({ alg: 'RS256', kid: 'test' })
-      .sign(tampering.key ?? privateKey);
+      .setProtectedHeader({ alg: 'RS256', kid: current.jwk.kid })
+      .sign(tampering.key ?? current.privateKey);
     return c.json({ access_token: randomUUID(), token_type: 'Bearer', expires_in: 300, id_token: token });
   });
 
-  return { app, tampering };
+  /** Throws the key away and uses a new one. */
+  const rotate = async () => {
+    current = await makeKey(randomUUID());
+  };
+
+  return { app, tampering, rotate };
 }
 
 export const DEMO_ACCOUNTS = [

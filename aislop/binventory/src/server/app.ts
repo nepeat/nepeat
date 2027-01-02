@@ -91,9 +91,9 @@ import { scriptRoutes } from './script-routes.js';
 import type { ScriptRunner } from './script-runner.js';
 import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
-import { readSession } from './sessions.js';
+import { isRecent, readSession } from './sessions.js';
 import { securityEvent } from './security-events.js';
-import { signInRoutes } from './sign-in.js';
+import { confirmPath, signInRoutes } from './sign-in.js';
 import { logFailure } from './request-failure.js';
 import { requireOwnSocket } from './sockets.js';
 import { openSplash } from './splash.js';
@@ -428,7 +428,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     });
   });
   app.delete('/api/logins/:id', async (c) => {
-    await removeLogin(db, Number(c.req.param('id')), { userId: c.get('session').userId, providers });
+    const session = c.get('session');
+    if (!isRecent(session)) return c.json({ location: confirmPath(session, providers) });
+    await removeLogin(db, Number(c.req.param('id')), { userId: session.userId, providers });
     return c.body(null, 204);
   });
   const localDay = (c: Context) => z.iso.date().safeParse(c.req.header(DAY_HEADER)).data ?? today();

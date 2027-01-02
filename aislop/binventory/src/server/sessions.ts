@@ -15,6 +15,8 @@ export interface ActiveSession {
   userId: number;
   userName: string;
   loginId: number;
+  /** The service of that login. */
+  issuer: string;
   signedInAt: number;
 }
 
@@ -22,14 +24,14 @@ export const hash = (token: string) => createHash('sha256').update(token).digest
 export const sessionCookie = (token: string) => `${SESSION_COOKIE}=${token}`;
 export const isRecent = (session: ActiveSession, now = Date.now()) => now - session.signedInAt < RECENT_MILLISECONDS;
 
-export async function createSession(db: Queries, loginId: number, now = Date.now()): Promise<string> {
+export async function createSession(db: Queries, loginId: number, now = Date.now(), signedInAt = now): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await db.run('DELETE FROM sessions WHERE expires_at <= ?', now);
   await db.run(
     'INSERT INTO sessions (token_hash, login_id, signed_in_at, expires_at) VALUES (?, ?, ?, ?)',
     hash(token),
     loginId,
-    now,
+    signedInAt,
     now + SESSION_SECONDS * 1000,
   );
   return token;
@@ -42,7 +44,7 @@ export async function readSession(
 ): Promise<(ActiveSession & { lastUsedAt: number }) | null> {
   const token = getCookie(c, SESSION_COOKIE);
   if (!token) return null;
-  const session = await db.first<ActiveSession & { issuer: string; lastUsedAt: number }>(
+  const session = await db.first<ActiveSession & { lastUsedAt: number }>(
     `SELECT s.token_hash AS id, u.id AS "userId", u.name AS "userName", l.id AS "loginId", l.issuer,
             s.signed_in_at AS "signedInAt", l.last_used_at AS "lastUsedAt"
      FROM sessions s
@@ -67,7 +69,7 @@ export async function endSession(c: Context, db: Queries): Promise<void> {
   deleteCookie(c, SESSION_COOKIE, COOKIE);
 }
 
-export async function startSession(c: Context, db: Queries, loginId: number): Promise<void> {
+export async function startSession(c: Context, db: Queries, loginId: number, signedInAt?: number): Promise<void> {
   await endSession(c, db);
-  setCookie(c, SESSION_COOKIE, await createSession(db, loginId), { ...COOKIE, maxAge: SESSION_SECONDS });
+  setCookie(c, SESSION_COOKIE, await createSession(db, loginId, undefined, signedInAt), { ...COOKIE, maxAge: SESSION_SECONDS });
 }

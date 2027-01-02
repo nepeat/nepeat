@@ -147,7 +147,8 @@ export async function resolveSignIn(
 ) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now);
-  if (!invite || !identity.verified) return known;
+  // An address that nobody has verified makes no new account. Somebody who is known is not known by it.
+  if (!invite || !(known || identity.verified)) return known;
   const current = await findInvite(db, invite.hashes);
   const error = problemWith(current?.id === invite.id ? current : undefined);
   if (error) return known ?? error;
@@ -206,9 +207,13 @@ export async function removeLogin(
     const login = await db.first<LoginRow>('SELECT * FROM logins WHERE id = ?', id);
     if (!login || (userId !== undefined && login.user_id !== userId)) throw fail(404, 'That login does not exist');
     await holdPerson(db, login.user_id);
-    const others = await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? AND id <> ?', login.user_id, id);
-    const usable = others.some((other) => providers.some((provider) => provider.key === other.issuer));
-    if (!usable) throw fail(409, 'The last login cannot be removed. Add another one first.');
+    const others = await db.all<LoginRow>(
+      'SELECT * FROM logins WHERE user_id = ? AND id <> ? ORDER BY last_used_at DESC, id', login.user_id, id,
+    );
+    const next = others.find((other) => providers.some((provider) => provider.key === other.issuer));
+    if (!next) throw fail(409, 'The last login cannot be removed. Add another one first.');
+    // Assistants belong to the person, who can end each of them, and not to the login that was in use that day.
+    await db.run('UPDATE assistant_tokens SET login_id = ? WHERE login_id = ?', next.id, id);
     await db.run('DELETE FROM logins WHERE id = ?', id);
     return login.user_id;
   });

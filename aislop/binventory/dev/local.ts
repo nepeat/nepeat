@@ -45,6 +45,8 @@ export interface LocalOptions {
   /** Every request counts as signed in. */
   signedIn?: boolean;
   secondHome?: boolean;
+  /** Offers a second sign-in service, which only has its buttons. */
+  secondSignIn?: boolean;
   /** Takes invoices as from papers too, from a cluster that is pretended. The person of papers has the login of the demo. */
   papers?: { url: string; issuer?: string };
   /** How long the pretended Claude thinks, in milliseconds. */
@@ -62,6 +64,9 @@ export async function startLocal(options: LocalOptions) {
     clientId: 'binventory',
     clientSecret: 'local',
     callback: '/auth/callback',
+  };
+  const second: Provider = {
+    ...provider, id: 'authentik', name: 'Authentik', issuer: `${publicUrl}/test-authentik`, key: `${publicUrl}/test-authentik`, callback: '/auth/callback/authentik',
   };
 
   const db = openDatabase(readDatabaseSettings(options.env ?? process.env));
@@ -127,7 +132,7 @@ export async function startLocal(options: LocalOptions) {
     metrics: createMetrics(db),
     runner,
     splash: options.splash ?? 'dist/splash',
-    signIn: { publicUrl, providers: [provider] },
+    signIn: { publicUrl, providers: options.secondSignIn ? [{ ...provider, name: 'Google' }, second] : [provider] },
     signInFetch: async (url: string, init?: object) => idp.app.request(url, init as RequestInit),
     claude,
   };

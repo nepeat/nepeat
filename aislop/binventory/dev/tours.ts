@@ -5,7 +5,7 @@ import { codeOf } from '../src/shared/codes.js';
 import type { Cat, Mood } from '../src/shared/cat.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { OrderDraft } from '../src/shared/orders.js';
-import type { Thing, ThingDetail } from '../src/shared/types.js';
+import type { OwnAccount, Thing, ThingDetail } from '../src/shared/types.js';
 import { setInsets, type Size } from '@aislop/frontend/shots/contact';
 import { drawnLabel } from './drawn-label.js';
 import { rackScene } from './rack-scene.js';
@@ -294,7 +294,26 @@ export const tours: Record<string, Step[]> = {
       name, path: '/cat', prepare: withCat(name), do: (p) => p.locator('.cat-window').waitFor(), sizes: ['closed'], crop: '.cat-window',
     })),
   ],
+  logins: [{
+    name: 'two', path: '/account',
+    async prepare(page) {
+      await page.route('**/api/account', async (route) => {
+        const account = await (await route.fetch()).json() as OwnAccount;
+        const [login] = account.logins;
+        await route.fulfill({ json: { ...account, logins: [login, { ...login!, id: login!.id + 1, provider: 'Authentik', email: 'demo@example.org' }] } });
+      });
+    },
+    async do(page) {
+      const button = page.getByRole('button', { name: 'Remove' }).first();
+      await button.waitFor();
+      await button.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    },
+  }],
   splash: [
+    { name: 'login', path: '/auth/sign-in', prepare: placeCats, do: async (p) => {
+      await p.getByRole('button', { name: 'Login with Authentik' }).waitFor();
+      await p.locator('canvas.ready').waitFor();
+    } },
     { name: 'invite', path: '/auth/invite', prepare: placeCats, do: (p) => p.locator('canvas.ready').waitFor() },
     {
       name: 'assistant', path: '/oauth/authorize',
