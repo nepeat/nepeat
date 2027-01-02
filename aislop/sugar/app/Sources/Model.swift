@@ -244,7 +244,6 @@ enum HealthAccess {
   /// scratch suite.
   nonisolated(unsafe) static var defaults: UserDefaults = .standard
   var polling = PollSchedule()
-  var reminderStatus: String?
   var ending = false
 
   /// Stores the device credential minted by device sign-in and switches the
@@ -305,8 +304,8 @@ enum HealthAccess {
   /// the dashboard shows one sign-in panel instead of an error panel.
   var signedOut: Bool { !demo && server == nil }
 
-  func scheduleReminder(for sensor: Sensor) async {
-    guard !demo else { return }
+  func scheduleReminder(for sensor: Sensor) async -> String? {
+    guard !demo else { return nil }
     let center = UNUserNotificationCenter.current()
     do {
       guard try await center.requestAuthorization(options: [.alert]),
@@ -315,8 +314,8 @@ enum HealthAccess {
         throw Problem("Check notification permission and the estimated end date.")
       }
       try await center.add(reminder)
-      reminderStatus = "Reminder set for \(sensor.endDate.formatted(date: .abbreviated, time: .omitted))."
-    } catch { reminderStatus = PlainError.reminderMessage(for: error) }
+      return "Reminder set for \(sensor.endDate.formatted(date: .abbreviated, time: .omitted))."
+    } catch { return PlainError.reminderMessage(for: error) }
   }
 
   func markEnded(_ sensor: Sensor) async {
@@ -365,7 +364,6 @@ enum HealthAccess {
     points = []
     latest = nil
     error = nil
-    reminderStatus = nil
     polling = PollSchedule()
     if clearSensors {
       sensors = []

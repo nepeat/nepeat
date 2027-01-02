@@ -227,8 +227,69 @@ final class SyncAndPairingTests: XCTestCase {
 
   // MARK: - Pairing session
 
+  func testMenuDistinguishesActivationTakeoverAndRepair() {
+    XCTAssertEqual(PairingIntent.start.mode, .freshActivation)
+    XCTAssertFalse(PairingIntent.start.confirmsTakeover)
+    XCTAssertEqual(PairingIntent.takeover.mode, .takeover)
+    XCTAssertTrue(PairingIntent.takeover.confirmsTakeover)
+    XCTAssertNil(PairingIntent.takeover.target)
+    var sensor = Sensor(
+      serial: "TESTSERIAL", label: "Left arm", activationTime: 1000,
+      state: "active", lastReadingAt: nil)
+    sensor.kAuth = String(repeating: "0", count: 32)
+    let link = SensorLink(peripheralUUID: UUID())
+    let takeover = PairingIntent.forCard(sensor, link: link)
+    XCTAssertTrue(takeover.confirmsTakeover)
+    XCTAssertEqual(takeover.target, "Left arm")
+    sensor.blePin = "00000000"
+    XCTAssertTrue(PairingIntent.forCard(sensor, link: nil).confirmsTakeover)
+    let repair = PairingIntent.forCard(sensor, link: link)
+    XCTAssertFalse(repair.confirmsTakeover)
+    XCTAssertEqual(repair.serial, sensor.serial)
+    XCTAssertEqual(repair.heading, "Pair Left arm again")
+    XCTAssertEqual(repair.mode, .takeover)
+  }
+
+  @MainActor func testPairAgainRetriesWithoutRescanningAndResumesReader() async {
+    let script = Script()
+    script.enrollFailures = [Problem("Offline")]
+    let sensor = Sensor(
+      serial: "TESTSERIAL", label: "Left arm", activationTime: 1000,
+      state: "active", lastReadingAt: nil, kAuth: String(repeating: "0", count: 32),
+      blePin: "00000000")
+    let session = PairingSession(dependencies: script.dependencies())
+    let intent = PairingIntent.forCard(sensor, link: SensorLink(peripheralUUID: UUID()))
+    await session.start(mode: intent.mode, accountID: "demo-account", expectedSerial: intent.serial)
+    XCTAssertEqual(script.expectedSerial, sensor.serial)
+    XCTAssertTrue(session.canResumeWithoutNFC)
+    await session.resume()
+    XCTAssertTrue(session.succeeded)
+    XCTAssertEqual(script.nfcCalls, 1)
+    XCTAssertEqual(script.bluetoothCalls, 1)
+    XCTAssertEqual(script.enrollCalls, 2)
+    XCTAssertEqual(script.resumed.last?.0, sensor.serial)
+  }
+
+  @MainActor func testRetryFollowsScannedSerialAndSameUserAcrossSignIn() async {
+    let script = Script()
+    script.enrollFailures = [Problem("Sign in again")]
+    let session = PairingSession(dependencies: script.dependencies())
+    await session.start(mode: .takeover, accountID: "demo-account")
+    let address = "https://example.invalid"
+    let flow = PairingAttempt(intent: .takeover, session: session, address: address, user: "one")
+    let renamed = PairingIntent(action: .repair, serial: "TESTSERIAL", target: "Renamed")
+    let other = PairingIntent(action: .repair, serial: "OTHER", target: "Other")
+    XCTAssertTrue(flow.matches(renamed, address: address, user: "one"))
+    XCTAssertTrue(flow.matches(.takeover, address: address, user: "one"))
+    XCTAssertFalse(flow.matches(.start, address: address, user: "one"))
+    XCTAssertFalse(flow.matches(other, address: address, user: "one"))
+    XCTAssertFalse(flow.matches(renamed, address: address, user: "two"))
+    XCTAssertFalse(flow.matches(renamed, address: "https://elsewhere.invalid", user: "one"))
+  }
+
   @MainActor private final class Script {
     var nfcCalls = 0
+    var expectedSerial: String?
     var bluetoothCalls = 0
     var enrollCalls = 0
     var pauses = 0
@@ -240,8 +301,9 @@ final class SyncAndPairingTests: XCTestCase {
 
     func dependencies() -> PairingSession.Dependencies {
       PairingSession.Dependencies(
-        nfc: { mode, _ in
+        nfc: { mode, _, expectedSerial in
           self.nfcCalls += 1
+          self.expectedSerial = expectedSerial
           return PairedSensor(
             kind: mode == .takeover ? .takeover : .freshActivation, serial: "TESTSERIAL",
             bleAddress: "00:11:22:33:44:55", blePinHex: "0a0b0c0d", activationTime: 1000,

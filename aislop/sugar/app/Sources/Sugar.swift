@@ -51,7 +51,7 @@ enum Layout {
         }.tag(
           0)
         Sensors(model: model, runner: runner).tabItem {
-          Label("Sensor", systemImage: "sensor.fill")
+          Label("Sensors", systemImage: "sensor.fill")
         }.tag(1)
         Settings(model: model, runner: runner).tabItem {
           Label("Settings", systemImage: "gearshape")

@@ -329,6 +329,19 @@ final class PairingStrategyTests: XCTestCase {
     return Data([0x00, 0xa5, 0x00] + body + [UInt8(crc & 0xff), UInt8(crc >> 8)])
   }
 
+  func testCardScanRejectsAnotherSensorBeforeSwitchingReceiver() throws {
+    let info = try Patch3NFCPatchInfo(raw: Self.sensorPatchInfoFrame())
+    XCTAssertNoThrow(
+      try NFCPairingPlanner.validate(
+        patchInfo: info, mode: .takeover, expectedSerial: "SYNTH0001"))
+    XCTAssertThrowsError(
+      try NFCPairingPlanner.validate(
+        patchInfo: info, mode: .takeover, expectedSerial: "SYNTH0002")
+    ) { error in
+      XCTAssertEqual(error as? NFCActivationError, .scanFailed("Scan the sensor you selected."))
+    }
+  }
+
   func testPairedSensorFromActivationResponse() throws {
     // Synthetic 19-byte activation response (same shape as the ProtocolKit
     // fixture vectors): address, PIN, activation time, trailing CRC.
