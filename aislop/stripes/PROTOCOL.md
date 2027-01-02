@@ -99,6 +99,8 @@ Other models, from documents and other people's code only:
 
 ## Open
 
+- Whether a trigger that is still held when image mode is set again takes another picture. The simulator takes none.
+- Whether a cradle passes on the aim, report 02. It says yes to it, as to everything.
 - Byte order of the counters in report 26. The sources disagree; the code tells them apart.
 - Whether a set of type W or D has a zero byte ahead of the value.
 - Whether the first two bytes of a list answer are an ID. One source skips them.
