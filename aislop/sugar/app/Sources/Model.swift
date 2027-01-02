@@ -66,8 +66,10 @@ enum HealthAccess {
   var healthState = HealthAccess.State.needsRequest
   var offline = false
   init() {
+    accountID = Model.defaults.string(forKey: Model.accountIDKey) ?? ""
     if let data = Model.defaults.data(forKey: "sugarUser") {
       user = try? JSONDecoder().decode(DeviceSignIn.User.self, from: data)
+      if let remote = user?.accountId, !remote.isEmpty { accountID = remote }
     }
   }
   var user: DeviceSignIn.User? {
@@ -78,8 +80,132 @@ enum HealthAccess {
       } else {
         Model.defaults.removeObject(forKey: "sugarUser")
       }
+      if let accountId = user?.accountId, accountId != accountID {
+        accountID = accountId
+      }
     }
   }
+
+  /// The user's Lingo account ID as last synced with the server, cached in
+  /// UserDefaults so Settings, pairing, and manual registration keep working
+  /// offline. The server value wins on every successful `GET /me`.
+  var accountID: String {
+    didSet {
+      guard oldValue != accountID else { return }
+      Model.defaults.set(accountID, forKey: Model.accountIDKey)
+      accountIDRevision = UUID()
+    }
+  }
+  var accountIDSave = AccountIDSaveState.idle
+  private(set) var accountIDRevision = UUID()
+  private var accountIDTask: Task<Void, Never>?
+  private var accountIDGeneration = 0
+  /// The account ID last confirmed by the server; `accountIDHasSynced`
+  /// separates "server has none" from "never synced".
+  private var accountIDSynced: String?
+  private var accountIDHasSynced = false
+  static let accountIDKey = "sugarAccountID"
+
+  /// The account ID to pair with, or the reason pairing is blocked.
+  var pairingAccountID: Result<String, Problem> {
+    let text = AccountIDRule.normalize(accountID)
+    if let message = AccountIDRule.pairingGate(text) {
+      return .failure(Problem(message))
+    }
+    return .success(text)
+  }
+
+  /// Loads `GET /me` and adopts the server's account ID (the web account page
+  /// writes the same field). Offline, the cached value stays in place.
+  func syncAccountID() async {
+    guard !demo, let server else { return }
+    // A local edit made offline is pushed instead of being overwritten.
+    if case .pending = accountIDSave {
+      await saveAccountID(accountID)
+      return
+    }
+    let fetched: DeviceSignIn.User
+    do {
+      fetched = try await Model.api(server).me()
+    } catch {
+      if handleUnauthorized(error) { return }
+      return
+    }
+    guard self.server != nil else { return }
+    // The server wins over the local cache, except while a local edit is
+    // still being saved.
+    if case .saving = accountIDSave {
+      if let current = user, current.accountId == fetched.accountId, current != fetched {
+        user = fetched
+      }
+      return
+    }
+    if user != fetched { user = fetched }
+    accountIDSynced = fetched.accountId
+    accountIDHasSynced = true
+    let remote = fetched.accountId ?? ""
+    if remote != accountID {
+      accountID = remote
+    } else if case .failed = accountIDSave {
+      accountIDSave = .idle
+    }
+  }
+
+  /// Saves a locally edited account ID with `PATCH /me { accountId }`.
+  func saveAccountID(_ raw: String) async {
+    let value = AccountIDRule.normalize(raw)
+    guard AccountIDRule.isValid(value) else {
+      accountIDSave = .failed("Use 4–\(AccountIDRule.maxLength) ASCII characters, or leave it empty.")
+      return
+    }
+    if value != accountID { accountID = value }
+    accountIDTask?.cancel()
+    guard !demo, let server else {
+      accountIDSave = .pending
+      return
+    }
+    // The server already has this value (for example the debounce just saved
+    // it and the user pressed return); nothing to send.
+    if accountIDHasSynced, accountIDSynced == AccountIDRule.wire(value) {
+      accountIDSave = .saved
+      return
+    }
+    accountIDGeneration += 1
+    let generation = accountIDGeneration
+    accountIDSave = .saving
+    do {
+      let updated = try await Model.api(server).setAccountID(AccountIDRule.wire(value))
+      guard generation == accountIDGeneration, self.server != nil else { return }
+      if let current = user, current != updated { user = updated }
+      accountIDSynced = updated.accountId
+      accountIDHasSynced = true
+      if let remote = updated.accountId, remote != accountID { accountID = remote }
+      accountIDSave = .saved
+    } catch {
+      guard generation == accountIDGeneration else { return }
+      if handleUnauthorized(error) { return }
+      accountIDSave = .failed(error.localizedDescription)
+    }
+  }
+
+  /// Debounced save for the Settings field.
+  func queueAccountIDSave(_ raw: String) {
+    accountIDTask?.cancel()
+    let value = AccountIDRule.normalize(raw)
+    guard value != accountID else { return }
+    guard AccountIDRule.isValid(value) else {
+      accountIDSave = .failed("Use 4–\(AccountIDRule.maxLength) ASCII characters, or leave it empty.")
+      return
+    }
+    accountIDGeneration += 1
+    accountIDSave = .saving
+    accountIDTask = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(600))
+      guard !Task.isCancelled else { return }
+      await self?.saveAccountID(value)
+    }
+  }
+
   /// Set when the device credential is missing, expired or rejected; the UI
   /// prompts for device sign-in and Settings keeps the server address.
   var signInPrompt: String?
@@ -249,6 +375,10 @@ enum HealthAccess {
           error = nil
           return
         }
+        // Pull the account ID edited on the web account page and push any
+        // local edit queued while offline.
+        await syncAccountID()
+        guard self.server != nil else { return }
         let api = Model.api(server)
         let list: [Sensor]
         do {

@@ -109,7 +109,6 @@ struct Sensors: View {
 struct PairSheet: View {
   let model: Model
   @Environment(\.dismiss) var dismiss
-  @State private var accountID = ""
   @State private var busy = false
   @State private var notice: String?
   @State private var confirmingTakeover = false
@@ -126,8 +125,15 @@ struct PairSheet: View {
           Text(
             "Hold the top of the iPhone on the sensor. Fresh activation starts a new sensor; takeover rebinds an active one and rotates its Bluetooth PIN."
           ).font(.footnote).foregroundStyle(Color.quiet)
-          TextField("Account ID", text: $accountID).autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
+          if let gate = AccountIDRule.pairingGate(model.accountID) {
+            VStack(alignment: .leading, spacing: 10) {
+              Label(gate, systemImage: "exclamationmark.triangle").font(.subheadline)
+              Button("Open Settings") {
+                dismiss()
+                model.tab = 2
+              }.bold()
+            }
+          }
           Button {
             pairing = .fresh
           } label: {
@@ -144,7 +150,7 @@ struct PairSheet: View {
           Text("Pair a sensor")
         } footer: {
           Text(
-            "Fresh activation starts a sensor that has never been used. Takeover rotates the sensor PIN and disconnects the app that reads it now."
+            "Pairing uses the account ID from Settings. Fresh activation starts a sensor that has never been used. Takeover rotates the sensor PIN and disconnects the app that reads it now."
           )
         }
       }
@@ -152,7 +158,6 @@ struct PairSheet: View {
       .toolbar {
         Button("Cancel") { dismiss() }.disabled(busy)
       }
-      .onAppear { if accountID.isEmpty { accountID = model.sensor?.accountID ?? "" } }
       .confirmationDialog(
         "Take over this sensor?",
         isPresented: $confirmingTakeover, titleVisibility: .visible
@@ -178,11 +183,15 @@ struct PairSheet: View {
   }
 
   private var validAccount: Bool {
-    (try? NFCPairingPlanner.receiverID(accountID: accountID)) != nil
+    AccountIDRule.pairingGate(model.accountID) == nil
   }
 
   @MainActor private func activate(fresh: Bool) async {
     guard let server = model.server else { return }
+    guard case .success(let accountID) = model.pairingAccountID else {
+      notice = AccountIDRule.pairingGate(model.accountID)
+      return
+    }
     busy = true
     notice = nil
     defer { busy = false }
@@ -203,7 +212,7 @@ struct PairSheet: View {
       input.kAuth = Hex.encode(key)
       input.blePin = paired.blePinHex
       input.activationTime = activation
-      let saved = try await API(server: server).enroll(input)
+      let saved = try await Model.api(server).enroll(input)
       model.selected = saved.serial
       model.reset()
       notice = "Paired. Cached reconnect is now the default."
@@ -232,7 +241,18 @@ struct AddSensor: View {
         Section("Sensor") {
           TextField("Label (optional)", text: $input.label)
           TextField("Serial number", text: $input.serial)
-          TextField("Account ID", text: $input.accountID)
+          if let gate = AccountIDRule.pairingGate(model.accountID) {
+            VStack(alignment: .leading, spacing: 10) {
+              Label(gate, systemImage: "exclamationmark.triangle").font(.subheadline)
+              Button("Open Settings") {
+                dismiss()
+                model.tab = 2
+              }.bold()
+            }
+          } else {
+            LabeledContent("Account ID", value: AccountIDRule.normalize(model.accountID))
+              .font(.subheadline.monospaced())
+          }
           DatePicker("Activated", selection: $activation, in: ...Date())
         }
         Section {
@@ -253,17 +273,22 @@ struct AddSensor: View {
           Task {
             defer { saving = false }
             do {
-              let result = try await API(server: server).add(input)
+              let result = try await Model.api(server).add(input)
               model.selected = result.serial
               model.reset()
               dismiss()
-            } catch { self.error = error.localizedDescription }
+            } catch {
+              if model.handleUnauthorized(error) { dismiss(); return }
+              self.error = error.localizedDescription
+            }
           }
         }.disabled(saving || !input.valid || model.server == nil || model.demo)
       }.autocorrectionDisabled().textInputAutocapitalization(.never)
         .navigationTitle("Add sensor").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Cancel") { dismiss() }.disabled(saving) }.interactiveDismissDisabled(
           saving)
+        .onAppear { input.accountID = AccountIDRule.normalize(model.accountID) }
+        .onChange(of: model.accountID) { input.accountID = AccountIDRule.normalize(model.accountID) }
     }
   }
 }
@@ -338,6 +363,8 @@ struct Settings: View {
   @State private var signInURL: URL?
   @State private var confirmURL: URL?
   @State private var confirmDeviceName: String?
+  @State private var accountIDField = ""
+  @FocusState private var accountIDFocused: Bool
   var body: some View {
     NavigationStack {
       Form {
@@ -409,6 +436,21 @@ struct Settings: View {
           Text("Sign in with your browser. The device credential stays in this device’s Keychain.")
         }
         Section {
+          TextField("Account ID", text: $accountIDField)
+            .focused($accountIDFocused)
+            .onSubmit { Task { await model.saveAccountID(accountIDField) } }
+            .onChange(of: accountIDField) { _, value in
+              if value != model.accountID { model.queueAccountIDSave(value) }
+            }
+          accountIDStatus
+        } header: {
+          Text("Sensor account")
+        } footer: {
+          Text(
+            "Your Lingo account ID from the manufacturer app. Pairing and takeover derive the receiver ID from it, so it must be set before you pair a sensor. It is saved to your server account and synced with the web account page."
+          )
+        }
+        Section {
           Toggle("BLE reader", isOn: $runner.enabled).tint(Color.leaf).onChange(of: runner.enabled)
           {
             UserDefaults.standard.set(runner.enabled, forKey: "bleEnabled")
@@ -443,7 +485,33 @@ struct Settings: View {
       }.navigationTitle("Settings").autocorrectionDisabled().textInputAutocapitalization(.never)
         .onAppear {
           address = model.server?.address ?? model.serverAddress
+          accountIDField = model.accountID
+          Task { await model.syncAccountID() }
         }
+        .onChange(of: model.accountID) { _, value in
+          if value != accountIDField { accountIDField = value }
+        }
+    }
+  }
+
+  @ViewBuilder private var accountIDStatus: some View {
+    switch model.accountIDSave {
+    case .saving: Text("Saving…").font(.footnote).foregroundStyle(Color.quiet)
+    case .saved: Text("Saved").font(.footnote).foregroundStyle(Color.leaf)
+    case .pending:
+      Text("Saved on this device. Will sync when the server is reachable.").font(.footnote)
+        .foregroundStyle(Color.quiet)
+    case .failed(let message):
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Not saved: \(message)").font(.footnote).foregroundStyle(.red)
+        Button("Try again") { Task { await model.saveAccountID(accountIDField) } }.font(.footnote)
+      }
+    case .idle:
+      if !accountIDField.isEmpty, !AccountIDRule.isValid(accountIDField) {
+        Text("Use 4–\(AccountIDRule.maxLength) ASCII characters.").font(.footnote).foregroundStyle(.red)
+      } else if let gate = AccountIDRule.pairingGate(model.accountID) {
+        Text(gate).font(.footnote).foregroundStyle(.orange)
+      }
     }
   }
 
@@ -488,6 +556,8 @@ struct Settings: View {
           if case .ok(let minted, _, let expiresAt, let user) = poll {
             let server = Server(address: address, token: minted, expiresAt: expiresAt)
             try model.signedIn(server: server, user: user)
+            await model.syncAccountID()
+            accountIDField = model.accountID
             notice = "Signed in as \(user.name ?? user.email ?? user.id)."
             signInCode = nil
             confirmURL = nil
