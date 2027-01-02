@@ -101,7 +101,7 @@ jobs:
         run: |
           docker run --detach --name app --memory 256m --read-only \
             --env SUGAR_TOKEN=test-only --env METRICS_PORT=9090 \
-            --tmpfs /data --tmpfs /tmp \
+            --tmpfs /data:rw,uid=1000,gid=1000 --tmpfs /tmp \
             --publish 127.0.0.1:8080:8080 --publish 127.0.0.1:9090:9090 "$TAG"
           trap 'docker logs app' EXIT
           curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
