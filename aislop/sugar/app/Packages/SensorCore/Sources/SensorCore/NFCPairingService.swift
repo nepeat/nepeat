@@ -22,6 +22,8 @@ public enum NFCActivationError: Error, Equatable, LocalizedError {
   case scanFailed(String)
   case sensorNotFresh
   case sensorNotActive
+  case sensorTerminated
+  case sensorNotFound
   case receiverIDRejected
   case unsupportedFamily
   case identityMissing
@@ -39,6 +41,10 @@ public enum NFCActivationError: Error, Equatable, LocalizedError {
       return "This sensor is already active. Use takeover instead of fresh activation."
     case .sensorNotActive:
       return "This sensor is not active yet, so it cannot be taken over."
+    case .sensorTerminated:
+      return "This sensor has ended or been terminated and cannot be paired."
+    case .sensorNotFound:
+      return "The sensor did not answer over Bluetooth. Bring the iPhone closer and try again."
     case .receiverIDRejected:
       return "The sensor rejected this receiver ID. Check the account ID."
     case .unsupportedFamily:
@@ -70,6 +76,8 @@ public struct PairedSensor: Equatable, Sendable, Codable {
   public var securityVersion: UInt16
   public var warmupMinutes: Int
   public var wearDurationMinutes: Int
+  /// Receiver ID as big-endian display hex (`0x61343231` → `"61343231"`).
+  /// The NFC command body sends the same value little-endian on the wire.
   public var receiverIDHex: String
   /// Phase 5 key cached by the sensor for this pairing, filled once the full
   /// BLE handshake completes. Empty until then.
@@ -129,8 +137,33 @@ public enum NFCPairingPlanner {
   /// Which NFC command to send: fresh activation (`0xA0`) for a new sensor,
   /// switch-receiver (`0xA8`) for an active one. The sensor's own patch-info
   /// state decides; callers must confirm the mode with the user first.
-  public static func recommendedMode(stateByte: UInt8) -> NFCActivationMode {
-    stateByte == 0x01 ? .freshActivation : .takeover
+  /// `nil` for a terminated sensor (state 6 or 8), which must not be written.
+  public static func recommendedMode(stateByte: UInt8) -> NFCActivationMode? {
+    switch stateByte {
+    case 0x01: return .freshActivation
+    case 0x06, 0x08: return nil
+    default: return .takeover
+    }
+  }
+
+  /// Gate run on the `0xA1` patch info before any `0xA0`/`0xA8` write.
+  public static func validate(patchInfo: Patch3NFCPatchInfo, mode: NFCActivationMode) throws {
+    guard patchInfo.family == .sensor else { throw NFCActivationError.unsupportedFamily }
+    switch mode {
+    case .freshActivation:
+      guard patchInfo.recommendedCommandCode == .activate else {
+        throw NFCActivationError.sensorNotFresh
+      }
+    case .takeover:
+      guard patchInfo.recommendedCommandCode == .switchReceiver else {
+        throw NFCActivationError.sensorNotActive
+      }
+      guard patchInfo.stateByte != 0x06, patchInfo.stateByte != 0x08 else {
+        throw NFCActivationError.sensorTerminated
+      }
+    case .readPatchInfo:
+      break
+    }
   }
 
   /// Uppercase, separator-free BLE local name for an address as displayed
@@ -161,29 +194,17 @@ public final class NFCPairingService: @unchecked Sendable {
           scanMode = .readPatchInfo
         }
         let reader = Patch3NFCActivationReader(patchInfoValidator: { info in
-          guard info.family == .sensor else { throw NFCActivationError.unsupportedFamily }
-          switch mode {
-          case .freshActivation:
-            guard info.recommendedCommandCode == .activate else {
-              throw NFCActivationError.sensorNotFresh
-            }
-          case .takeover:
-            guard info.recommendedCommandCode == .switchReceiver else {
-              throw NFCActivationError.sensorNotActive
-            }
-          case .readPatchInfo:
-            break
-          }
+          try NFCPairingPlanner.validate(patchInfo: info, mode: mode)
         })
         let result: Patch3NFCScanResult
         do {
           result = try await reader.scan(mode: scanMode)
+        } catch let error as NFCActivationError {
+          throw error
         } catch let error as Patch3NFCError {
           throw Self.map(error)
         } catch let error as Patch3NFCActivationError {
           throw Self.map(error)
-        } catch let error as NFCActivationError {
-          throw error
         } catch {
           throw NFCActivationError.scanFailed(String(describing: error))
         }
@@ -203,7 +224,7 @@ public final class NFCPairingService: @unchecked Sendable {
     result: Patch3NFCScanResult, mode: NFCActivationMode, receiverID: UInt32
   ) throws -> PairedSensor {
     let info = result.patchInfo
-    guard info.family == .sensor else { throw NFCActivationError.unsupportedFamily }
+    try NFCPairingPlanner.validate(patchInfo: info, mode: mode)
     let kind: PairedSensor.Kind
     switch (mode, result.activationResponse) {
     case (.readPatchInfo, _): kind = .patchInfoRead
@@ -226,7 +247,7 @@ public final class NFCPairingService: @unchecked Sendable {
       securityVersion: info.securityVersion,
       warmupMinutes: SensorLifecycle.warmupDurationMinutes(for: info),
       wearDurationMinutes: SensorLifecycle.wearDurationMinutes(for: info),
-      receiverIDHex: Patch3ReceiverID(receiverID).littleEndianHex
+      receiverIDHex: Patch3ReceiverID(receiverID).bigEndianHex
     )
   }
 

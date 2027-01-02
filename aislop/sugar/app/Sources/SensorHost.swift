@@ -7,8 +7,10 @@ import SensorCore
 #endif
 
 /// Bridges `SensorEngine` to the Sugar server API and the CoreBluetooth reader.
-/// Credentials are read from the server's sensor record; the app never extracts
-/// credentials from another app and never runs a full handshake or NFC.
+/// Credentials are read from the server's sensor record; the background reader
+/// runs only the cached reconnect. NFC activation, takeover and the full
+/// handshake run only from the Pair a sensor panel, and the app never extracts
+/// credentials from another app.
 final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
   let server: Server
   let api: API

@@ -168,7 +168,7 @@ struct PairingPanel: View {
       input.kAuth = Hex.encode(key)
       input.blePin = paired.blePinHex
       input.activationTime = activation
-      let saved = try await API(server: server).add(input)
+      let saved = try await API(server: server).enroll(input)
       model.selected = saved.serial
       model.reset()
       notice = "Paired \(paired.serial). Cached reconnect is now the default."
@@ -352,7 +352,7 @@ struct Settings: View {
           Text("Sensor link")
         } footer: {
           Text(
-            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The reader never runs full pairing, NFC, or credential extraction. Background BLE is limited by iOS; force-quit stops it."
+            "Connect and release takes the lease, pulls cached-reconnect readings for up to 90 seconds, uploads, then waits 180 seconds. Hold keeps the link. The background reader runs only the cached reconnect; NFC activation and takeover run only when you start them from Pair a sensor. Background BLE is limited by iOS; force-quit stops it."
           )
         }
         Section {

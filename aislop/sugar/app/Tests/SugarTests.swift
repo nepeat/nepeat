@@ -143,6 +143,62 @@ final class SugarTests: XCTestCase {
     XCTAssertFalse(Enrollment().valid)
   }
 
+  func testSensorDecodesAccountIdFromServer() throws {
+    let json = #"{"serial":"A","accountId":"a421","receiverId":1630810673,"kAuth":"00112233445566778899aabbccddeeff","blePin":"deadbeef","activationTime":600,"state":"active","lastReadingAt":null,"warmupMinutes":60,"wearDurationDays":14}"#
+    let sensor = try JSONDecoder().decode(Sensor.self, from: Data(json.utf8))
+    XCTAssertEqual(sensor.accountID, "a421")
+    XCTAssertEqual(sensor.kAuth, "00112233445566778899aabbccddeeff")
+    XCTAssertEqual(sensor.blePin, "deadbeef")
+    // Enrollment and Sensor agree on the wire field name.
+    let enrollment = Enrollment(
+      serial: "A", accountID: "a421", kAuth: sensor.kAuth ?? "",
+      blePin: sensor.blePin ?? "", activationTime: 600)
+    let encoded =
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(enrollment)) as? [String: Any]
+    XCTAssertEqual(encoded?["accountId"] as? String, "a421")
+    XCTAssertNil(encoded?["accountID"])
+  }
+
+  func testEnrollPatchesCredentialsWhenTheSensorAlreadyExists() async throws {
+    EnrollStub.methods = []
+    EnrollStub.patchBody = nil
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [EnrollStub.self]
+    let api = API(
+      server: Server(address: "https://example.org/v1", token: "unit"),
+      session: URLSession(configuration: config))
+    let input = Enrollment(
+      serial: "A", accountID: "a421", kAuth: String(repeating: "ab", count: 16),
+      blePin: "deadbeef", activationTime: 600)
+    let sensor = try await api.enroll(input)
+    XCTAssertEqual(sensor.serial, "A")
+    XCTAssertEqual(sensor.kAuth, String(repeating: "ab", count: 16))
+    XCTAssertEqual(sensor.blePin, "deadbeef")
+    XCTAssertEqual(EnrollStub.methods, ["POST", "PATCH"])
+    let patch = try XCTUnwrap(EnrollStub.patchBody)
+    XCTAssertEqual(patch["kAuth"] as? String, String(repeating: "ab", count: 16))
+    XCTAssertEqual(patch["blePin"] as? String, "deadbeef")
+  }
+
+  func testEnrollSurfacesPatchFailure() async throws {
+    EnrollStub.methods = []
+    EnrollStub.patchBody = nil
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [EnrollStub.self]
+    let api = API(
+      server: Server(address: "https://example.org/v1", token: "unit"),
+      session: URLSession(configuration: config))
+    let input = Enrollment(
+      serial: "FAIL", accountID: "a421", kAuth: String(repeating: "ab", count: 16),
+      blePin: "deadbeef", activationTime: 600)
+    do {
+      _ = try await api.enroll(input)
+      XCTFail("expected a credential-save error")
+    } catch {
+      XCTAssertTrue(error.localizedDescription.contains("could not be saved"))
+    }
+  }
+
   func testAPI() async throws {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [Stub.self]
@@ -169,6 +225,60 @@ final class SugarTests: XCTestCase {
       _ = try await api.sensors()
       XCTFail()
     } catch { XCTAssertEqual(error.localizedDescription, "Unauthorized") }
+  }
+}
+
+/// Simulates a server that already has the sensor (`409 exists` on POST) and
+/// accepts a credential PATCH; serial `FAIL` rejects the PATCH too.
+final class EnrollStub: URLProtocol {
+  static var methods: [String] = []
+  static var patchBody: [String: Any]?
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() {}
+
+  override func startLoading() {
+    let url = request.url!
+    let method = request.httpMethod ?? "GET"
+    EnrollStub.methods.append(method)
+    var body: Data?
+    if let stream = request.httpBodyStream {
+      stream.open()
+      var data = Data()
+      var buffer = [UInt8](repeating: 0, count: 4096)
+      while stream.hasBytesAvailable {
+        let read = stream.read(&buffer, maxLength: buffer.count)
+        if read <= 0 { break }
+        data.append(buffer, count: read)
+      }
+      stream.close()
+      body = data
+    } else {
+      body = request.httpBody
+    }
+    let json: String
+    let status: Int
+    if method == "POST" {
+      status = 409
+      json = #"{"error":{"code":"exists","message":"a sensor with this serial already exists"}}"#
+    } else if url.path.hasSuffix("/FAIL") {
+      status = 404
+      json = #"{"error":{"code":"not_found","message":"sensor not found"}}"#
+    } else {
+      status = 200
+      if let body {
+        EnrollStub.patchBody = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+      }
+      json = #"{"serial":"A","accountId":"a421","state":"active","activationTime":600,"kAuth":"abababababababababababababababab","blePin":"deadbeef"}"#
+    }
+    client?.urlProtocol(
+      self,
+      didReceive: HTTPURLResponse(
+        url: url, statusCode: status, httpVersion: nil, headerFields: nil)!,
+      cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(json.utf8))
+    client?.urlProtocolDidFinishLoading(self)
   }
 }
 
