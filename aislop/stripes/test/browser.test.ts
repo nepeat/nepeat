@@ -202,9 +202,9 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
     await page.waitForTimeout(700);
     expect(await thumbnails.count()).toBe(2);
 
-    await page.keyboard.down(' ');
+    await page.keyboard.down('Enter');
     await aiming();
-    await page.keyboard.up(' ');
+    await page.keyboard.up('Enter');
     await thumbnails.nth(2).waitFor();
 
     await button('Trace').click();
@@ -220,6 +220,16 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
     expect(Math.max(...bulk.map(line => line.data!.length))).toBe(80);
     await dialog.getByRole('button', { name: 'Close' }).click();
 
+    await ready();
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Reflect.deleteProperty(document, 'hidden');
+    });
+    await page.getByRole('button', { name: 'Barcode', exact: true, pressed: true }).waitFor();
+    await button('Photo').click();
+    await ready();
+
     await go('#scanner');
     await expect.poll(() => bench(page).locator('[data-aim]').getAttribute('data-aim')).toBe('false');
     await bench(page).getByRole('button', { name: 'EAN-13' }).click();
@@ -233,6 +243,13 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
     await page.getByRole('button', { name: 'No sound?' }).click();
     await expect.poll(() => page.getByRole('button', { name: 'In use' }).count()).toBe(1);
     await page.getByRole('listitem').filter({ hasText: 'Three beeps' }).getByRole('button', { name: 'In use' }).waitFor();
+    await page.evaluate(() => { location.hash = 'imager/box'; });
+    await page.getByRole('button', { name: 'Enable Signature Capture' }).waitFor();
+    await page.evaluate(() => { location.hash = 'imager/camera'; });
+    await bench(page).getByRole('button', { name: 'Asleep' }).click();
+    await button('Photo').click();
+    await page.getByRole('alert').filter({ hasText: 'does not answer through the cradle' }).waitFor();
+    await bench(page).getByRole('button', { name: 'Asleep' }).click();
     await page.evaluate(() => { location.hash = 'imager/box'; });
     await page.getByRole('button', { name: 'Enable Signature Capture' }).waitFor();
     await bench(page).getByRole('button', { name: 'Cradle answers' }).click();

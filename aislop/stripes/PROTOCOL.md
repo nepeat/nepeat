@@ -67,7 +67,7 @@ Each picture on a bulk endpoint has 32 bytes ahead of it, which begin with its l
 
 ## Photo mode
 
-No scanner aims while its trigger is held and takes the picture at the release. In image mode it takes the picture at the pull, no setting in the guides below moves that, and nothing tells the host that the trigger went down or up by hand. In video mode it films while the trigger is held. So the page waits in video mode, sees the hold as frames and the release as their end, switches the aim on and off around it, and asks for one picture after the release: image mode, trigger pulled, trigger released, video mode again. A scanner that refuses video waits in image mode with the aim on, and the picture is taken at the pull.
+None of the guides below describes a scanner that aims while its trigger is held and takes the picture at the release. In image mode it takes the picture at the pull, no setting in them moves that, and nothing tells the host that the trigger went down or up by hand. In video mode it films while the trigger is held. So the page waits in video mode, sees the hold as frames and the release as their end, switches the aim on and off around it, and asks for one picture after the release: image mode, trigger pulled, trigger released, video mode again. A scanner that refuses video waits in image mode with the aim on, and the picture is taken at the pull.
 
 Reading off while aiming, and image mode only at the release, does not work for the trigger on the scanner: nothing would report the release.
 
@@ -90,15 +90,15 @@ From other people's code:
 | Report 03 sets the mode; notices 10, 11 and 12 tell of it; pictures and video have an endpoint each | scanners-and-such |
 | Report 0a goes to the scanner and pulls or releases its trigger. No report in tells of the trigger | scanners-and-such, [pas-libusb](https://github.com/Zaaphod/pas-libusb), branch `Test` |
 
-go-zebra-scanner has only the numbers of these reports.
+go-zebra-scanner has the numbers of reports 02, 03 and 24 and uses none of them.
 
 Assumed until a trace of a real scanner shows it:
 
 - Notice 10 comes at the release in video mode. Without any notice, 0.6 seconds without a frame count as the release.
-- Notice 10 without a frame within 0.4 seconds is the scanner leaving by itself and no pull. The page sets the mode again, and gives up at the third time within 10 seconds. A pull too short for one frame is lost that way.
+- Notice 10 without a frame within 0.4 seconds is the scanner leaving by itself and no pull. The page sets the mode again, and gives up when the scanner leaves within half a second three times in a row. A pull too short for one frame is lost that way.
 - Setting a mode again while in it does no harm. Without notices the page does so every 25 seconds, ahead of the time limit.
 - The aim can be lit while it films. A scanner that refuses it takes pictures all the same.
-- The size ahead of an SSI picture has its high byte first.
+- The size ahead of an SSI picture can have either byte order; the last packet, which no other follows, ends the picture.
 - A cradle passes reports 02, 03 and 0a on, and the notices back.
 - A picture can come as a scan, as a captured box does (code type 105). The page takes it if it does.
 

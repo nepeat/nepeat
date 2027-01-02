@@ -140,16 +140,27 @@ test('a picture that comes as a scan is the picture of the pull', async () => {
 }, 10_000);
 
 test.each([false, true])('without video each pull takes one picture, notice first: %s', async noticeFirst => {
-  const { sent, taken, way } = await photoMode({ noVideo: true, noticeFirst, drip: 4000 });
+  const { sent, taken, way } = await photoMode({ noVideo: true });
   expect(way).toBe('image');
   for (const count of [1, 2]) {
+    sim.fault({ noticeFirst, drip: 4000 });
     sim.press();
     await vi.waitFor(() => expect(taken()).toBe(count));
     await rest(200);
     expect(sim.state.now().mode).toBe('image');
   }
   expect(taken()).toBe(2);
-  expect(new Set(sent)).toEqual(new Set(['mode 1']));
+  // A notice behind the picture ends the mode that was set at the picture.
+  expect(sent).toEqual(new Array(noticeFirst ? 2 : 4).fill('mode 1'));
+});
+
+test('the button takes its picture although image mode has just passed its time limit', async () => {
+  const { sent, taken, photo } = await photoMode({ noVideo: true, timeout: 50 });
+  await vi.waitFor(() => expect(sim.state.now().mode).toBe('barcode'));
+  await photo.letGo(true);
+  expect(taken()).toBe(1);
+  expect(sent.slice(0, 2)).toEqual(['mode 1', 'trigger 1']);
+  expect(photo.active).toBe(true);
 });
 
 test('image mode that ends by its time limit is set again', async () => {
@@ -179,6 +190,6 @@ test('a page that closed without leaving is put right by the next connection', a
   expect(sim.state.now().mode).toBe('video');
   const { scanner, sent } = await connect();
   await settlePhoto(scanner);
-  expect(sent).toEqual(['trigger 0', 'aim 0', 'mode 0']);
+  expect(sent).toEqual(['mode 0', 'trigger 0', 'aim 0']);
   expect(sim.state.now().mode).toBe('barcode');
 });

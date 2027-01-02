@@ -139,7 +139,7 @@ export class Device {
     const lit = this.pulled || this.flashing;
     return {
       leds: { ...this.leds, green: this.leds.green || this.flashing },
-      aim: this.aiming || lit, light: lit || this.mode === 'video',
+      aim: this.aiming || lit, light: lit,
       asleep: this.sleeping, outOfRange: this.away, inCradle: this.cradled, personality: this.kind, mode: this.mode,
     };
   }
@@ -516,7 +516,7 @@ export class Device {
         this.transfer(IMAGE_ENDPOINT, part);
         if (drip) await new Promise(resolve => setTimeout(resolve, 5));
       }
-      if (this.mode === 'image') this.leaveMode();
+      if (!noticeFirst && this.mode === 'image') this.leaveMode();
     } finally {
       this.busy = false;
     }

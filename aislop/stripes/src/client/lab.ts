@@ -189,8 +189,8 @@ export async function adopt(scanner: Scanner): Promise<void> {
     if (state.scanner === scanner) update({ scanner: undefined });
   });
   update({ scanner, traced: trace.lines.length > 0, attributes: new Map(), pictures: [] });
-  void settlePhoto(scanner).catch(error => trace.note(`Photo mode of an earlier page: ${messageOf(error)}`));
   if (scanner.can.manage) remember((await scanner.getAttributes(IDENTITY)).values());
+  void settlePhoto(scanner).catch(error => trace.note(`Photo mode of an earlier page: ${messageOf(error)}`));
   // A cradle takes the action for itself and stays quiet. The report for the beeper goes on to the scanner.
   const way = localStorage.getItem(beepKey()) ?? (cradle() ? 'report' : '');
   scanner.beepWay = scanner.beepWays.find(one => one === way) ?? scanner.beepWay;

@@ -69,6 +69,8 @@ describe('devices', { timeout: 60_000 }, () => {
 
     await go('imager/camera');
     await page.getByText('Chrome asks once more').waitFor();
+    await button('Photo').click();
+    await page.getByText('The picture interface is closed').waitFor();
     await button('Open picture interface').click();
     await button('Picture interface open').waitFor();
     expect(await page.getByText('Chrome asks once more').count()).toBe(0);

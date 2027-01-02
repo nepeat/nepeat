@@ -33,7 +33,7 @@ WebUSB has its own permission, which a WebHID permission does not cover. So Chro
 
 ## Photo mode
 
-**Photo** on the Imager page keeps the scanner in a picture mode: holding its trigger aims, letting go takes one picture. **Take picture** does the same with the mouse, a finger, Space or Enter; letting go outside it or pressing Escape takes none. Leaving the page, hiding the tab, unplugging and errors put the scanner back to barcodes, and after a page that was closed hard the next connection does. [PROTOCOL.md](PROTOCOL.md#photo-mode) says how this works on the wire.
+**Photo** on the Imager page keeps the scanner in a picture mode: holding its trigger aims, letting go takes one picture. **Take picture** does the same with the mouse, a finger, Space or Enter; letting go outside it or pressing Escape takes none. Leaving the page, hiding the tab and errors put the scanner back to barcodes. After unplugging, or a page that was closed hard, the next connection does. [PROTOCOL.md](PROTOCOL.md#photo-mode) says how this works on the wire.
 
 Zebra's guide says that the DS2278 sends no pictures, so this needs another model. Only the simulator has run it.
 

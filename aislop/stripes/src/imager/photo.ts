@@ -30,60 +30,79 @@ export interface PhotoState {
 }
 
 export interface PhotoOptions {
-  /** Wait for a picture, from the last bytes seen. */
-  patience?: number;
-  /** Without a frame for this long a hold has ended, on a scanner that gives no notices. */
-  silence?: number;
-  /** A notice can overtake the frames of a short pull by this much. */
-  grace?: number;
-  /** A picture that the scanner takes by itself can follow the notice by this much. */
-  rearm?: number;
   note?: (line: string) => void;
   changed?: () => void;
 }
 
 const AIM_IN_IMAGE_MODE = 300;
-/** A scanner that gives notices can leave out frames for longer. */
+/** Wait for a picture, from the last bytes seen. */
+const PATIENCE = 8000;
+/** Without a frame for this long a hold has ended. A scanner that gives notices can leave out frames for longer. */
+const SILENCE = 600;
 const STALLED = 2000;
-/** Frames from before a change of mode may still come. */
+/** The notice of a release can overtake the frames of a short pull by this much. */
+const GRACE = 400;
+/** A picture that the scanner takes at the pull can follow its notice by this much. */
+const REARM = 2500;
+/** After a cancelled hold, frames of it may still come. */
 const LATE_FRAMES = 300;
 /** Image mode ends after 30 seconds unless set otherwise. Without notices the page cannot tell. */
 const REFRESH = 25_000;
-const BOUNCES = 3;
-const BOUNCE_WINDOW = 10_000;
+/** A scanner that leaves the mode this soon after it was set does not stay in it. */
+const AT_ONCE = 500;
+const TRIES = 3;
 const MARK = 'stripes.photo';
 
-/** Kept while photo mode is on, with the setting that it changed, for a page that is closed without leaving. */
-function mark(old?: { aim?: number }): void {
+interface Mark {
+  /** The setting as it was. */
+  aim?: number;
+  /** Connections on which the scanner did not answer when it was to be put right. */
+  silent?: number;
+}
+
+const markOf = (scanner: Scanner) => scanner.simulated ? `${MARK}.simulated` : MARK;
+
+/** Kept while photo mode is on, for a page that is closed without leaving it. */
+function mark(scanner: Scanner, old?: Mark): void {
   try {
-    if (old) localStorage.setItem(MARK, JSON.stringify(old));
-    else localStorage.removeItem(MARK);
+    if (old) localStorage.setItem(markOf(scanner), JSON.stringify(old));
+    else localStorage.removeItem(markOf(scanner));
   } catch { /* Without storage, the time limit of the scanner has to do. */ }
 }
 
-function marked(): { aim?: number } | undefined {
+function marked(scanner: Scanner): Mark | undefined {
   try {
-    return JSON.parse(localStorage.getItem(MARK) ?? 'null') as { aim?: number } | null ?? undefined;
+    return JSON.parse(localStorage.getItem(markOf(scanner)) ?? 'null') as Mark | null ?? undefined;
   } catch {
     return {};
   }
 }
 
-/** Puts a scanner right that a page left in photo mode. Does nothing when none did. */
+/** Puts a scanner right that a page left in photo mode. Does nothing when none did. One that stays silent is given up after a few connections. */
 export async function settlePhoto(scanner: Scanner): Promise<void> {
-  const old = marked();
+  const old = marked(scanner);
   if (!old) return;
+  const aim = async () => {
+    if (old.aim === undefined || !scanner.can.manage) return;
+    const now = (await scanner.getAttributes([AIM_IN_IMAGE_MODE])).get(AIM_IN_IMAGE_MODE);
+    if (now && now.value !== old.aim) await write(scanner, { ...now, value: old.aim }, false);
+  };
   await inTurn(scanner, async () => {
-    await backToBarcodes(scanner, []);
-    if (old.aim !== undefined && scanner.can.manage) {
-      const now = (await scanner.getAttributes([AIM_IN_IMAGE_MODE])).get(AIM_IN_IMAGE_MODE);
-      if (now && now.value !== old.aim) await write(scanner, { ...now, value: old.aim }, false);
+    for (const step of [() => scanner.mode('barcode'), () => scanner.trigger(false), () => scanner.aim(false), aim]) {
+      try {
+        await step();
+      } catch (error) {
+        if (error instanceof Refused) continue;
+        const silent = (old.silent ?? 0) + 1;
+        if (error instanceof Silent) mark(scanner, silent < TRIES ? { ...old, silent } : undefined);
+        throw error;
+      }
     }
-    mark();
+    mark(scanner);
   });
 }
 
-type Timer = 'silence' | 'left' | 'late' | 'refresh';
+type Timer = 'silence' | 'left' | 'stalled' | 'late' | 'refresh';
 
 export class Photo {
   private way?: PhotoWay;
@@ -96,25 +115,25 @@ export class Photo {
   private pulls = 0;
   private noticed = false;
   private late = false;
-  /** The scanner took a picture at the pull and has not said yet that the mode ended with it. */
+  /** In image mode: the scanner has said that the mode is over. */
+  private over = false;
+  /** In image mode: a picture has come, and the scanner has not said yet that the mode is over with it. */
   private ending = false;
+  /** When the mode was last set, and how often in a row the scanner has left it at once. */
+  private armed = 0;
+  private bounces = 0;
+  /** The hold by the page, until its commands are through. */
+  private pressed: Promise<void> = Promise.resolve();
   private message?: string;
   private receiving?: PhotoState['receiving'];
   private waiting?: { done: (what: string) => void; fail: (error: Error) => void; timer?: ReturnType<typeof setTimeout> };
-  private bounces: number[] = [];
   private stop: (() => void)[] = [];
   private entering?: Promise<PhotoWay | undefined>;
   /** Counts up whenever photo mode begins or ends, so that what was under way can tell. */
   private entry = 0;
   private readonly timers = new Map<Timer, ReturnType<typeof setTimeout>>();
-  private readonly patience: number;
-  private readonly silence: number;
-  private readonly grace: number;
-  private readonly rearm: number;
 
-  constructor(private readonly scanner: Scanner, private readonly options: PhotoOptions = {}) {
-    ({ patience: this.patience = 8000, silence: this.silence = 600, grace: this.grace = 400, rearm: this.rearm = 2500 } = options);
-  }
+  constructor(private readonly scanner: Scanner, private readonly options: PhotoOptions = {}) {}
 
   get active() { return this.way !== undefined; }
   get holding() { return this.step === 'aiming'; }
@@ -170,12 +189,13 @@ export class Photo {
     const entry = ++this.entry;
     this.noticed = false;
     this.message = undefined;
-    this.bounces = [];
+    this.bounces = 0;
     this.listen();
     try {
       const way = await inTurn(this.scanner, () => this.begin());
       if (entry !== this.entry) return undefined;
       this.way = way;
+      this.armed = Date.now();
       this.entering = undefined;
     } catch (error) {
       if (entry !== this.entry) return undefined;
@@ -193,7 +213,7 @@ export class Photo {
 
   private async begin(): Promise<PhotoWay> {
     const { scanner } = this;
-    mark({});
+    mark(scanner, {});
     // What a scanner films over a serial port is not read.
     if (scanner.protocol !== 'ssi') {
       try {
@@ -209,7 +229,7 @@ export class Photo {
     if (scanner.can.manage) {
       const old = (await scanner.getAttributes([AIM_IN_IMAGE_MODE])).get(AIM_IN_IMAGE_MODE)?.value;
       if (typeof old === 'number') {
-        mark({ aim: old });
+        mark(scanner, { aim: old });
         await borrowed(scanner).set([[AIM_IN_IMAGE_MODE, 1]]);
       }
     }
@@ -238,17 +258,17 @@ export class Photo {
         if (mode !== 'image' || !this.way) return;
         this.receiving = { got, of };
         if (this.waiting) this.wait();
-        else if (this.way === 'image') this.after('left', this.patience, () => this.bounce());
+        else if (this.way === 'image') {
+          this.cancel('left');
+          this.after('stalled', PATIENCE, () => this.rearm());
+        }
         this.changed();
       }),
       this.scanner.on('notice', ({ notice }) => {
         if (notice !== 'barcode-mode' && notice !== 'image-mode' && notice !== 'video-mode') return;
         this.noticed = true;
         if (notice === 'barcode-mode') this.left();
-        else if (notice === `${this.way}-mode`) {
-          this.late = false;
-          this.cancel('left');
-        }
+        else if (notice === `${this.way}-mode`) this.cancel('left');
         this.changed();
       }),
       this.scanner.on('close', () => {
@@ -261,39 +281,44 @@ export class Photo {
   private frame(): void {
     if (this.way !== 'video' || this.step === 'taking' || this.late) return;
     this.frames++;
-    this.bounces = [];
+    this.bounces = 0;
     if (this.byPage) return;
     if (this.cancel('left')) return void this.take('notice 10, ahead of the first frame');
     if (this.step === 'ready') void this.guard(() => this.press('hand'));
-    this.after('silence', this.noticed ? STALLED : this.silence, () => void this.take('the end of the frames'));
+    this.after('silence', this.noticed ? STALLED : SILENCE, () => void this.take('the end of the frames'));
   }
 
-  /** The scanner says that it reads barcodes again: the trigger was let go, or a time limit has passed. */
+  /** The scanner says that it reads barcodes again: the trigger was let go, a picture was taken, or a time limit has passed. */
   private left(): void {
-    if (!this.way || this.step === 'taking' || this.byPage || this.late) return;
+    if (!this.way) return;
+    this.over = true;
+    if (this.step === 'taking' || this.byPage) return;
     if (this.step === 'aiming') return void this.take('notice 10');
     if (this.ending) {
-      // The mode set after the picture may have come too early to last.
+      // The mode set after the picture came too early to last.
       this.ending = false;
       return void this.guard(() => this.arm());
     }
-    this.after('left', this.way === 'video' ? this.grace : this.rearm, () => this.bounce());
+    const soon = Date.now() - this.armed < AT_ONCE;
+    this.after('left', this.way === 'video' ? GRACE : REARM, () => this.bounce(soon));
   }
 
-  private bounce(): void {
-    const now = Date.now();
-    this.bounces = [...this.bounces.filter(at => now - at < BOUNCE_WINDOW), now];
+  private bounce(soon: boolean): void {
+    this.bounces = soon ? this.bounces + 1 : 0;
+    if (this.bounces < TRIES) this.rearm();
+    else this.fail('The scanner keeps leaving photo mode');
+  }
+
+  private rearm(): void {
     this.receiving = undefined;
     this.note('Photo mode: the scanner left it without a picture');
-    if (this.bounces.length >= BOUNCES) this.fail('The scanner keeps leaving photo mode');
-    else void this.guard(() => this.arm());
+    this.changed();
+    void this.guard(() => this.arm());
   }
 
   /** Puts the scanner back into the mode that it waits in. */
   private async arm(): Promise<void> {
-    const way = this.way!;
-    this.late = way === 'video';
-    const set = () => this.send(() => this.scanner.mode(way));
+    const set = () => this.send(() => this.scanner.mode(this.way!));
     try {
       await set();
     } catch (error) {
@@ -301,14 +326,17 @@ export class Photo {
       await new Promise(resolve => setTimeout(resolve, LATE_FRAMES));
       await set();
     }
-    if (this.late) this.after('late', LATE_FRAMES, () => { this.late = false; });
+    // What the scanner said ahead of its answer was about the mode before.
+    this.cancel('left');
+    this.over = false;
+    this.armed = Date.now();
     this.refresh();
   }
 
   private refresh(): void {
     this.after('refresh', REFRESH, () => {
       if (this.noticed) return;
-      if (this.step === 'ready' && !this.timers.has('left')) void this.guard(() => this.arm());
+      if (this.step === 'ready' && !this.timers.has('left') && !this.timers.has('stalled')) void this.guard(() => this.arm());
       else this.refresh();
     });
   }
@@ -346,21 +374,42 @@ export class Photo {
     const from = Date.now();
     this.note(`Photo pull ${this.pulls}: let go, seen by ${by}, after ${held} ms and ${this.frames} frames`);
     this.cancel('silence');
+    this.cancel('left');
     this.step = 'taking';
     this.byPage = false;
+    this.ending = false;
     this.changed();
     return this.guard(async () => {
+      await this.pressed;
       if (pulled) await this.send(() => this.scanner.trigger(false));
-      if (this.way === 'video') await this.send(() => this.scanner.mode('image'));
+      // Also where it waits in image mode, which may have passed its time limit unseen.
+      await this.send(() => this.scanner.mode('image'));
+      this.over = false;
       const picture = this.next();
       // It is awaited below; a command that fails first must not leave it unhandled.
       picture.catch(() => {});
-      await this.send(() => this.scanner.trigger(true));
+      if (!await this.shoot()) return;
       this.note(`Photo pull ${this.pulls}: ${await picture}, ${Date.now() - from} ms after the release`);
       await this.release(true);
       this.ready();
       await this.arm();
     });
+  }
+
+  /** False when the scanner leaves the trigger to the hand. Over a serial port it does, unless its trigger mode is "host". */
+  private async shoot(): Promise<boolean> {
+    try {
+      await this.send(() => this.scanner.trigger(true));
+      return true;
+    } catch (error) {
+      if (!(this.way === 'image' && error instanceof Refused)) throw error;
+      this.note(`Trigger 1: ${error.message}`);
+    }
+    clearTimeout(this.waiting?.timer);
+    this.waiting = undefined;
+    this.message = 'This scanner takes pictures only with its own trigger';
+    this.ready();
+    return false;
   }
 
   private next(): Promise<string> {
@@ -373,12 +422,17 @@ export class Photo {
   private wait(): void {
     const waiting = this.waiting!;
     clearTimeout(waiting.timer);
-    waiting.timer = setTimeout(() => waiting.fail(new Error('No picture arrived')), this.patience);
+    waiting.timer = setTimeout(() => waiting.fail(new Error('No picture arrived')), PATIENCE);
   }
 
   private arrived({ format, data }: Pick<Picture, 'format' | 'data'>, by: string): void {
     const what = `${format}, ${data.length} bytes, ${by}`;
     this.receiving = undefined;
+    this.message = undefined;
+    this.bounces = 0;
+    this.cancel('left');
+    this.cancel('stalled');
+    this.ending = this.way === 'image' && !this.over;
     const { waiting } = this;
     if (waiting) {
       this.waiting = undefined;
@@ -386,9 +440,6 @@ export class Photo {
       waiting.done(what);
     } else if (this.way) {
       this.note(`Photo pull ${++this.pulls}: ${what}, sent by the scanner itself`);
-      this.bounces = [];
-      this.cancel('left');
-      this.ending = true;
       if (this.way === 'image') void this.guard(() => this.arm());
     }
     this.changed();
@@ -408,10 +459,11 @@ export class Photo {
   /** The button on the page goes down. */
   hold(): Promise<void> {
     if (!this.way || this.step !== 'ready') return Promise.resolve();
-    return this.guard(async () => {
+    this.pressed = this.guard(async () => {
       await this.press('page');
       if (this.way === 'video') await this.send(() => this.scanner.trigger(true));
     });
+    return this.pressed;
   }
 
   /** The button on the page is let go. Without `take` the hold ends with no picture. */
@@ -424,8 +476,10 @@ export class Photo {
     if (this.way === 'image') return Promise.resolve();
     this.late = true;
     return this.guard(async () => {
+      await this.pressed;
       await this.release(true);
       await this.arm();
+      this.after('late', LATE_FRAMES, () => { this.late = false; });
     });
   }
 
@@ -447,7 +501,7 @@ export class Photo {
     for (const stop of this.stop) stop();
     this.stop = [];
     this.way = undefined;
-    this.late = this.ending = this.aimed = false;
+    this.late = this.over = this.ending = this.aimed = false;
     this.ready();
   }
 
@@ -462,8 +516,13 @@ export class Photo {
 
   private putBack(): Promise<void> {
     return inTurn(this.scanner, async () => {
-      await backToBarcodes(this.scanner, [AIM_IN_IMAGE_MODE]);
-      mark();
+      try {
+        await backToBarcodes(this.scanner, [AIM_IN_IMAGE_MODE]);
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        this.note(`Photo mode: ${error.message}`);
+      }
+      mark(this.scanner);
     });
   }
 }

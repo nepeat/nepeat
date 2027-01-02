@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Photo, settlePhoto } from '../src/imager/photo.js';
-import { Silent } from '../src/protocol/types.js';
+import { Refused, Silent } from '../src/protocol/types.js';
 import { fake } from './fake-scanner.js';
 
 const store = new Map<string, string>();
-const marked = () => store.has('stripes.photo');
+const marked = () => store.has('stripes.photo.simulated');
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -133,17 +133,38 @@ test('the button on the page holds the trigger, and letting go takes one picture
   expect(calls).toEqual(['aim 1', 'trigger 1', 'trigger 0', ...TAKE, ...AGAIN]);
 });
 
-test('a cancelled hold takes no picture, whatever still comes of it', async () => {
-  const { photo, calls, picture, notice } = await entered({});
+test.each([false, true])('a cancelled hold takes no picture, whatever still comes of it; notices: %s', async notices => {
+  const { photo, calls, picture, notice } = await entered({ notices });
   await photo.hold();
   picture('video');
   const cancelled = photo.letGo(false);
   picture('video');
-  notice('barcode-mode');
+  if (notices) notice('barcode-mode');
   await cancelled;
   picture('video');
   await pass(3000);
   expect(calls).toEqual(['aim 1', 'trigger 1', ...AGAIN]);
+});
+
+test('a pull right after a cancelled hold leaves the scanner in photo mode', async () => {
+  const { photo, calls, picture, notice } = await entered();
+  await photo.hold();
+  await photo.letGo(false);
+  calls.length = 0;
+  picture('video');
+  notice('barcode-mode');
+  await pass(3000);
+  expect(calls).toEqual(['mode video']);
+});
+
+test('letting go at once waits for the commands of the hold', async () => {
+  const { photo, calls, picture } = await entered();
+  void photo.hold();
+  void photo.letGo(true);
+  await pass();
+  picture('image');
+  await pass();
+  expect(calls).toEqual(['aim 1', 'trigger 1', 'trigger 0', ...TAKE, ...AGAIN]);
 });
 
 test('holds and releases while a picture is on its way change nothing', async () => {
@@ -192,46 +213,112 @@ test('leaving while it is being entered puts the scanner back', async () => {
 });
 
 test('a connection that ends while it is held sends nothing, and the next one puts the scanner right', async () => {
-  const { photo, calls, events, picture } = await entered({ refuse: ['video'] }, { 300: 0 });
-  picture('image');
-  events.emit('close', undefined);
+  const { photo, calls, events, picture } = await entered();
+  await photo.hold();
+  picture('video');
   calls.length = 0;
+  events.emit('close', undefined);
+  void photo.letGo(true);
   await pass(60_000);
   expect([photo.active, calls, marked()]).toEqual([false, [], true]);
+  const next = fake();
+  await settlePhoto(next.scanner);
+  expect(next.calls).toEqual(['mode barcode', 'trigger 0', 'aim 0']);
+  await settlePhoto(next.scanner);
+  expect(next.calls).toHaveLength(3);
+});
 
+test('the next connection also puts the setting back', async () => {
+  const { events } = await entered({ refuse: ['video'] }, { 300: 0 });
+  events.emit('close', undefined);
   const next = fake({ 300: 1 });
   await settlePhoto(next.scanner);
-  expect(next.calls).toEqual([...BACK, 'set 300=0']);
-  await settlePhoto(next.scanner);
-  expect(next.calls).toHaveLength(4);
+  expect(next.calls).toEqual(['mode barcode', 'trigger 0', 'aim 0', 'set 300=0']);
+});
+
+test('a scanner that refuses or stays silent is not put right for ever', async () => {
+  const refusing = await entered();
+  refusing.scanner.trigger = () => Promise.reject(new Refused(0x0a, 3));
+  await refusing.photo.leave();
+  expect(marked()).toBe(false);
+
+  const { events } = await entered();
+  events.emit('close', undefined);
+  const silent = fake();
+  let asked = 0;
+  silent.scanner.mode = async () => { asked++; throw new Silent('report'); };
+  for (let connection = 0; connection < 3; connection++) await expect(settlePhoto(silent.scanner)).rejects.toThrow(Silent);
+  await settlePhoto(silent.scanner);
+  expect([asked, silent.calls, marked()]).toEqual([3, [], false]);
+});
+
+test('a real scanner is not put right for a simulated one', async () => {
+  const { scanner, calls } = fake();
+  await entered();
+  await settlePhoto(Object.assign(scanner, { simulated: false }));
+  expect(calls).toEqual([]);
 });
 
 test('without video the scanner takes the picture at the pull and is made ready for the next', async () => {
-  const { photo, events, calls, picture, notice } = await entered({ refuse: ['video'], notices: true });
+  const { events, calls, picture, notice } = await entered({ refuse: ['video'], notices: true });
   picture('image');
   await pass();
   expect(calls).toEqual(['mode image']);
   notice('barcode-mode');
   await pass(3000);
   expect(calls.splice(0)).toEqual(['mode image', 'mode image']);
+
   notice('barcode-mode');
   events.emit('receiving', { mode: 'image', got: 1, of: 2 });
   await pass(5000);
   expect(calls).toEqual([]);
   picture('image');
   await pass(3000);
-  expect(calls).toEqual(['mode image']);
+  expect(calls.splice(0)).toEqual(['mode image']);
 
-  calls.length = 0;
+  // The notice of this pull came first, so the next one is about the next pull.
+  notice('barcode-mode');
+  await pass(1000);
+  expect(calls).toEqual([]);
+  picture('image');
+  await pass();
+  expect(calls).toEqual(['mode image']);
+});
+
+test('without video the button takes the picture when it is let go, also past the time limit', async () => {
+  const { photo, calls, picture, notice } = await entered({ refuse: ['video'], notices: true });
   await photo.hold();
   await photo.letGo(false);
   expect(calls).toEqual([]);
-  await photo.hold();
-  void photo.letGo(true);
-  await pass();
+  for (const late of ['before', 'while', 'never']) {
+    if (late === 'before') {
+      notice('barcode-mode');
+      await pass(500);
+    }
+    await photo.hold();
+    if (late === 'while') notice('barcode-mode');
+    void photo.letGo(true);
+    await pass(3000);
+    expect(calls).toEqual(TAKE);
+    picture('image');
+    await pass();
+    notice('barcode-mode');
+    await pass(3000);
+    expect(calls.splice(0)).toEqual([...TAKE, 'trigger 0', 'mode image', 'mode image']);
+  }
+  expect(photo.active).toBe(true);
+});
+
+test('a scanner that leaves the trigger to the hand stays in photo mode', async () => {
+  const { photo, scanner, calls, picture } = await entered({ refuse: ['video'] });
+  scanner.trigger = () => Promise.reject(new Refused(0xe4, 4));
+  await photo.letGo(true);
+  await pass(10_000);
+  expect(photo.snapshot()).toMatchObject({ way: 'image', taking: false, message: 'This scanner takes pictures only with its own trigger' });
   picture('image');
   await pass();
-  expect(calls).toEqual(['trigger 1', 'trigger 0', 'mode image']);
+  expect(calls).toEqual(['mode image', 'mode image']);
+  expect(photo.snapshot().message).toBeUndefined();
 });
 
 test('a picture that comes as a scan counts', async () => {
@@ -244,7 +331,7 @@ test('a picture that comes as a scan counts', async () => {
   expect(calls).toEqual(['aim 1', ...TAKE, ...AGAIN]);
 });
 
-test('a scanner that leaves by itself is put back twice and then given up', async () => {
+test('a scanner that does not stay in the mode is put back twice and then given up', async () => {
   const { photo, calls, notice } = await entered();
   for (const times of [1, 2]) {
     notice('barcode-mode');
@@ -256,6 +343,17 @@ test('a scanner that leaves by itself is put back twice and then given up', asyn
   await pass(500);
   expect(photo.snapshot()).toMatchObject({ way: undefined, message: 'The scanner keeps leaving photo mode' });
   expect(calls).toEqual(BACK);
+});
+
+test('pulls too short for a frame do not end photo mode', async () => {
+  const { photo, calls, notice } = await entered();
+  for (let pull = 0; pull < 5; pull++) {
+    await pass(1000);
+    notice('barcode-mode');
+  }
+  await pass(1000);
+  expect(photo.active).toBe(true);
+  expect(calls).toEqual(new Array(5).fill('mode video'));
 });
 
 test('without notices the mode is set again ahead of its time limit', async () => {

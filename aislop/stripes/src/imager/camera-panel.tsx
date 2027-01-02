@@ -183,7 +183,7 @@ export function CameraPanel({ film }: { film: (on: boolean) => void }) {
         onBlur={() => up(false)} onContextMenu={event => event.preventDefault()}>Take picture</button>
     </Actions>
     {/* Below the buttons, so that none of them moves away from under a finger that holds it. */}
-    {alert && <p class="font-semibold text-warn" role="alert">{alert}. Use the <a href="#imager/box">capture box</a>.</p>}
+    {alert && <p class="font-semibold text-warn" role="alert">{alert}{!photo?.way && <>. Use the <a href="#imager/box">capture box</a>.</>}</p>}
     {photo?.way && <p role="status" class="font-semibold">{words(photo)}</p>}
     {photo?.way && !scanner?.can.pictures && scanner?.protocol === 'snapi' && <p class="text-warn">The picture interface is closed</p>}
     {photo?.way && !photo.noticed && cradle() && <p class="text-warn">Only the cradle has answered so far</p>}

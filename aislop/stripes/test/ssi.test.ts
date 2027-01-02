@@ -169,14 +169,27 @@ test.each([false, true])('f7 sets the mode, and a picture in packets b1 is joine
   expect(sent.map(({ opcode, data }) => [opcode, ...data])).toEqual([[0xf7, 2], [0xf7, 0], [0xf7, 1]]);
   sent.length = 0;
   for (let round = 0; round < 2; round++) {
-    reply(scannerPacket(Op.imageData, whole.slice(0, 7)), scannerPacket(Op.imageData, whole.slice(7, 12)));
-    reply(scannerPacket(Op.imageData, whole.slice(7, 12), 1), scannerPacket(Op.imageData, whole.slice(12)));
+    reply(scannerPacket(Op.imageData, whole.slice(0, 7), 2), scannerPacket(Op.imageData, whole.slice(7, 12), 2));
+    reply(scannerPacket(Op.imageData, whole.slice(7, 12), 3), scannerPacket(Op.imageData, whole.slice(12)));
     await new Promise(resolve => setTimeout(resolve, 10));
   }
   expect(pictures).toHaveLength(2);
   expect(pictures[1]).toMatchObject({ mode: 'image', format: 'jpeg', header: Uint8Array.from(whole.slice(0, 10)), data: Uint8Array.from(picture) });
-  expect(received).toEqual([12, 12]);
+  expect(received).toEqual([2, 2]);
   expect(sent.map(({ opcode }) => opcode)).toEqual(new Array(8).fill(Op.ack));
+  await scanner.close();
+});
+
+test('a picture over SSI may state its size in either byte order, and a cut one is a fault', async () => {
+  const { link, reply } = fakePort(() => {});
+  const scanner = new SsiScanner(link);
+  const heard: unknown[] = [];
+  scanner.on('picture', ({ data }) => heard.push(data.length));
+  scanner.on('fault', error => heard.push(error.message));
+  reply(scannerPacket(Op.imageData, [2, 0, 0, 0, 1, 0, 1, 0, 0x31, 8, 0xff, 0xd8]));
+  reply(scannerPacket(Op.imageData, [0, 0, 0, 9, 1, 0, 1, 0, 0x31, 8, 0xff, 0xd8]));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(heard).toEqual([2, 'A picture came with 2 bytes, which is not the size it states']);
   await scanner.close();
 });
 

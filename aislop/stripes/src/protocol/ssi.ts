@@ -161,8 +161,8 @@ export class SsiScanner implements Scanner {
   private pending?: Pending;
   private decoded: Uint8Array[] = [];
   private lastDecode = '';
-  /** The packets of a picture so far, and how many bytes it has with its header once that is known. */
-  private image = { parts: [] as Uint8Array[], got: 0, of: 0 };
+  /** The packets of a picture so far. */
+  private image: Uint8Array[] = [];
   private lastImage = '';
   private size = MOST_DATA;
   private spoken = false;
@@ -248,7 +248,7 @@ export class SsiScanner implements Scanner {
         const key = data.join();
         if (status & RETRANSMIT && key === this.lastImage) break;
         this.lastImage = key;
-        this.pictured(data);
+        this.pictured(data, Boolean(status & CONTINUED));
         break;
       }
       case Op.nak:
@@ -273,32 +273,27 @@ export class SsiScanner implements Scanner {
     }
   }
 
-  /** Ahead of a picture come its size (4), width (2), height (2), format and bits per pixel. */
-  private pictured(data: Uint8Array): void {
-    const { image } = this;
-    image.parts.push(data);
-    image.got += data.length;
-    if (image.got < IMAGE_HEADER) return;
-    if (!image.of) {
-      const head = join(image.parts);
-      const size = new DataView(head.buffer).getUint32(0);
-      if (size < 1 || size > IMAGE_LIMIT) {
-        this.forgetImage();
-        throw new Error(`A picture of ${size} bytes is not possible`);
-      }
-      image.of = IMAGE_HEADER + size;
+  /** Ahead of a picture come its size (4), width (2), height (2), format and bits per pixel. Its last packet is the one that no other follows. */
+  private pictured(data: Uint8Array, more: boolean): void {
+    this.image.push(data);
+    const got = this.image.reduce((sum, part) => sum + part.length, 0) - IMAGE_HEADER;
+    const head = new DataView(join(this.image.slice(0, IMAGE_HEADER)).buffer);
+    // The guide does not show the order of the bytes.
+    const sizes = got < 0 ? [] : [head.getUint32(0), head.getUint32(0, true)];
+    if (more && got <= IMAGE_LIMIT) {
+      if (got > 0) this.events.emit('receiving', { mode: 'image', got, of: Math.max(got, Math.min(...sizes)) });
+      return;
     }
-    if (image.got < image.of) return this.events.emit('receiving', { mode: 'image', got: image.got, of: image.of });
-    const whole = join(image.parts);
+    const whole = join(this.image);
     this.forgetImage();
+    if (!sizes.includes(got)) throw new Error(`A picture came with ${Math.max(0, got)} bytes, which is not the size it states`);
     this.events.emit('picture', {
-      at: Date.now(), mode: 'image', format: IMAGE_FORMATS[whole[8]!] ?? 'unknown',
-      header: whole.slice(0, IMAGE_HEADER), data: whole.slice(IMAGE_HEADER, image.of),
+      at: Date.now(), mode: 'image', format: IMAGE_FORMATS[whole[8]!] ?? 'unknown', header: whole.slice(0, IMAGE_HEADER), data: whole.slice(IMAGE_HEADER),
     });
   }
 
   private forgetImage(): void {
-    this.image = { parts: [], got: 0, of: 0 };
+    this.image = [];
     this.lastImage = '';
   }
 
