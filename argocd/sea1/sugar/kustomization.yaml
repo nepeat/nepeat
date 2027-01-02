@@ -15,4 +15,4 @@ configMapGenerator:
       - nginx.conf=authentik-proxy.conf
 images:
   - name: ghcr.io/nepeat/nepeat/sugar-server
-    newTag: awaiting-first-release
+    newTag: sha-9481ef6@sha256:f15d15d12280898d3cbfb6caf3a5f7d8735b1f685fe1ae7dc661fab17e6ac4c5

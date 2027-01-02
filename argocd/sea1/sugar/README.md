@@ -83,8 +83,9 @@ these in megarepo first:
 `.github/workflows/sugar.yml` runs lint, typecheck, tests and an image smoke test, then pushes
 `ghcr.io/nepeat/nepeat/sugar-server:sha-<short>` and `:latest` on master. Put the short sha and
 digest in `newTag` in `kustomization.yaml` and merge; ArgoCD rolls it out. The `image:` line is
-pinned with `images:` in `kustomization.yaml`, so `newTag: awaiting-first-release` is intentionally
-not a published tag until the first pin.
+pinned with `images:` in `kustomization.yaml`. The tag `awaiting-first-release` in this folder is
+intentionally not a published image; replace it with the first pinned `sha-<short>@sha256:<digest>`
+before the folder first syncs.
 
 Schema migrations run in code at startup. The first start on the existing single-token database
 moves all sensors, leases and readings to the `household` bootstrap user; the first allowed OIDC
