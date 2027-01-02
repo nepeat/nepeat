@@ -226,10 +226,9 @@ async function asMember(page: Page) {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()).replace('data-role="owner"', 'data-role="member"') });
   });
-  await page.route('**/api/session', async (route) => {
-    const session = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...session, households: session.households.map((home: object) => ({ ...home, role: 'member' })) } });
-  });
+  const session = await (await page.request.get('/api/session')).json() as { households: object[] };
+  const households = session.households.map((home) => ({ ...home, role: 'member' }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { ...session, households } }));
   await page.route('**/api/household/people', (route) => route.fulfill({ json: {
     name: 'Home', country: 'United States', role: 'member', invites: [],
     people: [{ id: 2, name: 'friend', admin: true, emails: [] }, { id: 1, name: 'demo', admin: false, restricted: true, emails: [] }],
