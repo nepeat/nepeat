@@ -8,7 +8,9 @@ public struct ReaderCredentials: Equatable, Sendable {
   public let kAuth: Data
   public let blePin: Data
 
-  public enum ValidationError: Error, Equatable, CustomStringConvertible {
+  public enum ValidationError: Error, Equatable, CustomStringConvertible, LocalizedError {
+    public var errorDescription: String? { description }
+
     case accountIDInvalid(String)
     case kAuthNotHex(String)
     case kAuthWrongLength(Int)

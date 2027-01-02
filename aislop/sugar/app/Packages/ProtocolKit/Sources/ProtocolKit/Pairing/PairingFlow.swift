@@ -164,6 +164,44 @@ public enum PairingFlowError: Error {
     case authenticationInterrupted(phase: AuthPhase, evidence: AuthEvidence)
 }
 
+extension PairingFlowError: LocalizedError {
+    /// Text for presentation. Never includes key material or received bytes.
+    public var errorDescription: String? {
+        switch self {
+        case .commandTransportRequired, .phoneCertRequired, .noTrustedSigningKeys:
+            return "The pairing handshake is not configured correctly in this build."
+        case .unexpectedCommandResponse(let label, _, _):
+            return "The sensor gave an unexpected answer during the handshake (\(label))."
+        case .sensorR1WrongSize, .blePINWrongSize, .tail4WrongSize:
+            return "The handshake data had an unexpected size."
+        case .phase6VerificationFailed:
+            return "The sensor rejected the stored pairing key. Pair the sensor again over NFC."
+        case .randomFailed:
+            return "The system random number generator failed."
+        case .writeTimeout(let label, let seconds):
+            return "A Bluetooth write timed out after \(Int(seconds)) seconds (\(label))."
+        case .sensorCertificateVerificationFailed:
+            return "The sensor certificate could not be verified."
+        case .authenticationInterrupted(let phase, _):
+            return "The sensor stopped answering during the handshake (\(phase.title))."
+        }
+    }
+}
+
+extension AuthPhase {
+    /// Short human-readable name of the handshake phase.
+    public var title: String {
+        switch self {
+        case .certificateLoad: return "sending the app certificate"
+        case .certificateAcceptance: return "waiting for the certificate to be accepted"
+        case .sensorCertificate: return "reading the sensor certificate"
+        case .ephemeral: return "key exchange"
+        case .challenge: return "challenge"
+        case .phase6: return "final confirmation"
+        }
+    }
+}
+
 /// Handshake phase in which an authentication was interrupted.
 public enum AuthPhase: String, Sendable, Equatable {
     /// `0x01`, `0x02`, phone certificate write, `0x03`.

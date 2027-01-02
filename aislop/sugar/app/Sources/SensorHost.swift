@@ -22,12 +22,12 @@ final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
   private var uploadSeen: [String: Set<String>] = [:]
 
   init(
-    server: Server, policy: CoexistencePolicy,
+    server: Server, policy: CoexistencePolicy, log: ReaderLog = ReaderLog(),
     pairing: any PairingStrategy = CachedReconnectStrategy()
   ) {
     self.server = server
     self.api = API(server: server)
-    self.log = ReaderLog()
+    self.log = log
     self.writeHealth = false
     self.policy = policy
     self.pairing = pairing
@@ -98,6 +98,14 @@ final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
     sensor request: SensorCaptureRequest,
     onSnapshot: @escaping @Sendable (ReaderSnapshot) -> Void
   ) async throws -> SensorEngine.CaptureOutcome {
+    try await capture(sensor: request, onSnapshot: onSnapshot, onSamples: { _, _ in })
+  }
+
+  func capture(
+    sensor request: SensorCaptureRequest,
+    onSnapshot: @escaping @Sendable (ReaderSnapshot) -> Void,
+    onSamples: @escaping @Sendable ([GlucoseSample], BackfillAnchor) async -> Void
+  ) async throws -> SensorEngine.CaptureOutcome {
     let record: Sensor
     if let cached = sensorsCache[request.serial] {
       record = cached
@@ -115,10 +123,15 @@ final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
     }
     let credentials = try ReaderCredentials(
       accountID: accountID, kAuthHex: kAuth, blePinHex: blePin)
+    // Reconnect straight to the peripheral this iPhone already knows, and
+    // only accept the sensor's own advertised name when a scan is needed.
+    let link = SensorLinkStore.load(request.serial)
     let config = ReaderEngine.Configuration(
       policy: request.policy,
       warmupMinutes: request.warmupMinutes,
       wearDurationMinutes: request.wearDurationMinutes,
+      peripheralUUID: link?.peripheralUUID,
+      expectedName: link?.localName,
       anchor: request.anchor,
       writeHealth: writeHealth,
       maxCycles: 1,
@@ -129,13 +142,14 @@ final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
       activationEpoch: request.activationEpoch,
       configuration: config,
       log: log,
-      onSnapshot: onSnapshot)
+      onSnapshot: onSnapshot,
+      sampleHandler: onSamples)
     reader = engine
     defer { reader = nil }
     let outcome = try await engine.captureOnce()
     return SensorEngine.CaptureOutcome(
       samples: outcome.samples, snapshot: outcome.snapshot, reason: outcome.reason,
-      ended: outcome.snapshot.telemetry.ended)
+      ended: outcome.snapshot.telemetry.ended, anchor: await engine.currentAnchor())
   }
 }
 

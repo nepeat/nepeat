@@ -16,7 +16,7 @@ public enum ReaderPhase: Equatable, Sendable {
     case .idle: return "Idle"
     case .waiting(let reason, let seconds): return "Waiting \(Int(seconds.rounded()))s (\(reason))"
     case .scanning: return "Scanning for sensor"
-    case .connecting: return "Connecting"
+    case .connecting: return "Connecting to sensor"
     case .handshaking: return "Pairing handshake"
     case .streaming(let remaining):
       if let remaining { return "Streaming, releasing in \(Int(remaining.rounded()))s" }
@@ -109,6 +109,14 @@ public struct ReaderSnapshot: Equatable, Sendable {
   public var lastClinicalRecord: ClinicalReadingRecord?
   public var cycleCount: Int = 0
   public var peripheralUUID: UUID?
+  /// Advertised local name of the connected sensor, when it was found by a
+  /// scan. Kept device-local so the next connect can match it; never logged.
+  public var peripheralName: String?
+  /// What the reader is doing inside the current phase, for the status bar
+  /// (for example which scan attempt is running and why).
+  public var phaseDetail: String?
+  /// Backfill position after everything received so far on this connection.
+  public var anchor: BackfillAnchor?
 
   public init() {}
 }

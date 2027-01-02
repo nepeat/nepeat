@@ -51,11 +51,18 @@ extension View {
       .task(id: "identity") {
         // Fail soft: without the bundled identity only cached reconnect works.
         _ = AppIdentityBootstrap.installFromBundle()
+        #if targetEnvironment(simulator)
+          if let preview = ProcessInfo.processInfo.environment["SUGAR_SYNC_PREVIEW"] {
+            runner.loadPreview(preview)
+          }
+        #endif
       }
       .task(id: "\(model.revision)-\(phase)") {
         while phase == .active && !Task.isCancelled {
           await model.refresh()
           runner.remember(server: model.server, sensor: model.sensor, demo: model.demo)
+          // Picks up changed sensor credentials (for example after a takeover).
+          runner.configure(server: model.server, sensor: model.sensor, demo: model.demo)
           try? await Task.sleep(for: .seconds(model.demo ? 10 : model.polling.delay))
         }
       }
@@ -115,24 +122,8 @@ struct Dashboard: View {
         if let sensor = model.sensor, model.latest == nil {
           Label(sensor.phase(at: model.now).title, systemImage: "clock").panel()
         }
-        if runner.enabled && !model.demo && model.sensor != nil {
-          VStack(alignment: .leading, spacing: 10) {
-            HStack {
-              Circle().fill(runner.snapshot.progress.handshakeCompleted ? Color.leaf : Color.quiet)
-                .frame(width: 7, height: 7)
-              Text(readerPhaseTitle).font(.caption.bold()).foregroundStyle(Color.quiet)
-              Spacer()
-              Button("Sync now") { runner.syncNow() }.font(.caption.bold())
-            }
-            if let latest = runner.snapshot.lastSampleAt {
-              Text("Last sensor sample: \(latest.formatted(date: .omitted, time: .shortened))")
-                .font(.footnote).foregroundStyle(Color.quiet)
-            }
-            if let remaining = runner.snapshot.telemetry.remainingWearMinutes {
-              Text("Sensor reports \(remaining / 1440)d \(remaining % 1440 / 60)h remaining")
-                .font(.footnote).foregroundStyle(Color.quiet)
-            }
-          }.panel()
+        if runner.showsReader(model: model) {
+          SyncStatusBar(runner: runner)
         }
         if model.summary != nil || model.latest != nil {
           VStack(alignment: .leading, spacing: 18) {
@@ -207,24 +198,6 @@ struct Dashboard: View {
         }
       }.padding(16)
     }.foregroundStyle(Color.ink).background(Color.ground).refreshable { await model.refresh() }
-  }
-
-  private var readerPhaseTitle: String {
-    switch runner.phase {
-    case .idle: return "BLE reader idle"
-    case .leasing: return "Leasing sensor"
-    case .waitingForLease(let until):
-      return
-        "Another device holds the lease until \(Date(timeIntervalSince1970: Double(until)).formatted(date: .omitted, time: .shortened))"
-    case .capturing: return runner.snapshot.phase.label
-    case .uploading: return "Uploading readings"
-    case .releasingLease: return "Releasing lease"
-    case .cooldown(let seconds): return "Next pull in \(Int(seconds.rounded()))s"
-    case .retryBackoff(let seconds, let reason):
-      return "Retrying in \(Int(seconds.rounded()))s: \(reason)"
-    case .stopped: return "BLE reader stopped"
-    case .ended: return "Sensor ended"
-    }
   }
 
   func metric(_ name: String, _ value: Double?, _ icon: String) -> some View {

@@ -30,6 +30,31 @@ public struct CaptureProgress: Equatable, Sendable {
   public var patchStatusReceived: Bool
   public var backfillSent: Bool
   public var handshakeCompleted: Bool
+  /// True while a historic backfill is being drained from the sensor. The
+  /// link is not released for "capture complete" or the capture window while
+  /// this is set (bounded by `CoexistencePolicy.maxBackfillHold`).
+  public var backfillDraining: Bool = false
+  /// First life count requested by the current historic backfill.
+  public var backfillFrom: Int?
+  /// Life count the current historic backfill is expected to reach.
+  public var backfillTarget: Int?
+  /// Highest life count received without a gap since `backfillFrom`.
+  public var historicCoveredThrough: Int?
+  public var historicPageCount: Int = 0
+  /// Historic backfill requests written on this connection (first + resumes).
+  public var backfillRequestCount: Int = 0
+  /// The backfill conditions were evaluated on this connection (whether or
+  /// not a request was needed).
+  public var backfillChecked: Bool = false
+  /// Set when the drain gave up after repeated silent resume requests.
+  public var backfillStalled: Bool = false
+
+  /// 0...1 while a backfill range is known, `nil` otherwise.
+  public var backfillFraction: Double? {
+    guard let from = backfillFrom, let target = backfillTarget, target > from else { return nil }
+    let covered = max(from, min(historicCoveredThrough ?? from, target))
+    return Double(covered - from) / Double(target - from)
+  }
 
   public init(
     liveSampleCount: Int = 0,
@@ -76,6 +101,9 @@ public struct CoexistencePolicy: Equatable, Sendable {
   public var connectTimeout: TimeInterval
   /// Scan window when no peripheral identifier is known yet.
   public var scanWindow: TimeInterval
+  /// Upper bound on holding the link past the capture window while a historic
+  /// backfill is still draining (connect-and-release only).
+  public var maxBackfillHold: TimeInterval = 900
 
   public init(
     mode: CoexistenceMode = .connectAndRelease,
@@ -105,6 +133,9 @@ public struct CoexistencePolicy: Equatable, Sendable {
     case .hold:
       return .keepHolding
     case .connectAndRelease:
+      if progress.backfillDraining, elapsed < max(captureWindow, maxBackfillHold) {
+        return .keepHolding
+      }
       if elapsed >= captureWindow {
         return .release(.captureWindowElapsed)
       }
