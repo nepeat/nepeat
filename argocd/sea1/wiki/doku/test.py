@@ -1,5 +1,6 @@
 """Exercise a disposable local PHP image, with synthetic mTLS and no cluster access."""
 
+import base64
 import http.client
 import json
 import os
@@ -71,6 +72,9 @@ def exercise():
         screen = request(200, path="/doku.php?id=human&do=" + action, user="erin")
         assert link in screen and (assets + "wiki.css").encode() in screen
         assert screen.count(b'id="index__tree"') == 1
+    assert b'<link rel="icon" href="/lib/tpl/aislop/images/favicon.svg"' in page_html
+    for icon in ["/lib/tpl/aislop/images/favicon.svg", "/lib/tpl/aislop/images/favicon.ico", "/lib/tpl/aislop/images/apple-touch-icon.png"]:
+        assert request(200, path=icon, user="erin")
     request(200, {"op": "create", "id": "other:notes", "text": prefix}, user="agent-codex")
     docker("exec", container, "php84", "-r", """
         $_SERVER['REMOTE_USER'] = 'erin';
@@ -94,6 +98,25 @@ def exercise():
     assert "agent-capy" in changes and "agent-codex" in changes
 
 
+def layout(port, root):
+    sample = pathlib.Path(__file__).parent / "rich/demo.txt"
+    straddle = (
+        "{{tag>ai}}\n====== Long page ======\n\nIntro paragraph.\n\n===== Before =====\n\nShort text.\n\n"
+        "===== Beside the contents =====\n\n"
+        + "This section is long enough to fill more than the contents box so its heading starts beside it.\n\n" * 6
+        + "^ Bed ^ Morning light ^ New leaves ^\n| Fern | Shade | 8 |\n| Basil | Full sun | 15 |\n"
+    )
+    docker("exec", container, "sh", "-c", "mkdir -p /data/pages/layout")
+    for name, data in [("layout/sample.txt", sample.read_bytes()), ("layout/straddle.txt", straddle.encode())]:
+        subprocess.run(["docker", "exec", "-i", container, "sh", "-c", f"base64 -d > /data/pages/{name}"],
+                       input=base64.b64encode(data), check=True)
+    theme = pathlib.Path(__file__).parent / "theme"
+    if not (theme / "node_modules/playwright-core").exists():
+        subprocess.run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=theme, check=True)
+    env = {**os.environ, "WIKI_URL": f"https://127.0.0.1:{port}", "WIKI_CERT": str(root / "gate/tls.crt"), "WIKI_KEY": str(root / "gate/tls.key")}
+    subprocess.run(["npm", "test"], cwd=theme, env=env, check=True)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     root = pathlib.Path(tmp)
     subprocess.run(["bash", os.environ["TLS_SCRIPT"], "--local", tmp], check=True)
@@ -112,5 +135,7 @@ with tempfile.TemporaryDirectory() as tmp:
         docker("exec", container, "sh", "-c", "echo 'Example only {{tag>ai}}' > /data/pages/human.txt")
         exercise()
         print("PASS mTLS, role separation, page rules, conflict, history, denied paths and site-wide changes")
+        layout(port, root)
+        print("PASS layout edges in Chromium")
     finally:
         docker("rm", "-f", container)

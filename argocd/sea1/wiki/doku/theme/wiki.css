@@ -13,6 +13,12 @@
     --gutter: clamp(.75rem, 2.5vw, 2rem);
     --pad: clamp(1rem, 3vw, 2rem);
     --control: 2.75rem;
+    --flow: --theme(--spacing-4);
+    --flow-head: --theme(--spacing-3);
+    --flow-section: --theme(--spacing-8);
+    --side-pad: --theme(--spacing-4);
+    --side-icon: --theme(--spacing-6);
+    --side-gap: --theme(--spacing-3);
     scroll-padding-block: 1rem calc(var(--bar) + 1rem);
 }
 body { font: 1rem/1.55 'Libre Franklin', sans-serif; }
@@ -123,20 +129,22 @@ header.toolbar {
     @apply bg-surface rounded-md;
     padding: var(--pad);
 }
-.page :is(h1,h2,h3,h4) { margin: 1.35em 0 .6em; line-height: 1.15; }
+.page :is(h1,h2,h3,h4,h5,h6) { margin: var(--flow-section) 0 var(--flow-head); line-height: 1.15; }
 .page h1 { margin-top: 0; }
 .page h2 { font-size: 1.4rem; }
-.page p { margin: 0 0 1rem; }
+.page p { margin: 0 0 var(--flow); }
 .page > :first-child, .page > :is(.dw__toc,.clearer) + h1 { margin-top: 0; }
 .page > :last-child, .page > :last-child > :last-child { margin-bottom: 0; }
+#dokuwiki__content .page > :last-child :last-child { margin-bottom: 0; }
 .page a:not(.button) { color: var(--code-name); }
 .page a.wikilink2 { color: var(--bad); text-decoration-style: dashed; }
 .page div[class^=level] :is(ul,ol) { padding-left: 1.5rem; }
-.page div[class^=level] > :is(ul,ol) { margin-bottom: 1rem; }
+.page div[class^=level] > :is(ul,ol) { margin-bottom: var(--flow); }
+.page div[class^=level] > :last-child, .page div[class^=level] > :last-child > :last-child { margin-bottom: 0; }
 .page div[class^=level] ul { list-style: disc; }
 .page div[class^=level] ol { list-style: decimal; }
 .page img { max-width: 100%; height: auto; }
-.page blockquote { padding-left: 1rem; margin-inline: 0; border-left: 4px solid var(--line); }
+.page blockquote { padding-left: 1rem; margin: 0 0 var(--flow); border-left: 4px solid var(--line); }
 .dokuwiki .page .home-recent { margin-top: 1.25rem; padding-top: 1.25rem; border-color: var(--line); }
 footer { margin: 1rem 0 0; color: var(--quiet); font-size: .8rem; }
 .dokuwiki .page-tag {
@@ -145,17 +153,28 @@ footer { margin: 1rem 0 0; color: var(--quiet); font-size: .8rem; }
 }
 .dw__toc {
     @apply bg-ground p-4 rounded-md text-sm;
-    margin: 0 0 1rem;
+    margin: 0 0 var(--flow);
 }
-.dw__toc h3 { margin: 0; font-size: 1.1rem; }
+.dw__toc h3 { margin: 0; font-size: 1.1rem; line-height: inherit; }
 .dw__toc h3 strong { float: right; }
 .toc .toc, .index__tree ul ul { padding-left: 1rem; }
 .toc li { margin-top: .3rem; }
 .index__tree a { display: inline-block; padding-block: .4rem; }
-.index__tree .idx_dir::before { content: '›'; display: inline-block; margin-right: .6rem; }
-.index__tree .open > div > .idx_dir::before { transform: rotate(90deg); }
+.index__tree a:not(.idx_dir) { padding-left: calc(var(--side-icon) + var(--side-gap)); }
+.index__tree a.idx_dir { display: inline-flex; align-items: center; gap: var(--side-gap); }
+.index__tree .idx_dir::before {
+    content: '';
+    flex: none;
+    width: var(--side-icon);
+    height: 1lh;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 7 5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.index__tree .open > div > .idx_dir::before {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 9.5 5 5 5-5'/%3E%3C/svg%3E");
+}
 .index__tree .closed > ul { display: none; }
-.table, pre { overflow-x: auto; margin: 0 0 1.25rem; }
+.table, pre { overflow-x: auto; margin: 0 0 var(--flow); }
 .table table { width: 100%; border-collapse: collapse; }
 .table th, .table td { border-bottom: 1px solid var(--line); padding: .55rem .75rem; }
 .table th { background: var(--ground); font-size: 1.05rem; }
@@ -168,6 +187,7 @@ pre { padding: 1rem; font-size: .9rem; }
 .page pre.code [class^=st] { color: var(--good); }
 .page pre.code [class^=co] { color: var(--quiet); }
 .dokuwiki .rich-block, .dokuwiki .rich-callout {
+    margin: 0 0 var(--flow);
     border-color: var(--line);
     border-radius: var(--radius);
     background: var(--surface);
@@ -209,12 +229,43 @@ textarea#wiki__text { width: 100%; font: 1rem/1.5 monospace; resize: vertical; }
 #edit__summary { display: block; width: 100%; }
 #size__ctl { display: flex; gap: .25rem; margin-bottom: .5rem; }
 #size__ctl button { padding-inline: .5rem; min-width: var(--control); }
-.section-title { @apply flex items-center justify-between gap-2; margin-top: 1rem; }
-.section-title:has(> h1) { margin-top: 0; }
+.section-title {
+    @apply flex justify-between;
+    align-items: flex-start;
+    gap: var(--flow-head);
+    margin: var(--flow-section) 0 var(--flow-head);
+    --title-line: calc(1.4rem * 1.15);
+}
+.section-title:has(> h1) { --title-line: calc(1.9rem * 1.15); margin-top: 0; }
+.section-title:has(> h3) { --title-line: calc(1.17rem * 1.15); }
+.section-title:has(> h4) { --title-line: calc(1rem * 1.15); }
+.section-title.below-contents { clear: both; }
 .page .section-title > :first-child { margin: 0; }
+.section-title > .secedit, .section-title > .secedit :is(form, .no) { display: contents; }
 .secedit form.button { padding: 0; min-height: 0; background: none; }
 .secedit { text-align: right; }
-.secedit button { min-width: var(--control); padding: .25rem .5rem; background: none; font-size: .9rem; color: var(--quiet); }
+.secedit button {
+    --edit-pad: .5rem;
+    justify-content: flex-end;
+    min-width: var(--control);
+    padding: .25rem var(--edit-pad);
+    margin-right: calc(-1 * var(--edit-pad));
+    background: none;
+    font-size: .9rem;
+    color: var(--quiet);
+}
+.section-title .secedit button {
+    position: relative;
+    flex: none;
+    min-height: 0;
+    height: var(--title-line);
+    padding-block: 0;
+}
+.section-title .secedit button::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--title-line) - var(--control)) / 2) 0;
+}
 .secedit button:is(:hover,:focus-visible) { background: var(--fill); color: var(--ink); }
 #preview { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 .dokuwiki .search_hit { background: var(--label); color: #14181a; }
@@ -260,6 +311,7 @@ body .ui-dialog :is(.ui-widget-content,.ui-widget-header) {
     color: var(--ink);
 }
 #mediamanager__page .panelHeader { border-radius: 0 var(--radius) var(--radius) var(--radius); }
+#mediamanager__page .panelContent { margin-bottom: 0; }
 #media__manager .pad { padding: 1rem; }
 #media__manager :is(h1,h2) { margin-top: 0; }
 #mediamgr__content { background: var(--surface); }
@@ -340,9 +392,10 @@ body div.notify { --accent: var(--warn); }
         width: var(--side);
         border-right: 1px solid var(--line);
     }
-    .brand { @apply flex items-center gap-3 p-4 text-2xl font-bold no-underline; }
+    .brand { @apply flex items-center text-2xl font-bold no-underline; gap: var(--side-gap); padding: 1rem var(--side-pad); }
+    .brand svg { width: var(--side-icon); height: var(--side-icon); padding: .15rem; }
     .compact-brand { display: none; }
-    .library > form { display: block; margin: 0 1rem .75rem; position: relative; }
+    .library > form { display: block; margin: 0 var(--side-pad) .75rem; position: relative; }
     #dw__search .no { display: flex; gap: .25rem; }
     #qsearch__in { min-width: 0; width: 100%; font: .9rem 'Libre Franklin', sans-serif; }
     #dw__search button { padding-inline: .6rem; font-size: 1rem; }
@@ -355,30 +408,32 @@ body div.notify { --accent: var(--warn); }
         justify-content: start;
         min-height: max(2.5rem, var(--control));
         max-width: none;
-        gap: .75rem;
-        padding: 0 .75rem;
+        gap: var(--side-gap);
+        padding: 0 var(--side-pad) 0 calc(var(--side-pad) - 4px);
         border-width: 0 0 0 4px;
         font-size: 1.1rem;
     }
+    .destinations > a svg { width: var(--side-icon); height: var(--side-icon); }
     .destinations > [aria-current], .mode_recent .site-recent { background: var(--fill); }
     .explorer {
         display: block;
         border-top: 1px solid var(--line);
-        padding: .75rem;
+        padding: .75rem calc(var(--side-pad) / 2);
         margin-top: .75rem;
         overflow: auto;
         scrollbar-width: thin;
         overscroll-behavior: contain;
         font: .9rem/1.4 'Libre Franklin', sans-serif;
     }
-    .explorer a { display: block; padding: .45rem; border-radius: var(--radius); overflow-wrap: anywhere; text-decoration: none; }
+    .explorer a { display: block; padding: .45rem calc(var(--side-pad) / 2); border-radius: var(--radius); overflow-wrap: anywhere; text-decoration: none; }
+    .explorer a:not(.idx_dir) { padding-left: calc(var(--side-pad) / 2 + var(--side-icon) + var(--side-gap)); }
+    .explorer a.idx_dir { display: flex; }
     .explorer a:hover, .explorer a[aria-current] { background: var(--ground); }
     #tools { right: calc(max(0px, (100vw - var(--side) - var(--reader-width, 68rem)) / 2) + var(--gutter) + var(--inset-right)); }
 }
 @media screen and (40rem <= width < 69rem) {
-    .explorer { padding: .5rem; }
-    .explorer a { padding: .75rem .5rem; }
-    .library > form { margin-inline: .75rem; }
+    .explorer { padding-block: .5rem; }
+    .explorer a { padding-block: .75rem; }
     #qsearch__in { font-size: 1rem; }
     .table table { overflow-wrap: normal; }
 }
@@ -399,3 +454,4 @@ body div.notify { --accent: var(--warn); }
     .library, header.toolbar, .secedit, .skip { display: none; }
     #dokuwiki__content, .page { margin: 0; padding: 0; max-width: none; }
 }
+.dokuwiki div.search_quickresult ul li { float: none; width: auto; margin: 0; }
