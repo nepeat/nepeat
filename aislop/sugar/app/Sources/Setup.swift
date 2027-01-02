@@ -1,3 +1,4 @@
+import ProtocolKit
 import SensorCore
 import SwiftUI
 
@@ -184,13 +185,27 @@ struct AddSensor: View {
   @State private var input = Enrollment()
   @State private var activation = Date()
   @State private var saving = false
+  @State private var scanning = false
   @State private var error: String?
+  @State private var nfcNotice: String?
+  @State private var takeover: NFCActivationCommandCode?
   var body: some View {
     NavigationStack {
       Form {
-        Text(
-          "Activate a new sensor in its manufacturer’s app first. Registration only adds a server record; it doesn’t pair or take over a sensor."
-        )
+        Section {
+          Text(
+            "Sugar pairs with the sensor over NFC. Fresh sensors are activated with your account ID; an already-active sensor is switched over to Sugar, which rotates its PIN and disconnects the app that was reading it."
+          )
+          Button(scanning ? "Scanning…" : "Scan sensor with NFC") { beginScan(nil) }.disabled(
+            scanning || saving || model.demo || model.server == nil || !input.accountIDValid)
+          if let nfcNotice { Text(nfcNotice).font(.footnote).foregroundStyle(Color.quiet) }
+        } header: {
+          Text("NFC pairing")
+        } footer: {
+          Text(
+            "Hold the top of the iPhone against the sensor. Add your account ID below first."
+          )
+        }
         if model.demo || model.server == nil {
           Text("Preview only. Connect a server in Settings to register a sensor.")
         }
@@ -229,6 +244,66 @@ struct AddSensor: View {
         .navigationTitle("Add sensor").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Cancel") { dismiss() }.disabled(saving) }.interactiveDismissDisabled(
           saving)
+        .confirmationDialog(
+          "Switch this sensor to Sugar?",
+          isPresented: Binding(
+            get: { takeover != nil }, set: { if !$0 { takeover = nil } })
+        ) {
+          Button("Switch receiver", role: .destructive) {
+            let code = takeover
+            takeover = nil
+            beginScan(code)
+          }
+          Button("Cancel", role: .cancel) { takeover = nil }
+        } message: {
+          Text(
+            "The sensor will stop working with the app that reads it now until that app scans it again. The sensor PIN is rotated."
+          )
+        }
+    }
+  }
+
+  private func beginScan(_ force: NFCActivationCommandCode?) {
+    let accountID = input.accountID.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard accountID.utf8.count >= 4 else {
+      error = "Enter your account ID first so the sensor can be bound to it."
+      return
+    }
+    if force == .switchReceiver {
+      takeover = nil
+      scanning = true
+      error = nil
+      nfcNotice = nil
+      Task {
+        defer { scanning = false }
+        await runScan(accountID, force: force)
+      }
+      return
+    }
+    scanning = true
+    error = nil
+    nfcNotice = nil
+    Task {
+      defer { scanning = false }
+      await runScan(accountID, force: force)
+    }
+  }
+
+  private func runScan(_ accountID: String, force: NFCActivationCommandCode?) async {
+    do {
+      let outcome = try await NFCPairing.scan(accountID: accountID, force: force)
+      input.serial = outcome.serial
+      input.blePin = outcome.blePinHex
+      activation = Date(timeIntervalSince1970: Double(outcome.activationTime))
+      if outcome.isTakeover {
+        nfcNotice =
+          "Sensor switched to this account. Its PIN was rotated — the previous app can no longer read it until it scans the sensor again."
+      } else {
+        nfcNotice =
+          "Fresh sensor activated. Enter its authentication key (32 hex) to finish registration."
+      }
+    } catch {
+      self.error = error.localizedDescription
     }
   }
 }
@@ -357,8 +432,10 @@ struct Settings: View {
         }
         Section {
           HealthRow(model: model)
-          if !model.demo && !model.authorized {
-            Button("Allow glucose writes") { Task { await model.authorize() } }
+          if !model.demo {
+            Button(model.healthState == .needsRequest ? "Allow glucose writes" : "Update Health access") {
+              Task { await model.authorize() }
+            }
           }
         } footer: {
           Text(

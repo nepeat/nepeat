@@ -74,11 +74,18 @@ final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
     do {
       let receipt = try await api.upload(batch)
       uploadSeen[serial] = seen
+      await LocalStore.shared.mergeReadings(batch)
       return UploadReceipt(accepted: receipt.accepted, duplicates: receipt.duplicates)
     } catch let error as API.APIError {
       if error.code == "ended" { throw EngineError.ended }
       if error.code == "unauthorized" { throw EngineError.unauthorized }
+      // Keep captured readings locally when the server can't be reached;
+      // they upload on the next refresh once it is back.
+      await LocalStore.shared.enqueue(batch)
       throw EngineError.uploadFailed(error.message ?? error.code)
+    } catch {
+      await LocalStore.shared.enqueue(batch)
+      throw EngineError.uploadFailed(error.localizedDescription)
     }
   }
 

@@ -67,6 +67,67 @@ final class SugarTests: XCTestCase {
     XCTAssertEqual(sample.metadata?[HKMetadataKeySyncVersion] as? Int, 1)
   }
 
+  func testHealthAccessState() {
+    XCTAssertEqual(
+      HealthAccess.state(available: false, asked: true, saveSucceeded: true, saveDenied: false),
+      .unavailable)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: false, saveSucceeded: false, saveDenied: false),
+      .needsRequest)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: true, saveSucceeded: false, saveDenied: false),
+      .allowed)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: true, saveSucceeded: true, saveDenied: false),
+      .writing)
+    XCTAssertEqual(
+      HealthAccess.state(available: true, asked: true, saveSucceeded: false, saveDenied: true),
+      .denied)
+    XCTAssertEqual(HealthAccess.title(.allowed), "Writes allowed")
+    XCTAssertEqual(HealthAccess.title(.writing), "Connected")
+    XCTAssertEqual(HealthAccess.title(.denied), "Allow writes in Health settings.")
+    XCTAssertNotEqual(HealthAccess.title(.allowed), HealthAccess.title(.needsRequest))
+  }
+
+  func testOfflineStoreAndSummary() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "sugar-tests-\(UUID())")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = LocalStore(directory: dir)
+    let first = Reading(
+      sensorSerial: "A", valueMgdl: 101, measuredAt: 3600, kind: "realtime", lifeCount: 60)
+    let second = Reading(
+      sensorSerial: "A", valueMgdl: 102, measuredAt: 3660, kind: "realtime", lifeCount: 61)
+    await store.enqueue([first])
+    await store.enqueue([second])
+    let pending = await store.pendingCount()
+    XCTAssertEqual(pending, 2)
+
+    let refused = await store.flush { _ in throw Problem("offline") }
+    XCTAssertEqual(refused, 0)
+    let stillPending = await store.pendingCount()
+    XCTAssertEqual(stillPending, 2)
+
+    let accepted = await store.flush { readings in readings.count }
+    XCTAssertEqual(accepted, 2)
+    let empty = await store.pendingCount()
+    XCTAssertEqual(empty, 0)
+
+    let summary = OfflineSummary.make(
+      readings: [first, second, Reading(
+        sensorSerial: "A", valueMgdl: 99, measuredAt: 120, kind: "realtime", lifeCount: 2)],
+      window: .hour, now: 3700, warmup: 60, duration: 20160, activation: 0)
+    XCTAssertEqual(summary.readings.map(\.lifeCount), [60, 61])
+    XCTAssertEqual(summary.max, 102)
+  }
+
+  func testReceiverIDFromAccountID() {
+    XCTAssertEqual(NFCPairing.receiverID(accountID: "a421"), 1630810673)
+    XCTAssertEqual(NFCPairing.receiverID(accountID: "test-account"), 0x74657374)
+    XCTAssertNil(NFCPairing.receiverID(accountID: "abc"))
+    XCTAssertNil(NFCPairing.receiverID(accountID: "tést-account"))
+  }
+
   func testSummary() {
     let other = Reading(
       sensorSerial: "A", valueMgdl: 100, measuredAt: 600, kind: "historic", lifeCount: 10)

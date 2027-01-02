@@ -12,7 +12,7 @@ extension Color {
           blue: CGFloat(rgb & 255) / 255, alpha: 1)
       })
   }
-  static let ground = pair(0xe9ecec, 0x111516)
+  static let ground = pair(0xe9ecec, 0x000000)
   static let surface = pair(0xffffff, 0x1b2123)
   static let ink = pair(0x14181a, 0xedf1f1)
   static let quiet = pair(0x536064, 0xa0adb0)
@@ -47,6 +47,7 @@ extension View {
         }.tag(2)
       }
       .tint(Color.ink)
+      .preferredColorScheme(.dark)
       .task(id: "identity") {
         // Fail soft: without the bundled identity only cached reconnect works.
         _ = AppIdentityBootstrap.installFromBundle()
@@ -95,9 +96,12 @@ struct Dashboard: View {
         if let error = model.error {
           VStack(alignment: .leading, spacing: 10) {
             Label(error, systemImage: "exclamationmark.circle")
-            Button(model.server == nil ? "Open Settings" : "Try again") {
-              if model.server == nil { model.tab = 2 } else { Task { await model.refresh() } }
-            }.bold()
+            HStack {
+              Button(model.server == nil ? "Open Settings" : "Try again") {
+                if model.server == nil { model.tab = 2 } else { Task { await model.refresh() } }
+              }.bold()
+              if model.offline { Text("Showing saved data").font(.footnote) }
+            }
           }.panel()
         }
         if let sensor = model.sensor, model.latest == nil {

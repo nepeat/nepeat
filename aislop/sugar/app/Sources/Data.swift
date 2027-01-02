@@ -43,9 +43,12 @@ struct Enrollment: Encodable {
     case kAuth, blePin, label, activationTime
   }
   var activationTime = Int(Date().timeIntervalSince1970)
+  var accountIDValid: Bool {
+    accountID.utf8.count >= 4 && accountID.allSatisfy(\.isASCII)
+  }
   var valid: Bool {
-    !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && accountID.utf8.count >= 4
-      && accountID.allSatisfy(\.isASCII) && kAuth.count == 32 && blePin.count == 8
+    !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && accountIDValid
+      && kAuth.count == 32 && blePin.count == 8
       && (kAuth + blePin).allSatisfy { $0.isASCII && $0.isHexDigit }
   }
 }
