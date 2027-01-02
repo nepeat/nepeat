@@ -612,40 +612,29 @@ export function createApp(options: AppOptions) {
   const deviceConfirmPage = (record: { id: string; deviceName: string | null; client: string | null }, csrf: string, user: User): string => {
     const device = record.deviceName ?? 'Unnamed device';
     const days = auth.deviceTokenDays;
-    return `<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Confirm device sign-in — Sugar</title>
-<style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
-  .device { font-size: 1.25rem; font-weight: 600; word-break: break-word; }
-  button { font: inherit; padding: 0.4rem 1rem; margin-right: 0.5rem; }
-</style>
-<body>
-<h1>Approve sign-in for <span class="device">${escapeHtml(device)}</span>?</h1>
-<p>A device is asking to sign in to Sugar as <strong>${escapeHtml(user.email || user.name || user.id)}</strong>.</p>
-<p>If you approve, it receives a device credential named <code>${escapeHtml(deviceSigninTokenName(record.deviceName))}</code> that expires in ${days} day${days === 1 ? '' : 's'}. You can sign the device out later on the account page.</p>
+    const decisionForm = (decision: 'approve' | 'deny', label: string) => `<form method="post" action="/auth/device/confirm">
+  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
+  <input type="hidden" name="id" value="${escapeHtml(record.id)}">
+  <input type="hidden" name="decision" value="${decision}">
+  <button class="${decision}" type="submit">${label}</button>
+</form>`;
+    return devicePage(
+      'Confirm device sign-in',
+      `<h1>Approve sign-in for <span class="device">${escapeHtml(device)}</span>?</h1>
+<p>Signs in as <strong>${escapeHtml(user.email || user.name || user.id)}</strong> and expires in ${days} day${days === 1 ? '' : 's'}.</p>
 ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
-<p>Only approve if you just started this sign-in and recognise the device. Otherwise deny it.</p>
-<form method="post" action="/auth/device/confirm" style="display:inline">
-  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
-  <input type="hidden" name="id" value="${escapeHtml(record.id)}">
-  <input type="hidden" name="decision" value="approve">
-  <button type="submit">Approve</button>
-</form>
-<form method="post" action="/auth/device/confirm" style="display:inline">
-  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
-  <input type="hidden" name="id" value="${escapeHtml(record.id)}">
-  <input type="hidden" name="decision" value="deny">
-  <button type="submit">Deny</button>
-</form>
-</body>
-</html>`;
+<p>Only approve if you just started this on your device.</p>
+<div class="actions">
+${decisionForm('approve', 'Approve')}
+${decisionForm('deny', 'Deny')}
+</div>`,
+    );
   };
 
   const deviceMessagePage = (title: string, message: string): string =>
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)} — Sugar</title><body style="font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><p><a href="/">Back to Sugar</a></p></body></html>`;
+    devicePage(title, `<h1>${escapeHtml(title)}</h1>
+<p>${escapeHtml(message)}</p>
+<p><a href="/">Back to Sugar</a></p>`);
 
   app.get('/auth/device/confirm', (c) => {
     if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
@@ -657,10 +646,10 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
     }
     const record = id === '' ? null : store.getDeviceSignin(id);
     if (!record || record.status !== 'pending' || record.expiresAt <= now()) {
-      return c.html(deviceMessagePage('Sign-in request not found', 'This device sign-in request does not exist, was already decided, or has expired. Start again from the app.'), 404);
+      return c.html(deviceMessagePage('Sign-in request not found', 'It was already used or has expired. Start again from the app.'), 404);
     }
     if (record.userId !== session.user.id) {
-      return c.html(deviceMessagePage('Not your request', 'This device sign-in was approved by a different account. Only that account can confirm it.'), 403);
+      return c.html(deviceMessagePage('Not your request', 'A different account started this sign-in. Only that account can confirm it.'), 403);
     }
     return c.html(deviceConfirmPage(record, session.csrf, session.user));
   });
@@ -685,14 +674,14 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
     const decided = store.decideDeviceSignin(id, decision === 'approve' ? 'approved' : 'denied', now());
     if (!decided) {
       return c.html(
-        deviceMessagePage('Sign-in request expired', 'This device sign-in request was already decided or has expired. Start again from the app.'),
+        deviceMessagePage('Sign-in request expired', 'It was already used or has expired. Start again from the app.'),
         410,
       );
     }
     if (decided.status === 'denied') {
       return c.html(deviceMessagePage('Sign-in denied', 'The device was not signed in. You can close this page.'), 200);
     }
-    return c.html(deviceMessagePage('Device approved', 'You can return to the app now. It will finish signing in on its next check.'), 200);
+    return c.html(deviceMessagePage('Device approved', 'Return to the app to finish signing in.'), 200);
   });
 
   /** Mints the bearer credential for a confirmed device sign-in; it always expires. */
@@ -1010,6 +999,39 @@ function parseNamespace(value: string): string {
 function parseKey(value: string): string {
   if (!KEY_PATTERN.test(value)) throw new Invalid('invalid_request', 'key must match [A-Za-z0-9._:-]{1,128}');
   return value;
+}
+
+/** Page shell for the browser side of a device sign-in, in the app's dark look. `body` is trusted HTML. */
+function devicePage(title: string, body: string): string {
+  return `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>${escapeHtml(title)} — Sugar</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #000; color: #edf1f1; font: 17px/1.5 system-ui, sans-serif; }
+  main { width: 100%; max-width: 440px; padding: 32px; border-radius: 22px; background: #1b2123; }
+  .brand { margin: 0 0 24px; color: #ffd21f; font-weight: 700; }
+  h1 { margin: 0 0 16px; font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; }
+  .device { overflow-wrap: anywhere; }
+  p { margin: 0 0 12px; color: #a0adb0; overflow-wrap: anywhere; }
+  strong { color: #edf1f1; }
+  a { display: inline-block; padding: 10px 0; color: #ffd21f; }
+  .actions { display: grid; gap: 12px; margin-top: 28px; }
+  button { width: 100%; min-height: 52px; border: 0; border-radius: 26px; font: inherit; font-weight: 600; cursor: pointer; }
+  .approve { background: #ffd21f; color: #000; }
+  .deny { background: #000; color: #edf1f1; }
+  :focus-visible { outline: 3px solid #edf1f1; outline-offset: 3px; }
+</style>
+<body>
+<main>
+<p class="brand">Sugar</p>
+${body}
+</main>
+</body>
+</html>`;
 }
 
 function accountPage(
