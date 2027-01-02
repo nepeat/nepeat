@@ -354,12 +354,11 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         _ => (None, None),
     };
     let job: String = sqlx::query_scalar(
-        "INSERT INTO uploads(job,home,through,emailed) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3,$4) RETURNING job",
+        "INSERT INTO uploads(job,home,through) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3) RETURNING job",
     )
     .bind(job)
     .bind(&home.name)
     .bind(through)
-    .bind(emailed)
     .fetch_one(&mut *tx)
     .await?;
     if through.is_some() {

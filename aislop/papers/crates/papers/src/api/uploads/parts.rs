@@ -130,7 +130,7 @@ impl Form {
             }
         };
         if emailed.is_some() {
-            sqlx::query("UPDATE uploads SET emailed=$2 WHERE job=$1")
+            sqlx::query("INSERT INTO upload_emails VALUES($1,$2) ON CONFLICT(job) DO UPDATE SET day=excluded.day")
                 .bind(&job)
                 .bind(emailed)
                 .execute(&mut *tx)
@@ -341,7 +341,7 @@ pub(crate) async fn make(
         media,
     };
     let (home, through, emailed): (String, Option<String>, Option<NaiveDate>) =
-        sqlx::query_as("UPDATE uploads SET joined=$2 WHERE job=$1 RETURNING home,through,emailed")
+        sqlx::query_as("UPDATE uploads SET joined=$2 WHERE job=$1 RETURNING home,through,(SELECT day FROM upload_emails e WHERE e.job=$1)")
             .bind(job)
             .bind(reader.is_some().then_some(joined))
             .fetch_one(&mut *tx)
