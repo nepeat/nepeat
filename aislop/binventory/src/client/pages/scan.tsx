@@ -2,6 +2,7 @@ import { containsPairing } from '../../shared/pairing.js';
 import { ThingPicker } from '../finder.js';
 import { addFromScan, navigate } from '../router.js';
 import { useTitle } from '../ui.js';
+import { mayWrite } from '../rights.js';
 
 export function ScanPage() {
   useTitle('Scan');
@@ -15,7 +16,7 @@ export function ScanPage() {
         label="Code, name or serial"
         onPick={(thing) => navigate(`/${thing.code}`)}
         additions={(text, hasMatches) =>
-          hasMatches || containsPairing(text)
+          hasMatches || !mayWrite() || containsPairing(text)
             ? []
             : [{ label: 'Add it as an item', run: () => navigate(addFromScan(text)) }]
         }

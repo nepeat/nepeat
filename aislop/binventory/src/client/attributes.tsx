@@ -11,6 +11,7 @@ import { Icon } from './icons.js';
 import { PairingCard, PairingField, type PairingOffer } from './pairing-fields.js';
 import { Choice, DateInput, Facts, Field, Problem, type Fact } from './ui.js';
 import { useKeptDraft } from './unfinished.js';
+import { useMayWrite } from './rights.js';
 
 export const ATTRIBUTE_TYPES: Record<AttributeType, string> = {
   boolean: 'Yes or no',
@@ -249,6 +250,7 @@ interface AttributesProps {
 
 export function Attributes({ thing, values, version, refresh }: AttributesProps) {
   const { busy, error, run } = useAction();
+  const writes = useMayWrite();
   const fields = thing.oneOffKind && !values.some(({ id }) => id === SCANNED) ? [scannedField, ...values] : values;
   if (!fields.length) return null;
   const toggle = (id: number, yes: boolean) => run(async () => {
@@ -262,6 +264,7 @@ export function Attributes({ thing, values, version, refresh }: AttributesProps)
     }
     if (type !== 'boolean') return [name, value];
     const yes = value === 'true';
+    if (!writes) return [name, yes ? 'Yes' : 'No'];
     return [name, (
       <button type="button" aria-label={name} aria-pressed={yes} disabled={busy} onClick={() => toggle(id, yes)}>
         {yes ? 'Yes' : 'No'}

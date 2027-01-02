@@ -21,6 +21,7 @@ import { Facts, PendingPage, Problem, Section, ThingList, useTitle } from '../ui
 import { useLayout } from '../wide/use-wide.js';
 import { numberFacts } from './thing.js';
 import { useSubjectHistory } from './history.js';
+import { ForWriters } from '../rights.js';
 
 /** The vendors, then the types of one. On the desktop both are in panes. */
 export function TypesPage({ url, vendor }: { url: URL; vendor: string | null | undefined }) {
@@ -50,9 +51,9 @@ function VendorsPage({ filter }: { filter: string }) {
         <TypeRows types={shown} withVendor open={({ id }) => typeAddress(id, { vendor: null, filter })} />
       )}
       <NoTypes types={types} shown={shown} />
-      <a class="button wide" href="/types/new">
+      <ForWriters><a class="button wide" href="/types/new">
         Add a type
-      </a>
+      </a></ForWriters>
     </main>
   );
 }
@@ -76,9 +77,9 @@ function VendorPage({ vendor: asked }: { vendor: string | null }) {
         <TypeRows types={shown} withVendor={vendor === null} open={({ id }) => typeAddress(id, { vendor, filter: '' })} />
       )}
       <NoTypes types={types} shown={shown} />
-      <a class="button wide" href={newTypeAddress(vendor)}>
+      <ForWriters><a class="button wide" href={newTypeAddress(vendor)}>
         Add a type
-      </a>
+      </a></ForWriters>
     </main>
   );
 }
@@ -97,9 +98,9 @@ export function TypePage({ id }: { id: number }) {
       <header class="share-head">
         <h1>{name}</h1>
         <Share title={name} path={`/types/${type.id}`} />
-        <a class="button" href={`/types/${id}/edit`}>
+        <ForWriters><a class="button" href={`/types/${id}/edit`}>
           Edit
-        </a>
+        </a></ForWriters>
       </header>
       {(photo || scan) && (
         <div class="[&_.files]:grid-cols-[repeat(2,minmax(0,10rem))]">
@@ -107,16 +108,16 @@ export function TypePage({ id }: { id: number }) {
             files={photo ? [{ ...photo, address: `/files/${photo.id}` }] : []}
             first={scan && (
               <ScanTile name={name} scan={scan}>
-                <div class="flex flex-wrap gap-x-4">
+                <ForWriters><div class="flex flex-wrap gap-x-4">
                   {canAddScan && <ChooseScan choose={choose} name={name} scan={scan} />}
                   <RemoveScan product={id} scan={scan} />
-                </div>
+                </div></ForWriters>
               </ScanTile>
             )}
           />
         </div>
       )}
-      {canAddScan && !scan && <div class="buttons"><ChooseScan choose={choose} name={name} /></div>}
+      {canAddScan && !scan && <ForWriters><div class="buttons"><ChooseScan choose={choose} name={name} /></div></ForWriters>}
       {dialog}
       <Facts facts={[['Vendor', vendor && <a href={vendorAddress(vendor)}>{vendor}</a>], ['Model', model], ...numberFacts(type)]} />
       <TypeManuals product={type} />

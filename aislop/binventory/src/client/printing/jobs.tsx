@@ -23,6 +23,7 @@ import { useDesigns } from './pairs.js';
 import { PrinterPicker, usePrinter } from './picker.js';
 import { batches, forgetNewLabel, sendNewLabel, useDelivery, useNewLabels, type NewLabel } from './new-label.js';
 import { Reroute } from './reroute.js';
+import { mayWrite } from '../rights.js';
 
 const LOOK_EVERY = 1_500;
 let visits = 0;
@@ -126,7 +127,7 @@ function Job({ job, overview, onChange, busy, answer, isAlone = false }: JobProp
         {job.pole ? `Pole${job.length === BIG_LENGTH ? '' : ` · ${sizeName(job.length)}`}: ` : isAlone && job.length !== 25 && `${sizeName(job.length)} label: `}
         {describeJob(job)}{state === 'waiting' && target?.connection !== 'browser' && target?.problem && ` · ${target.problem}`}
       </p>
-      {(needsAnswer || state === 'waiting') && (
+      {(needsAnswer || state === 'waiting') && !job.locked && (
         <div class={`buttons ${isAlone ? 'mt-0' : 'mt-2 in-[.labels-sent]:mt-0'}`}>
           {state === 'unclear' && (
             <button type="button" disabled={busy} onClick={() => answer('printed', [job])}>
@@ -217,10 +218,10 @@ export function Jobs({ overview, onChange, onCancelAll, moreJobs }: JobsProps) {
   const [expanded, setExpanded] = useState(false);
   const { jobs } = overview;
   const total = overview.jobTotal ?? jobs.length;
-  const moreWaiting = extraJobs(overview);
+  const moreWaiting = mayWrite() ? extraJobs(overview) : [];
   if (jobs.length === 0) return null;
   const waiting = [
-    ...jobs.filter((job) => job.state === 'waiting'),
+    ...jobs.filter((job) => job.state === 'waiting' && !job.locked),
     ...moreWaiting,
   ].reverse();
   const old = waiting.filter((job) => job.isOld);

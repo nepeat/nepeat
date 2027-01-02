@@ -213,7 +213,7 @@ function People() {
             {homes.map((home) => (
               <li class={line} key={home.id}>
                 <div>#{home.id} · <bdi>{home.name}</bdi><small>Owned by {addresses(data, home.id)}</small></div>
-                <small class="flex-none">{home.role === 'owner' ? 'Owner' : 'Member'}</small>
+                <small class="flex-none">{{ owner: 'Owner', writer: 'Writer', member: 'Member' }[home.role]}</small>
               </li>
             ))}
             {!homes.length && <li>Not in any space</li>}

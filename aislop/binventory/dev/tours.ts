@@ -211,12 +211,30 @@ async function household(page: Page) {
   const at = Date.now();
   await page.route('**/api/household/people', (route) => route.fulfill({ json: {
     name: 'Home', country: 'United States', role: 'owner', invites: [{ id: 3, expiresAt: at + 6 * 86_400_000 }],
-    people: [{ id: 1, name: 'demo', admin: true, emails: ['demo@example.com'] }, { id: 2, name: 'friend', admin: false, emails: ['friend@example.com'] }],
+    people: [{ id: 1, name: 'demo', admin: true, emails: ['demo@example.com'] }, { id: 2, name: 'friend', admin: false, emails: ['friend@example.com'] }, { id: 3, name: 'visitor', admin: false, restricted: true, emails: ['visitor@example.com'] }],
   } }));
   const invite = { createdBy: 'demo', createdAt: at - 86_400_000, expiresAt: at + 6 * 86_400_000, code: 'abcdefghjkmn', link: 'https://inventory.example.com/join/abcdefghjkmn', usedBy: null };
   await page.route('**/api/household/invites?*', (route) => route.fulfill({ json: { total: 2, rows: [
-    { ...invite, id: 3, status: 'open' }, { ...invite, id: 2, code: 'pqrstuvwxyz2', status: 'used', usedBy: 'friend' },
+    { ...invite, id: 3, status: 'open', role: 'member' }, { ...invite, id: 2, code: 'pqrstuvwxyz2', status: 'used', role: 'writer', usedBy: 'friend' },
   ] } }));
+}
+
+/** The same pages for somebody who may only move and count. */
+async function asMember(page: Page) {
+  await page.route((url) => !url.pathname.startsWith('/api/'), async (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('data-role="owner"', 'data-role="member"') });
+  });
+  await page.route('**/api/session', async (route) => {
+    const session = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...session, households: session.households.map((home: object) => ({ ...home, role: 'member' })) } });
+  });
+  await page.route('**/api/household/people', (route) => route.fulfill({ json: {
+    name: 'Home', country: 'United States', role: 'member', invites: [],
+    people: [{ id: 2, name: 'friend', admin: true, emails: [] }, { id: 1, name: 'demo', admin: false, restricted: true, emails: [] }],
+  } }));
+  await page.route('**/api/household/invites?*', (route) => route.fulfill({ json: { total: 0, rows: [] } }));
 }
 
 function foodActions(path: Step['path'], prepare: Step['do'], name: string | RegExp): Step[] {
@@ -930,6 +948,14 @@ export const tours: Record<string, Step[]> = {
         await page.locator('dialog[open]').waitFor();
       },
     })),
+  ],
+  member: [
+    { name: 'home', path: '/', prepare: asMember, do: (p) => p.getByRole('link', { name: 'Count', exact: true }).first().waitFor({ timeout: 2000 }).catch(() => undefined) },
+    { name: 'item', path: (data) => `/${data.drive}`, prepare: asMember, do: (p) => p.locator('.history').waitFor() },
+    { name: 'supply', path: (data) => `/${data.nails}`, prepare: asMember, do: (p) => p.locator('.history').waitFor() },
+    { name: 'place', path: (data) => `/${data.case}`, prepare: asMember, do: (p) => p.getByRole('heading', { name: 'Fuses' }).first().waitFor() },
+    { name: 'writers-only', path: '/new', prepare: asMember, do: (p) => p.getByText('Only writers can do this.').waitFor({ timeout: 2000 }).catch(() => undefined) },
+    { name: 'people', path: '/account/household', prepare: asMember, do: (p) => p.getByRole('heading', { name: 'People' }).waitFor() },
   ],
   admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() },
     { name: 'game', path: '/admin/ux-preview/game', do: (p) => p.getByRole('button', { name: 'Next level' }).waitFor() },

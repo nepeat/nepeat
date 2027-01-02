@@ -17,6 +17,7 @@ import { reach } from './reach.js';
 import { useLabelOption } from './printing/label-option.js';
 import { ToolboxFront, ToolboxSketch } from './toolbox.js';
 import { Field, Name, NameLink, Notice, Problem, ThingList, Whereabouts } from './ui.js';
+import { mayWrite } from './rights.js';
 import './drawers.css';
 
 const repeat = (count: number, columns: number, height = 1) => Array.from({ length: count }, () => ({ columns, height }));
@@ -306,7 +307,7 @@ function DrawerForm({ data, place, next, close, done }: DrawerProps) {
   /** A new one is like the others in here. */
   const grid = contents.find((bin) => bin.drawer && bin.grid)?.grid ?? DEFAULT_GRID;
   const [original] = useState(() => contents.find((bin) => bin.drawer === place));
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(!mayWrite());
   const [chosen, setChosen] = useState<Thing>();
   const [moving, setMoving] = useState(false);
   const [name, setName] = useState('');

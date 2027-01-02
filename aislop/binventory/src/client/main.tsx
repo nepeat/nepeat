@@ -60,12 +60,14 @@ import { PendingPage } from './ui.js';
 import { useKeptPlace } from './wide/kept-place.js';
 import { Beside, Desk, DeskEnd, layoutOf, panesOf } from './wide/desk.js';
 import { useLayout } from './wide/use-wide.js';
+import { isForWriters, useMayWrite, WritersOnly } from './rights.js';
 import './wide/panes.css';
 import './utilities.css';
 
 function Page({ url, showInside, offline, more }: { url: URL; showInside: boolean; offline: boolean; more: HTMLLIElement | null }) {
   const [first = '', second = '', third = '', fourth = ''] = url.pathname.split('/').filter(Boolean);
   const code = readAddressed(first);
+  if (!useMayWrite() && isForWriters(url.pathname)) return <WritersOnly />;
   if (code && second === 'edit') return <EditPage key={code} code={code} />;
   if (code) return <ThingPage key={code} code={code} showInside={showInside} marked={markedAt(url)} more={more} />;
 

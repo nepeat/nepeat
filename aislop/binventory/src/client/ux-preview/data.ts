@@ -91,7 +91,7 @@ export const longName = 'Box of assorted adapters, chargers and spare parts for 
 kitchen.directDates = [{ code: beans.code, date: PAST.date }, { code: milk.code, date: SOON.date }];
 
 const loan = (borrower: string, root: Thing, more: Partial<NonNullable<Thing['loan']>> = {}) =>
-  ({ id: root.id.charCodeAt(0), borrower, root: referTo(root), since: ago(12), home: referTo(garage), due: dayIn(9), ...more });
+  ({ id: root.id.charCodeAt(0), borrower, root: referTo(root), since: ago(12), lender: 1, home: referTo(garage), due: dayIn(9), ...more });
 export const lent = put(garage, thing('Tile saw', { serialNumber: 'TS-104' }))[0]!;
 lent.loan = loan('Robin', lent, { note: 'With the spare blade' });
 export const lentPart = put(garage, supply('Extension cords', { quantity: 3 }))[0]!;

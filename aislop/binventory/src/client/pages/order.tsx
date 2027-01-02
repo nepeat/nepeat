@@ -20,11 +20,14 @@ import { Share } from '../share.js';
 import { arrival, Arrived, Facts, Name, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { WrongTotal } from './order-form.js';
 import { useSubjectHistory } from './history.js';
+import { useMayWrite } from '../rights.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
 /** With a thing, asks which line it belongs to. */
-export function OrderPage({ id, link: wanted }: { id: number; link: string | null }) {
+export function OrderPage({ id, link: asked }: { id: number; link: string | null }) {
+  const writes = useMayWrite();
+  const wanted = writes ? asked : null;
   const { data: order, error: loadError, reload } = useServer(queries.order(id));
   const history = useSubjectHistory(`orders/${id}`);
   const { data: link, error: linkError } = useOnce([wanted], wanted !== null && (async () => (await api.detail(wanted)).thing));
@@ -59,7 +62,7 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
       <header class="share-head">
         <h1>{title}</h1>
         <Share title={title} path={`/orders/${order.id}`} />
-        {!wanted && (
+        {!wanted && writes && (
           <button type="button" class="primary" onClick={() => navigate(`/orders/${id}/receive`)}>
             Receive
           </button>
@@ -99,16 +102,16 @@ export function OrderPage({ id, link: wanted }: { id: number; link: string | nul
         />
         {check?.result === 'wrong' && <WrongTotal {...check} show={(minor) => show(minor) ?? ''} />}
       </Section>
-      <Files order={order} busy={busy} act={act} />
+      {writes && <Files order={order} busy={busy} act={act} />}
       {history}
-      <div class="buttons">
+      {writes && <div class="buttons">
         <a class="button" href={`/orders/${id}/edit`}>
           Edit
         </a>
         <button type="button" class="danger" disabled={busy} onClick={remove}>
           Delete the order
         </button>
-      </div>
+      </div>}
     </main>
   );
 }
@@ -137,7 +140,8 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
   const { id, description, quantity, product, received, arrivals } = line;
   const target = (arrival: OrderLine['arrivals'][number]) => `${arrival.id}:${arrival.quantity}`;
   const save = usePendingSaves(`unlink ${id}`, arrivals.map(target));
-  const isOpen = received < quantity;
+  const writes = useMayWrite();
+  const isOpen = writes && received < quantity;
   const each = show(line.unitMinor);
   const landed = show(landedUnitMinor(order, line));
   const connect = (thing: string) =>
@@ -194,9 +198,9 @@ function Line({ order, line, link, busy, act, show }: LineProps) {
                 <Name of={unit} />
                 <small>{unit.type === 'consumable' ? `${unit.quantity} added` : unit.oneOffKind ?? describeSerial(unit)}</small>
               </a>
-              <button type="button" class="link" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
+              {writes && <button type="button" class="link" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
                 Unlink
-              </button>
+              </button>}
             </li>
           ))}
         </ul>

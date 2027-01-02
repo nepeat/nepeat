@@ -7,6 +7,7 @@ import { ThingIcon } from '../icons.js';
 import { PlaceTree } from '../place-tree.js';
 import { Name } from '../ui.js';
 import { useWide } from './use-wide.js';
+import { ForWriters } from '../rights.js';
 
 const turned = new Map<string, boolean>();
 
@@ -54,7 +55,7 @@ export function Tree({ places, current }: { places: Thing[]; current: string | n
   }
 
   return (
-    <TreePane name="Places" address="/places" current={around?.id} action={<a class="button" href="/new?as=location">Add a location</a>}>
+    <TreePane name="Places" address="/places" current={around?.id} action={<ForWriters><a class="button" href="/new?as=location">Add a location</a></ForWriters>}>
       <PlaceTree
         places={places}
         turned={turned}

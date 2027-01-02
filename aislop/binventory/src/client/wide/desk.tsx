@@ -16,6 +16,7 @@ import { closeOpened, useKeys } from './keys.js';
 import { ContentsPane, HistoryPane, HomePane, ListPane, LoansPane, PlacePanes, QueuePane, SearchPane } from './panes.js';
 import { SearchField } from './search.js';
 import { TypePanes } from './type-panes.js';
+import { ForWriters, isForWriters, useMayWrite } from '../rights.js';
 import './wide.css';
 
 const NAVIGATION: readonly (readonly [string, IconName, string])[] = [
@@ -51,6 +52,7 @@ function currentAddress(url: URL, view: View): string {
 }
 
 function Side({ current, overview }: { current: string; overview: Overview | undefined }) {
+  const writes = useMayWrite();
   const mark = (address: string) => (address === current ? 'page' : undefined);
   return (
     <aside class="side">
@@ -60,7 +62,7 @@ function Side({ current, overview }: { current: string; overview: Overview | und
       </div>
       <nav aria-label="Main">
         <HouseholdList />
-        {NAVIGATION.map(([address, icon, label]) => (
+        {NAVIGATION.filter(([address]) => writes || !isForWriters(address)).map(([address, icon, label]) => (
           <a key={address} href={address} target={address === adminAddress ? '_self' : undefined} aria-current={mark(address)}>
             <Icon name={icon} />
             {label}
@@ -140,10 +142,10 @@ export function Desk({ url, update }: { url: URL; update: boolean }) {
         <SearchField url={url} field={search} />
         <Problem text={error} />
         {(update || installed) && <UpdateButton available={update} />}
-        <a class="button primary" href={place ? `/new?in=${place}` : '/new'}>
+        <ForWriters><a class="button primary" href={place ? `/new?in=${place}` : '/new'}>
           <Icon name="add" />
           Add
-        </a>
+        </a></ForWriters>
       </header>
       <List url={url} view={view} overview={listed} />
     </>

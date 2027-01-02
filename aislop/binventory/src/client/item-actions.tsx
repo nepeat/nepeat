@@ -15,6 +15,7 @@ import { blankNote, completeNote, NoteFields, noteOf } from './notes.js';
 import { RETURNED } from './returns.js';
 import { Name, Path, Problem, Whereabouts } from './ui.js';
 import './item-actions.css';
+import { ForWriters } from './rights.js';
 
 export function SelectItems({ things, total }: { things: Thing[] | undefined; total?: number | undefined }) {
   const [selection, setSelection] = useState<{ choices: Thing[]; total: number | undefined; hasMatches: boolean }>();
@@ -127,7 +128,7 @@ function ItemActions({ choices, hasMatches, total, moving, goOn, goBack, close, 
         <div class="buttons grid grid-cols-2 min-[44rem]:grid-cols-4">
           <button type="button" onClick={close}>Cancel</button>
           <button type="button" disabled={!selected.some(canAddToPicks)} onClick={() => pick(selected)}>Add to pick list</button>
-          <button type="button" disabled={!selected.length} onClick={() => note(selected)}>Add note</button>
+          <ForWriters><button type="button" disabled={!selected.length} onClick={() => note(selected)}>Add note</button></ForWriters>
           <button type="button" class="primary" disabled={!selected.length || !!problem} onClick={goOn}>
             Move ({selected.length})
           </button>

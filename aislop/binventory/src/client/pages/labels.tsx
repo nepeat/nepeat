@@ -17,6 +17,7 @@ import { navigate } from '../router.js';
 import { own, useOnce, useOwn } from '../server.js';
 import { Choice, Problem, Section, useTitle } from '../ui.js';
 import { useLayout } from '../wide/use-wide.js';
+import { ForWriters, mayWrite } from '../rights.js';
 
 interface Listed {
   nests: Nest<Thing>[];
@@ -103,7 +104,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
       <div class={`labels-head ${mode === 'custom' ? 'max-[56rem]:-order-2' : ''}`}>
         <header class="section-head">
           <h1 class="flex-1">Print labels</h1>
-          <a href="/printer">Manage printers</a>
+          <ForWriters><a href="/printer">Manage printers</a></ForWriters>
         </header>
         <Problem text={loadError} />
         <Problem text={error} />
@@ -112,7 +113,7 @@ export function LabelsPage({ codes, around }: LabelsPageProps) {
         )}
         <div inert={busy || action.busy}>
           <Choice label="Label" value={mode} onChange={setMode}
-            options={[['inventory', 'Inventory'], ['reprint', 'Reprint'], ['custom', 'Custom']]} />
+            options={[['inventory', 'Inventory'], ['reprint', 'Reprint'], ...(mayWrite() ? [['custom', 'Custom'] as const] : [])]} />
           <PrinterPicker {...sender.picker} />
         </div>
       </div>

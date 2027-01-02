@@ -12,6 +12,7 @@ import { Icon } from './icons.js';
 import { RETURNED } from './returns.js';
 import { queries, useServer } from './server.js';
 import { Field, Name, Path, PendingPage, Problem, useTitle } from './ui.js';
+import { ForWriters, useMayWrite } from './rights.js';
 
 const labels = { untested: 'Untested', passed: 'Passed', problem: 'Problem' };
 const time = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -154,6 +155,7 @@ function ResultButtons({ order, check }: { order: Order; check: ReturnCheck }) {
   useEffect(() => {
     if (draft && draft.version !== check.version && check.result === 'problem' && check.note === draft.note.trim()) setDraft(undefined);
   }, [check.version]);
+  if (!useMayWrite()) return <CheckSummary check={check} />;
   return <ResultForm key={check.version} order={order} check={check} draft={draft} setDraft={setDraft} />;
 }
 
@@ -223,9 +225,9 @@ export function CheckedArrivals({ order, line, busy, unlink }: {
           {check.units.map((unit) => (
             <div class={`items-start ${spread}`} key={unit.id}>
               <Unit unit={unit} />
-              <button type="button" class="link flex-none text-sm text-quiet" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
+              <ForWriters><button type="button" class="link flex-none text-sm text-quiet" disabled={busy} aria-label={`Unlink ${unit.name}`} onClick={() => unlink(unit)}>
                 Unlink
-              </button>
+              </button></ForWriters>
             </div>
           ))}
           {check.units.length > 1 && <small>One result for this line</small>}

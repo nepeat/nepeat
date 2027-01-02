@@ -8,6 +8,7 @@ import { Icon } from './icons.js';
 import { closeHeading } from './ui.js';
 import { useTypeOrder } from './wide/order.js';
 import { useWide } from './wide/use-wide.js';
+import { mayWrite } from './rights.js';
 
 /** All types, by the names that are shown. Some repeat their vendor in what is stored. */
 export function useTypes() {
@@ -67,7 +68,7 @@ export function Vendors({ types, current }: VendorsProps) {
 
 /** What stands there instead of the rows. */
 export function NoTypes({ types, shown }: { types: CountedProduct[] | undefined; shown: CountedProduct[] | undefined }) {
-  if (types?.length === 0) return <p class="empty">No types yet. Adding an asset from a photo creates one too.</p>;
+  if (types?.length === 0) return <p class="empty">No types yet.{mayWrite() && ' Adding an asset from a photo creates one too.'}</p>;
   return shown?.length === 0 ? <p class="empty" role="status">No matching types.</p> : null;
 }
 

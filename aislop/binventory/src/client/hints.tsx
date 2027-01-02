@@ -11,6 +11,7 @@ import { queries } from './server.js';
 import { AddDialog } from './pages/edit.js';
 import { FileList } from './pictures.js';
 import { Name, Problem, Whereabouts } from './ui.js';
+import { useMayWrite } from './rights.js';
 
 export const hintHead = 'my-1 flex items-center justify-between gap-2 [&>.button]:shrink-0';
 export const hintTools = 'flex flex-wrap items-center gap-x-4';
@@ -90,13 +91,14 @@ export function PlaceHint({ thing, hint }: { thing: Thing; hint: Hint | null }) 
   const draft = drafts.find((item) => item.thing === thing.id);
   const { busy, run, error } = useAction();
   const [adding, setAdding] = useState(false);
-  const action = draft?.status === 'pending' ? <a href="/hints">Waiting to send</a> : (
+  const writes = useMayWrite();
+  const action = writes && (draft?.status === 'pending' ? <a href="/hints">Waiting to send</a> : (
     <a class="button" href={`/hint/${thing.code}`}>
       <Icon name="camera" />
       {draft ? 'Resume hint' : hint ? 'Edit hint' : 'Photo of contents'}
     </a>
-  );
-  if (!hint) return action;
+  ));
+  if (!hint) return action || null;
   const remove = (part: 'photo' | 'note' | 'both') => run(async () => {
     await putHint({
       thing: thing.id, code: thing.code, name: thing.name, requestId: crypto.randomUUID(), status: 'pending',
@@ -113,7 +115,7 @@ export function PlaceHint({ thing, hint }: { thing: Thing; hint: Hint | null }) 
         {action}
       </div>
       <Observation hint={hint} />
-      <div class={hintTools}>
+      {writes && <div class={hintTools}>
         {hint.note && !thing.loan && <button type="button" class="link min-h-touch" onClick={() => setAdding(true)}>Add an item here</button>}
         {ready && !draft && (
           <>
@@ -126,7 +128,7 @@ export function PlaceHint({ thing, hint }: { thing: Thing; hint: Hint | null }) 
             <button type="button" class="link min-h-touch" disabled={busy} onClick={() => remove('both')}>Remove hint</button>
           </>
         )}
-      </div>
+      </div>}
       <Problem text={error} />
       {adding && <AddDialog into={thing} words={hint.note} offer="asset" onAdded={() => setAdding(false)} onClose={() => setAdding(false)} />}
     </div>

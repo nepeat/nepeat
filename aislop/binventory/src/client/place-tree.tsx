@@ -11,6 +11,7 @@ import { Icon, ThingIcon } from './icons.js';
 import { MoveQuestion } from './move-question.js';
 import { movePlace, tell, useMovedPlaces } from './moved.js';
 import { isPlace, Name, Names } from './ui.js';
+import { moveRefusal } from './rights.js';
 
 const DEEPEST_OPEN = 2;
 const ABOVE_FINGER = 24;
@@ -199,6 +200,11 @@ export function PlaceTree({ places: listed, turned, tabStop, link, children: lin
         if (!source) return false;
         if (!isPlace(source)) {
           refuse(source);
+          return false;
+        }
+        const refusal = !partProblem(source) && moveRefusal(source);
+        if (refusal) {
+          tell({ text: refusal.text, tone: 'bad' });
           return false;
         }
         const problem = partProblem(source);

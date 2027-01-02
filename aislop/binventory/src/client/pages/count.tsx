@@ -18,6 +18,7 @@ import { navigate } from '../router.js';
 import { stowAgain } from '../stow-again.js';
 import { Badges, Name, Names, Notice, Numbers, Path, PendingPage, Problem, Section, SlotLinks, Spot, Tag, ThingList, useTitle, Whereabouts } from '../ui.js';
 import { scrollerOf } from '../wide/kept-place.js';
+import { mayWrite, moveRefusal } from '../rights.js';
 
 const waited = (place: Thing) => (place.lastCountedAt ? `Counted ${ago(place.lastCountedAt)}` : 'Never counted');
 
@@ -229,7 +230,7 @@ export function CountPage({ code }: { code: string }) {
     if (thing.hidden) return { text: 'This empty bin is hidden.', open: thing.code };
     if (seen.has(thing.id)) return { text: 'Already ticked.' };
     if (isUsedUp(thing)) return null;
-    return !thing.loan && thing.parent === place.id ? null : (sourceProblem(thing) ?? destinationProblem(thing, place));
+    return !thing.loan && thing.parent === place.id ? null : (sourceProblem(thing) ?? moveRefusal(thing) ?? destinationProblem(thing, place));
   };
   const create = (name: string) =>
     run(async () => {
@@ -348,7 +349,7 @@ export function CountPage({ code }: { code: string }) {
         prefer={(thing) => thing.parent === place.id && !isUsedUp(thing) && !seen.has(thing.id)}
         paused={isAgain}
         onPick={(thing) => (isUsedUp(thing) ? putBack(thing) : add(thing))}
-        additions={(text) => [{ label: `Add “${text}” as new`, run: () => create(text) }]}
+        additions={(text) => !mayWrite() ? [] : [{ label: `Add “${text}” as new`, run: () => create(text) }]}
       />
       <Problem text={error} />
       {message && !error && (

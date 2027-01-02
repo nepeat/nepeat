@@ -7,6 +7,7 @@ import { Problem } from '../ui.js';
 import { Pane } from './panes.js';
 import { TreePane } from './tree.js';
 import { useLayout } from './use-wide.js';
+import { ForWriters } from '../rights.js';
 
 interface TypePanesProps {
   url: URL;
@@ -34,7 +35,7 @@ export function TypePanes({ url, vendor: asked, opened }: TypePanesProps) {
           name="Types"
           address="/types"
           current={types && vendor}
-          action={<a class="button" href={newTypeAddress(vendor)}>Add a type</a>}
+          action={<ForWriters><a class="button" href={newTypeAddress(vendor)}>Add a type</a></ForWriters>}
         >
           <Vendors types={types ?? []} current={vendor} />
         </TreePane>

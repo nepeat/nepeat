@@ -23,6 +23,7 @@ import { stowAgain, usedUpTwin } from '../stow-again.js';
 import { previousPlace } from '../used-up.js';
 import { Choice, Field, isPlace, Name, Names, Notice, PendingPage, Problem, SlotLinks, ThingList, ThingRow, useTitle, Whereabouts } from '../ui.js';
 import { AddDialog } from './edit.js';
+import { ForWriters, moveRefusal, useMayWrite } from '../rights.js';
 
 const lastStow = forAccount('last-stow');
 
@@ -47,9 +48,9 @@ function StowStartPage({ onPick }: { onPick: (place: Thing, waiting: WaitingScan
     <main>
       <header class="section-head">
         <h1>Stow into which bin?</h1>
-        <button type="button" onClick={() => setAdding(true)}>
+        <ForWriters><button type="button" onClick={() => setAdding(true)}>
           New item
-        </button>
+        </button></ForWriters>
       </header>
       <AddedLabels />
       {added.length > 0 && (
@@ -136,6 +137,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
   const [isAgain, setAgain] = useState(false);
   const { busy, error, run } = useAction();
   const add = useRepeatedSave('quick add');
+  const writes = useMayWrite();
   const place = data?.thing;
   useTitle(place ? `Stow into ${fullName(place)}` : 'Stow');
   useLayoutEffect(() => {
@@ -198,7 +200,7 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
       );
     });
   const problemOf = (thing: Thing) => {
-    const problem = sourceProblem(thing) ?? destinationProblem(thing, place);
+    const problem = sourceProblem(thing) ?? moveRefusal(thing) ?? destinationProblem(thing, place);
     return problem?.alreadyThere && place.grid && thing.compartment !== compartment ? null : problem;
   };
   const askName = (scanned: string) => {
@@ -241,15 +243,14 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
             }}
             check={(thing) => (isOtherPlace(thing) || isUsedUp(thing) ? null : problemOf(thing))}
             onPick={pick}
-            onUnknownScan={askName}
-            additions={(text, hasMatches) => [
+            {...(writes && { onUnknownScan: askName, additions: (text: string, hasMatches: boolean) => [
               { label: `Add “${text}” as new`, run: () => create(text) },
               ...(hasMatches
                 ? []
                 : [{ label: `Add something with the ${codeName(type, text)} ${text}`, run: () => askName(text) }]),
-            ]}
+            ] })}
           />
-          <div class="beside">
+          {writes && <div class="beside">
             <Choice
               label="New items are"
               value={type}
@@ -262,8 +263,8 @@ function StowInto({ code, compartment: wanted, waiting }: { code: string; compar
             <button type="button" onClick={() => setAdding(true)}>
               New item
             </button>
-          </div>
-          {!unknown && <NewNote key={stowed[0]?.id} label="Note for new entries" note={note} change={setNote} />}
+          </div>}
+          {writes && !unknown && <NewNote key={stowed[0]?.id} label="Note for new entries" note={note} change={setNote} />}
         </>
       )}
       <Problem text={error} reveal />

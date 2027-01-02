@@ -18,6 +18,7 @@ import { openLabel } from './scanning/open.js';
 import { cleanCode } from './scanning/codes.js';
 import type { ScanFlow } from './scanning/delivery.js';
 import { CodeEntry, Names, Notice, PickerEntry, Problem, Section, ThingList, ThingRow } from './ui.js';
+import { mayWrite } from './rights.js';
 
 const SHOWN = 8;
 export const SEARCH_AFTER = 100;
@@ -114,7 +115,7 @@ export function HolderNotice({ holder, onAllowed, onLevel }: HolderProps) {
         <Names text={problem.text} />
       </p>
       {holder.loan && <a class="button" href={`/${holder.loan.root.code}`}>It is back</a>}
-      {problem.allow && (
+      {problem.allow && mayWrite() && (
         <button type="button" disabled={busy} onClick={allow}>
           Allow it
         </button>
@@ -400,7 +401,7 @@ export function ThingPicker({
                     }
                     return choose(() => onPick(thing, 'list'));
                   }}
-                  onAllow={allow}
+                  onAllow={mayWrite() ? allow : undefined}
                 />
               );
             })}

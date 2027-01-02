@@ -6,11 +6,12 @@ import { readReference, referenceTo } from './history.js';
 export interface LoanColumns {
   loan_event: number | null;
   loan_at: number;
+  lender: number;
   loan_detail: string;
   remaining: number | null;
 }
 
-export const LOAN_COLUMNS = `li.loan_event, li.remaining, lending.at AS loan_at, lending.detail AS loan_detail,
+export const LOAN_COLUMNS = `li.loan_event, li.remaining, lending.at AS loan_at, lending.actor AS lender, lending.detail AS loan_detail,
   ${referenceTo('lent', 'lent')}, ${referenceTo('home', 'home')}`;
 
 export const LOAN_JOINS = `
@@ -25,6 +26,7 @@ export function readLoan(row: LoanColumns): Loan {
     ...loan,
     id: row.loan_event!,
     since: row.loan_at,
+    lender: row.lender,
     root: readReference(row, 'lent')!,
     home: readReference(row, 'home'),
     ...(row.remaining !== null && { remaining: row.remaining }),

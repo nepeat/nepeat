@@ -15,6 +15,7 @@ import { useDelivery } from '../scanning/delivery.js';
 import { listenForScans } from '../scanning/keys.js';
 import { destinationOf, openLabel } from '../scanning/open.js';
 import { isPlace, Mobility, Name, Problem, ThingList, useTitle } from '../ui.js';
+import { ForWriters, mayWrite } from '../rights.js';
 
 const setText = (text: string) => navigate(filterAddress('/places', text), { replace: true });
 
@@ -82,10 +83,10 @@ export function PlacesPage({ filter }: { filter: string }) {
           )}
         </PlaceTree>
       )}
-      {data?.places.length === 0 && !hidden && <p class="empty">Start with the biggest place, such as your house.</p>}
-      <a class="button wide" href="/new?as=location">
+      {data?.places.length === 0 && !hidden && <p class="empty">{mayWrite() ? 'Start with the biggest place, such as your house.' : 'No places yet.'}</p>}
+      <ForWriters><a class="button wide" href="/new?as=location">
         Add a location
-      </a>
+      </a></ForWriters>
     </main>
   );
 }

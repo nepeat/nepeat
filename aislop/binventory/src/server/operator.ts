@@ -36,7 +36,7 @@ async function people(db: Queries): Promise<ManagedPerson[]> {
     `SELECT user_id, CASE WHEN only_household_id IS NULL THEN email END AS email, last_used_at AS last FROM logins ORDER BY last_used_at DESC, id`,
   );
   const homes = await db.all<Membership & { user_id: number }>(
-    'SELECT m.user_id, h.id, h.name, m.role FROM members m JOIN households h ON h.id = m.household_id ORDER BY h.id, m.user_id',
+    `SELECT m.user_id, h.id, h.name, CASE WHEN m.role = 'owner' THEN 'owner' WHEN m.is_restricted = 1 THEN 'member' ELSE 'writer' END AS role FROM members m JOIN households h ON h.id = m.household_id ORDER BY h.id, m.user_id`,
   );
   return users.map(({ id, name }) => {
     const own = logins.filter((login) => login.user_id === id);

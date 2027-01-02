@@ -8,6 +8,7 @@ import { Dialog } from './dialog.js';
 import { STATE_NAMES } from './format.js';
 import { Icon } from './icons.js';
 import { Name, Numbers, Stepper, Whereabouts } from './ui.js';
+import { isOwn } from './rights.js';
 
 type Mark = (entry: PickEntry, quantity: number | null) => void;
 
@@ -71,7 +72,7 @@ export function PickStops({ entries, closed, pending, mark, open }: Props) {
             return (
               <li key={entry.id} class="flex items-center">
                 {!closed && (
-                  <button class="min-w-12 self-stretch bg-transparent px-3 py-2" disabled={saving || (!markedAt && (!thing || !!thing.loan || isGone(thing.state) || isUsedUp(thing)))}
+                  <button class="min-w-12 self-stretch bg-transparent px-3 py-2" disabled={saving || (!!markedAt && !isOwn(entry.marker)) || (!markedAt && (!thing || !!thing.loan || isGone(thing.state) || isUsedUp(thing)))}
                     aria-label={`${markedAt ? 'Undo mark for' : 'Gather'} ${name}`}
                     onClick={() => markedAt ? mark(entry, null) : requested > 1 ? open(entry) : mark(entry, 1)}>
                     <span class={`grid size-[1.4rem] place-content-center rounded-sm border-[1.5px] ${
@@ -99,7 +100,7 @@ interface ItemProps {
   entry: PickEntry;
   readOnly: boolean;
   mark: Mark;
-  remove: () => void;
+  remove: false | (() => void);
   close: () => void;
 }
 
@@ -132,11 +133,11 @@ export function PickDetails({ entry, readOnly, mark, remove, close }: ItemProps)
                 {!gathered && thing && !thing.loan && !isGone(thing.state) && most > 0 && (
                   <button class="primary" onClick={() => mark(entry, quantity)}>Gather{requested > 1 && ` ${quantity}`}</button>
                 )}
-                {markedAt ? <button onClick={() => mark(entry, null)}>Undo mark</button> :
+                {markedAt ? isOwn(entry.marker) && <button onClick={() => mark(entry, null)}>Undo mark</button> :
                   !thing?.loan && <button onClick={() => mark(entry, 0)}>Not there</button>}
                 {!!thing && !thing.loan && !markedAt && <small class="self-center">“Not there” only marks this list.</small>}
               </div>
-              {!gathered && <button class="link" onClick={remove}>Remove from list</button>}
+              {!gathered && remove && <button class="link" onClick={remove}>Remove from list</button>}
             </>
           )}
           <button class="wide" onClick={cancel}>Done</button>

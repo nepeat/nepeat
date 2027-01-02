@@ -14,6 +14,7 @@ import { RETURNED } from './returns.js';
 import { useStowPlace } from './stow-place.js';
 import { Choice, Notice, Problem, Section, Whereabouts } from './ui.js';
 import { sayUsedUp } from './used-up.js';
+import { useMayWrite } from './rights.js';
 
 const VERB = { take: 'Take', stow: 'Stow', count: 'Count', discard: 'Discard' };
 const PAST = { best_by: 'Past best-by date', use_by: 'Past use-by date', expires: 'Expired' };
@@ -34,6 +35,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
   const lots = thing.lots ?? [];
   const available = lots.filter((lot) => lot.quantity > 0);
   const isOut = isUsedUp(thing);
+  const writes = useMayWrite();
   const buttons = (
     <div class={compact ? 'take-or-stow' : 'flex gap-2'}>
       <button
@@ -49,7 +51,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
         type="button"
         class={isOut && !compact ? 'primary' : undefined}
         aria-label={compact ? `Stow ${thing.name}, ${thing.quantity} left` : undefined}
-        disabled={busy}
+        disabled={busy || (!writes && !lots.length)}
         onClick={() => setSelection({ action: 'stow', lots })}
       >
         Stow
@@ -60,7 +62,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
     <>
       {compact ? buttons : (
         <Section title="Lots" action={buttons}>
-          {!lots.length && <p class="empty">No lots yet. Stow some to add a lot.</p>}
+          {!lots.length && <p class="empty">No lots yet.{writes && ' Stow some to add a lot.'}</p>}
           <ul class="lot-stock mt-3 divide-y divide-line rounded-md bg-surface">
             {lots.map((lot) => {
               const warning = lotWarning(lot);
@@ -80,7 +82,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
                     >
                       Count
                     </button>
-                    <button
+                    {writes && <button
                       type="button"
                       class="px-3"
                       aria-label={`Discard ${lotLabel(lot)}`}
@@ -88,7 +90,7 @@ export function LotStock({ thing, compact = false, busy = false }: StockProps) {
                       onClick={() => setSelection({ action: 'discard', lots: [lot] })}
                     >
                       Discard
-                    </button>
+                    </button>}
                   </div>
                 </li>
               );
@@ -126,7 +128,9 @@ export function LotForm({ action, lots: original, thing, into, amount: first, ca
   const [pending, setPending] = useState<LotChange>();
   const [stale, setStale] = useState(false);
   const [latest, setLatest] = useState<Thing>();
-  const initial = action === 'stow' ? 'new' : lotKey(original[0]!);
+  const writes = useMayWrite();
+  const isNew = action === 'stow' && writes;
+  const initial = isNew ? 'new' : lotKey(original[0]!);
   const [choice, choose] = useState(initial);
   const [fresh, setFresh] = useState(() => newLot(!!thing.food, 0));
   const lots = latest?.lots?.filter((lot) => {
@@ -135,7 +139,7 @@ export function LotForm({ action, lots: original, thing, into, amount: first, ca
     return lotKey(lot) === choice && (action === 'count' || lot.quantity > 0);
   }) ?? original;
   const options: [string, string][] = lots.map((lot) => [lotKey(lot), `${lot.quantity} left · ${lotLabel(lot)}`]);
-  if (action === 'stow') options.unshift(['new', 'New lot']);
+  if (isNew) options.unshift(['new', 'New lot']);
   // The notice below must not come and go as the field is left, because the button that is pressed would move away.
   const added = { ...fresh, number: fresh.number.trim(), date: wholeYear(fresh.date) };
   const key = choice === 'new' ? lotKey(added) : choice;
@@ -195,7 +199,7 @@ export function LotForm({ action, lots: original, thing, into, amount: first, ca
             <Choice label="Lot" options={options} value={choice} onChange={choose} />
           </div>
         ) : (
-          action !== 'stow' && lot && <p>{options[0]![1]}</p>
+          !isNew && lot && <p>{options[0]![1]}</p>
         )}
         {choice === 'new' && (
           <>

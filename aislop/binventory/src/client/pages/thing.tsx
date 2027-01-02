@@ -56,6 +56,7 @@ import { sayUsedUp } from '../used-up.js';
 import { useRoomy } from '../wide/use-wide.js';
 import { AddDialog } from './edit.js';
 import { Badges, Choice, Facts, Field, History, isPlace, Names, Notice, PendingPage, Problem, Section, Stepper, Tag, ThingList, useTitle, Whereabouts, type Fact } from '../ui.js';
+import { ForWriters, mayMove, useMayWrite } from '../rights.js';
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
@@ -87,6 +88,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
   const [isAdding, setAdding] = useDraft('adding', false);
   const [picking, setPicking] = useState(false);
   const roomy = useRoomy();
+  const writes = useMayWrite();
   const [added, setAdded] = useState<Thing[]>([]);
   const { thing, tally } = useTally(data?.thing);
   useTitle(thing ? fullName(thing) : code);
@@ -105,7 +107,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
     <div key={note.id} class={`my-3 grid gap-2 rounded-md p-4 wrap-anywhere ${critical ? criticalNote : 'border border-line bg-surface'}`} role={critical ? 'alert' : undefined}>
       <header class="flex items-center justify-between gap-2">
         <strong>{critical ? 'Critical note' : 'Note'}</strong>
-        {!loan && <button class="link" type="button" onClick={() => setEditing(note)}>Edit note</button>}
+        {!loan && writes && <button class="link" type="button" onClick={() => setEditing(note)}>Edit note</button>}
       </header>
       <p class="m-0 whitespace-pre-wrap">{note.text}</p>
       {note.ai && <small><b>AI</b> · {note.model}</small>}
@@ -120,7 +122,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
   const canAdjust = !loan && thing.type === 'consumable' && !isGone(thing.state);
   const contents = data.contents.filter((inside) => !inside.slot && !inside.drawer && (!isDrawn || !isShelf(inside)));
   const showContents = showInside && holds && (contents.length > 0 || (isPlace(thing) && !isDrawn && !thing.split && !isFrame(thing) && !thing.grid));
-  const newHint = isPlace(thing) && data.hint === null && <PlaceHint thing={thing} hint={null} />;
+  const newHint = writes && isPlace(thing) && data.hint === null && <PlaceHint thing={thing} hint={null} />;
   const compact = !roomy && isBin(thing) && !isFrame(thing) && !thing.grid;
   const suggestions = !loan && !isOut && !!data.suggestions?.length && <Suggestions rows={data.suggestions} />;
   const rack = <>
@@ -131,7 +133,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
     {thing.description && <p class="whitespace-pre-line wrap-anywhere">{thing.description}</p>}
     {notes(false)}
   </>;
-  const layout = <>
+  const layout = writes && <>
     {data.splitVersion && !isFrame(thing) && !thing.grid && (
       <button type="button" onClick={() => setSplitting(data)}>{thing.split ? 'Change split' : 'Split bin'}</button>
     )}
@@ -145,10 +147,10 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
     {data.hasPlaces && !thing.hidden && (
       <a class="button" href={`/labels?in=${thing.code}`}>Print inside</a>
     )}
-    <a class="button" href={`/${thing.code}/edit`}>Edit</a>
+    {writes && <a class="button" href={`/${thing.code}/edit`}>Edit</a>}
   </>;
   const tags = <TagPicker tags={thing.tags} busy={busy} links
-    change={loan ? undefined : (tags) => act(() => saveTags((key) => api.update(thing.id, tagPatch(thing.tags, tags), key)))} />;
+    change={loan || !writes ? undefined : (tags) => act(() => saveTags((key) => api.update(thing.id, tagPatch(thing.tags, tags), key)))} />;
 
   return (
     <main>
@@ -158,7 +160,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
           {thing.elevation && <b class="elevation">{thing.elevation}</b>}
           {placedName(thing)}
         </h1>
-        {!loan && <button type="button" class="flex-none px-3" onClick={() => setEditing({ id: 0, ...blankNote })}>Add note</button>}
+        {!loan && writes && <button type="button" class="flex-none px-3" onClick={() => setEditing({ id: 0, ...blankNote })}>Add note</button>}
         <Share title={placedName(thing)} path={`/${thing.code}`} />
       </header>
       {notes(true)}
@@ -197,7 +199,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
       {!compact && rack}
       {!compact && description}
       <Problem text={error} reveal />
-      {!loan && <ScriptOffer thing={thing.code} />}
+      {!loan && writes && <ScriptOffer thing={thing.code} />}
 
       {!loan && (
         <div class={compact ? 'buttons [&>*]:grow [&>*]:px-2' : 'buttons'}>
@@ -217,7 +219,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
             </a>
           )}
           {!compact && newHint}
-          {holds && isPlace(thing) && (
+          {writes && holds && isPlace(thing) && (
             <button type="button" onClick={() => setAdding(true)}>
               New item
             </button>
@@ -228,7 +230,7 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
             </a>
           )}
           {!compact && layout}
-          {!isPart(thing) && !isOut && (
+          {!isPart(thing) && !isOut && mayMove(thing) && (
             <a class="button" href={`/move?from=${thing.code}`}>
               Move
             </a>
@@ -239,17 +241,17 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
             </button>
           )}
           {!compact && secondary}
-          {canAdjust && latest?.detail.previousQuantity !== undefined && !latest.detail.correctionUndone && latest.detail.left === thing.quantity && (
+          {writes && canAdjust && latest?.detail.previousQuantity !== undefined && !latest.detail.correctionUndone && latest.detail.left === thing.quantity && (
             <button type="button" disabled={busy} onClick={() => act(() => undoCorrection((key) => api.undoCorrection(thing.id, latest.id, key)))}>
               Undo count correction
             </button>
           )}
-          {latest && noteChange && noteChange !== 'undone' && (
+          {writes && latest && noteChange && noteChange !== 'undone' && (
             <button type="button" disabled={busy} onClick={() => act(() => undoNote((key) => api.note(thing.id, { undo: latest.id }, key)))}>
               {noteChange === 'removed' ? 'Undo note removal' : noteChange === 'added' ? 'Undo new note' : 'Undo note edit'}
             </button>
           )}
-          {latest && tagChange && !tagChange.undone && (
+          {writes && latest && tagChange && !tagChange.undone && (
             <button type="button" disabled={busy} onClick={() => act(() => undoTags((key) => api.undoTags(thing.id, latest.id, key)))}>
               {tagChange.household ? 'Undo in this space' : 'Undo tag change'}
             </button>
@@ -297,8 +299,8 @@ export function ThingPage({ code, showInside = true, marked, more }: ThingPagePr
       {!isPlace(thing) && <Facts facts={factsOf(thing)} />}
       {!loan && !isPlace(thing) && data.attributes && <Attributes thing={thing} values={data.attributes} version={data.version} refresh={reload} />}
       {data.hasFactoryLogin && <FactoryLoginPanel key={data.version} id={thing.id} />}
-      {!isPlace(thing) && (!loan || data.orders.length > 0) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
-      {!isPlace(thing) && (!loan || data.files.length > 0 || data.scan) && (
+      {!isPlace(thing) && ((!loan && writes) || data.orders.length > 0) && <Orders thing={thing} orders={data.orders} busy={busy} act={act} />}
+      {!isPlace(thing) && ((!loan && writes) || data.files.length > 0 || data.scan) && (
         <Files id={thing.id} files={data.files} scan={data.scan && thing.product && { ...data.scan, name: productName(thing.product) }} busy={busy} act={act} />
       )}
       {!loan && !isOut && !isPlace(thing) && <Liquidate thing={thing} data={data} busy={busy} act={act} />}
@@ -430,7 +432,7 @@ function Stock({ thing, busy, act }: { thing: Thing; busy: boolean; act: Act }) 
           Add {amount}
         </button>
       </div>
-      {tooMany && <Notice tone="warn">Only {thing.quantity} left. <a href={`/${thing.code}/edit`}>Correct count</a></Notice>}
+      {tooMany && <Notice tone="warn">Only {thing.quantity} left. <ForWriters><a href={`/${thing.code}/edit`}>Correct count</a></ForWriters></Notice>}
     </>
   );
 }
@@ -464,6 +466,7 @@ const factsOf = (thing: Thing): Fact[] => [
 function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder[]; busy: boolean; act: Act }) {
   const target = ({ id, line }: ThingOrder) => `${thing.id}:${id}:${line}`;
   const save = usePendingSaves('unlink orders', orders.map(target));
+  const writes = useMayWrite();
   if (orders.length === 0) {
     return thing.type === 'asset' ? (
       <p>
@@ -490,7 +493,7 @@ function Orders({ thing, orders, busy, act }: { thing: Thing; orders: ThingOrder
               ['Price', order.unitMinor !== null && order.currency && formatMoney(order.unitMinor, order.currency)],
             ]}
           />
-          {thing.type === 'asset' && (
+          {writes && thing.type === 'asset' && (
             <button type="button" class="link" disabled={busy} onClick={() => unlink(order)}>
               Unlink from the order
             </button>
@@ -512,6 +515,7 @@ interface FilesProps {
 }
 
 function Files({ id, files, scan, busy, act }: FilesProps) {
+  const writes = useMayWrite();
   const attach = (kind: FileKind) => (chosen: File[]) => act(async () => {
     for (const file of chosen) await api.attach(id, kind, file.name, await shrinkPhoto(file));
   });
@@ -519,17 +523,17 @@ function Files({ id, files, scan, busy, act }: FilesProps) {
     if (await ask({ question: `Delete ${file.name}?`, yes: 'Delete' })) void act(() => api.detach(file.id));
   };
   return (
-    <Section title="Photos and receipts">
+    <Section title={writes ? 'Photos and receipts' : 'Photos'}>
       <FileList
         files={files.map((file) => ({ ...file, address: `/files/${file.id}`, caption: file.kind === 'receipt' ? 'Receipt' : 'Photo' }))}
         first={scan && <ScanTile name={scan.name} scan={scan} />}
         busy={busy}
-        onDelete={detach}
+        {...(writes && { onDelete: detach })}
       />
-      <div class="buttons">
+      <ForWriters><div class="buttons">
         <PhotoButton multiple disabled={busy} onFiles={attach('photo')}>Add a photo</PhotoButton>
         <PhotoButton multiple pdf disabled={busy} onFiles={attach('receipt')}>Add a receipt</PhotoButton>
-      </div>
+      </div></ForWriters>
     </Section>
   );
 }
@@ -548,6 +552,7 @@ function Liquidate({ thing, data, busy, act }: { thing: Thing; data: ThingDetail
       api.liquidate(thing.id, { state, priceCents: state === 'sold' ? parsePrice(price, currency) : null, currency, on: date || today() }, key),
     ));
 
+  if (!useMayWrite()) return isGone(thing.state) ? <Notice tone="warn">{STATE_NAMES[thing.state]}.</Notice> : null;
   if (isGone(thing.state)) {
     if (last?.type === 'liquidated' && last.detail.before?.state && last.detail.state === thing.state) {
       return (

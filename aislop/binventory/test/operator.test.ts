@@ -38,7 +38,7 @@ it('lists sign-ins, last use and roles separately and keeps premium through a ha
   const roster = () => app.get<ManagedPerson[]>(root + '/people');
   expect(await roster()).toEqual([
     { id: 1, name: 'demo', emails: ['demo@example.com'], last: expect.any(Number), homes: [{ id: 1, name: 'Home', role: 'owner' }] },
-    { id: userId, name: 'Kim', emails: ['Kim@example.com'], last: 1, homes: [{ id: 1, name: 'Home', role: 'member' }] },
+    { id: userId, name: 'Kim', emails: ['Kim@example.com'], last: 1, homes: [{ id: 1, name: 'Home', role: 'writer' }] },
   ]);
   expect((await roster())[0]!.last).toBeGreaterThanOrEqual(since);
   expect((await app.send('POST', '/api/household', { action: 'handover', person: userId })).status).toBe(204);
