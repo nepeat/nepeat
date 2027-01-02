@@ -5,9 +5,21 @@
       <stop offset="0" stop-color="#ffe24f"/>
       <stop offset="1" stop-color="#ffc612"/>
     </linearGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#6e4800" stop-opacity="0.471"/>
+      <stop offset="0.45" stop-color="#6e4800" stop-opacity="0.198"/>
+      <stop offset="1" stop-color="#6e4800" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect width="1024" height="1024" fill="url(#gold)"/>
-  <path d="M134.00 606.93 C157.33 615.26 229.00 683.60 274.00 656.93 C319.00 630.26 359.00 450.26 404.00 446.93 C449.00 443.60 499.00 630.26 544.00 636.93 C589.00 643.60 635.67 513.60 674.00 486.93 C712.33 460.26 757.33 478.60 774.00 476.93" fill="none" stroke="#14181a" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="774.00" cy="476.93" r="116" fill="#14181a"/>
-  <circle cx="774.00" cy="476.93" r="69.60" fill="#fffdf4"/>
+  <ellipse cx="512.00" cy="817.00" rx="245.12" ry="97.44" fill="url(#shadow)"/>
+  <polygon points="210.62,411.00 411.54,527.00 411.54,759.00 210.62,643.00" fill="#f6ecd6" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="411.54,527.00 612.46,411.00 612.46,643.00 411.54,759.00" fill="#dfcba0" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="411.54,295.00 612.46,411.00 411.54,527.00 210.62,411.00" fill="#fffdf4" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="411.54,527.00 612.46,643.00 612.46,875.00 411.54,759.00" fill="#f6ecd6" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="612.46,643.00 813.38,527.00 813.38,759.00 612.46,875.00" fill="#dfcba0" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="612.46,411.00 813.38,527.00 612.46,643.00 411.54,527.00" fill="#fffdf4" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="311.08,237.00 512.00,353.00 512.00,585.00 311.08,469.00" fill="#f6ecd6" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="512.00,353.00 712.92,237.00 712.92,469.00 512.00,585.00" fill="#dfcba0" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
+  <polygon points="512.00,121.00 712.92,237.00 512.00,353.00 311.08,237.00" fill="#fffdf4" stroke="#ae861e" stroke-opacity="0.784" stroke-width="10" stroke-linejoin="round"/>
 </svg>

@@ -3,9 +3,9 @@
 
 Writes the 1024x1024 opaque sRGB AppIcon.png into the asset catalog and the
 matching vector source AppIcon.svg next to this script. Geometry, palette and
-stroke weights live here so the PNG and SVG cannot drift apart.
+shading live here so the PNG and SVG cannot drift apart.
 
-Usage: python3 generate_icon.py [--size 1024]
+Usage: python3 generate_icon.py
 Requires Pillow (PIL).
 """
 
@@ -18,79 +18,69 @@ from PIL import Image, ImageCms, ImageDraw
 HERE = Path(__file__).resolve().parent
 CATALOG = HERE.parent / "Assets.xcassets" / "AppIcon.appiconset"
 
-INK = (0x14, 0x18, 0x1A)
-CREAM = (0xFF, 0xFD, 0xF4)
 GOLD_TOP = (0xFF, 0xE2, 0x4F)
 GOLD_BOTTOM = (0xFF, 0xC6, 0x12)
 GRADIENT_ANGLE = 20.0
 
-# Catmull-Rom control points of the glucose line, in 1024 space.
-CURVE = [(150, 560), (290, 610), (420, 400), (560, 590), (690, 440), (790, 430)]
-STROKE = 92
-DOT_RADIUS = 116
-RING_RATIO = 0.60
+TOP_FACE = (0xFF, 0xFD, 0xF4)
+LEFT_FACE = (0xF6, 0xEC, 0xD6)
+RIGHT_FACE = (0xDF, 0xCB, 0xA0)
+EDGE = (0xAE, 0x86, 0x1E)
+EDGE_ALPHA = 200
+EDGE_WIDTH = 10
+SHADOW = (0x6E, 0x48, 0x00)
+SHADOW_ALPHA = 120
+
+# Sugar cubes on a unit lattice: (i, j) on the ground plane, k = stack height.
+# Two cubes side by side with a third resting across their seam.
+CUBES = [(0, 0, 0), (1, 0, 0), (0.5, 0, 1)]
+CUBE_SIZE = 232
+# Optical centre of the cube group in the 1024 space (slightly high so the
+# shadow below the cubes balances the tile).
+CENTER = (512, 498)
 
 
 def hexcolor(rgb):
     return "#%02x%02x%02x" % rgb
 
 
-def catmull_rom(points):
-    """Turn a point list into cubic Bezier segments [(p0, c1, c2, p3), ...]."""
-    pts = [points[0]] + list(points) + [points[-1]]
-    segments = []
-    for i in range(1, len(pts) - 2):
-        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
-        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
-        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
-        segments.append((p1, c1, c2, p2))
-    return segments
+def cube_geometry(cubes, size, center):
+    """Face polygons for every cube in 1024 space, plus the shadow footprint."""
+    w = size * math.cos(math.radians(30))
+    h = size * math.sin(math.radians(30))
+    ox, oy = center
 
+    def center_of(i, j, k):
+        return (ox + (i - j) * w, oy + (i + j) * h - k * size)
 
-def sample(segments, steps=160):
-    pts = []
-    for p0, c1, c2, p3 in segments:
-        for i in range(steps + 1):
-            t = i / steps
-            mt = 1 - t
-            pts.append((
-                mt**3 * p0[0] + 3 * mt**2 * t * c1[0] + 3 * mt * t**2 * c2[0] + t**3 * p3[0],
-                mt**3 * p0[1] + 3 * mt**2 * t * c1[1] + 3 * mt * t**2 * c2[1] + t**3 * p3[1],
-            ))
-    return pts
+    faces = []
+    footprint = []
+    for i, j, k in cubes:
+        cx, cy = center_of(i, j, k)
+        top = [(cx, cy - h), (cx + w, cy), (cx, cy + h), (cx - w, cy)]
+        left = [(cx - w, cy), (cx, cy + h), (cx, cy + h + size), (cx - w, cy + size)]
+        right = [(cx, cy + h), (cx + w, cy), (cx + w, cy + size), (cx, cy + h + size)]
+        faces.append((i, j, k, top, left, right))
+        if k == 0:
+            footprint.append((cx, cy + h + size))
+    # Painter's order: lower cubes first, then back-to-front.
+    faces.sort(key=lambda f: (f[2], f[0] + f[1]))
 
-
-def offset_segments(segments, dx, dy):
-    return [tuple((p[0] + dx, p[1] + dy) for p in seg) for seg in segments]
-
-
-def center_offset(segments, size):
-    """Offset that puts the bounding box of the whole mark (line + dot) on center."""
-    pts = sample(segments)
-    end = segments[-1][3]
-    xs = [p[0] for p in pts] + [end[0] - DOT_RADIUS, end[0] + DOT_RADIUS]
-    ys = [p[1] for p in pts] + [end[1] - DOT_RADIUS, end[1] + DOT_RADIUS]
-    half = STROKE / 2
-    min_x, max_x = min(xs) - half, max(xs) + half
-    min_y, max_y = min(ys) - half, max(ys) + half
-    return size / 2 - (min_x + max_x) / 2, size / 2 - (min_y + max_y) / 2
-
-
-def stamp(draw, pts, width, fill, scale):
-    r = width * scale / 2
-    last = pts[0]
-
-    def dot(p):
-        draw.ellipse((p[0] * scale - r, p[1] * scale - r, p[0] * scale + r, p[1] * scale + r), fill=fill)
-
-    dot(last)
-    for p in pts[1:]:
-        distance = math.dist(last, p)
-        steps = max(1, int(math.ceil(distance)))
-        for i in range(1, steps + 1):
-            t = i / steps
-            dot((last[0] + (p[0] - last[0]) * t, last[1] + (p[1] - last[1]) * t))
-        last = p
+    # Centre the bounding box of the cubes on the requested point.
+    xs = [p[0] for f in faces for poly in f[3:] for p in poly]
+    ys = [p[1] for f in faces for poly in f[3:] for p in poly]
+    dx = center[0] - (min(xs) + max(xs)) / 2
+    dy = center[1] - (min(ys) + max(ys)) / 2
+    shifted = []
+    for i, j, k, top, left, right in faces:
+        shifted.append((i, j, k, [(x + dx, y + dy) for x, y in top],
+                        [(x + dx, y + dy) for x, y in left],
+                        [(x + dx, y + dy) for x, y in right]))
+    footprint = [(x + dx, y + dy) for x, y in footprint]
+    xs = [x for x, _ in footprint]
+    ys = [y for _, y in footprint]
+    shadow = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2 + w * 0.72, size * 0.42)
+    return shifted, shadow
 
 
 def gradient(size):
@@ -108,28 +98,39 @@ def gradient(size):
     return img.resize((size, size), Image.BICUBIC)
 
 
-def render_png(segments, size, supersample=4):
+def render_png(faces, footprint, size, supersample=4):
     scale = size / 1024 * supersample
     big = size * supersample
     base = gradient(big).convert("RGBA")
+
+    cx, cy, rx, ry = footprint
+    tile = 256
+    mask = Image.new("L", (tile, tile), 0)
+    mp = mask.load()
+    for y in range(tile):
+        for x in range(tile):
+            dx = (x + 0.5) / tile * 2 - 1
+            dy = (y + 0.5) / tile * 2 - 1
+            d = math.hypot(dx, dy)
+            mp[x, y] = int(round(SHADOW_ALPHA * max(0.0, 1 - d) ** 1.6))
+    mask = mask.resize((max(1, int(round(2 * rx * scale))), max(1, int(round(2 * ry * scale)))), Image.BICUBIC)
+    shadow_layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    tint = Image.new("RGBA", mask.size, SHADOW + (255,))
+    tint.putalpha(mask)
+    shadow_layer.alpha_composite(tint, (int(round((cx - rx) * scale)), int(round((cy - ry) * scale))))
+    base.alpha_composite(shadow_layer)
+
     layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    pts = sample(segments)
-    end = segments[-1][3]
-    # Stop the stroke inside the ring so the ring stays circular.
-    cut = DOT_RADIUS - STROKE * 0.15
-    stamp(draw, [p for p in pts if math.dist(p, end) > cut], STROKE, INK, scale)
-    draw.ellipse(
-        ((end[0] - DOT_RADIUS) * scale, (end[1] - DOT_RADIUS) * scale,
-         (end[0] + DOT_RADIUS) * scale, (end[1] + DOT_RADIUS) * scale),
-        fill=INK,
-    )
-    inner = DOT_RADIUS * RING_RATIO
-    draw.ellipse(
-        ((end[0] - inner) * scale, (end[1] - inner) * scale,
-         (end[0] + inner) * scale, (end[1] + inner) * scale),
-        fill=CREAM,
-    )
+    line = max(1, int(round(EDGE_WIDTH * scale)))
+    edge = EDGE + (EDGE_ALPHA,)
+    for _, _, _, top, left, right in faces:
+        scale_poly = lambda poly: [(x * scale, y * scale) for x, y in poly]
+        draw.polygon(scale_poly(left), fill=LEFT_FACE)
+        draw.polygon(scale_poly(right), fill=RIGHT_FACE)
+        draw.polygon(scale_poly(top), fill=TOP_FACE)
+        for poly in (left, right, top):
+            draw.line(scale_poly(poly + [poly[0]]), fill=edge, width=line, joint="curve")
     base.alpha_composite(layer)
     img = base.convert("RGB").resize((size, size), Image.LANCZOS)
     srgb = bytearray(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
@@ -138,30 +139,35 @@ def render_png(segments, size, supersample=4):
     return img, bytes(srgb)
 
 
-def render_svg(segments, size):
-    first = segments[0][0]
-    d = [f"M{first[0]:.2f} {first[1]:.2f}"]
-    for _, c1, c2, p3 in segments:
-        d.append(f"C{c1[0]:.2f} {c1[1]:.2f} {c2[0]:.2f} {c2[1]:.2f} {p3[0]:.2f} {p3[1]:.2f}")
-    end = segments[-1][3]
-    inner = DOT_RADIUS * RING_RATIO
+def render_svg(faces, footprint, size):
     rad = math.radians(GRADIENT_ANGLE)
     x1, y1 = 0.5 - math.sin(rad) / 2, 0.5 - math.cos(rad) / 2
     x2, y2 = 0.5 + math.sin(rad) / 2, 0.5 + math.cos(rad) / 2
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}">
-  <title>Sugar</title>
-  <defs>
-    <linearGradient id="gold" x1="{x1:.4f}" y1="{y1:.4f}" x2="{x2:.4f}" y2="{y2:.4f}">
-      <stop offset="0" stop-color="{hexcolor(GOLD_TOP)}"/>
-      <stop offset="1" stop-color="{hexcolor(GOLD_BOTTOM)}"/>
-    </linearGradient>
-  </defs>
-  <rect width="{size}" height="{size}" fill="url(#gold)"/>
-  <path d="{' '.join(d)}" fill="none" stroke="{hexcolor(INK)}" stroke-width="{STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="{end[0]:.2f}" cy="{end[1]:.2f}" r="{DOT_RADIUS}" fill="{hexcolor(INK)}"/>
-  <circle cx="{end[0]:.2f}" cy="{end[1]:.2f}" r="{inner:.2f}" fill="{hexcolor(CREAM)}"/>
-</svg>
-"""
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}">',
+        "  <title>Sugar</title>",
+        "  <defs>",
+        f'    <linearGradient id="gold" x1="{x1:.4f}" y1="{y1:.4f}" x2="{x2:.4f}" y2="{y2:.4f}">',
+        f'      <stop offset="0" stop-color="{hexcolor(GOLD_TOP)}"/>',
+        f'      <stop offset="1" stop-color="{hexcolor(GOLD_BOTTOM)}"/>',
+        "    </linearGradient>",
+        f'    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">',
+        f'      <stop offset="0" stop-color="{hexcolor(SHADOW)}" stop-opacity="{SHADOW_ALPHA / 255:.3f}"/>',
+        f'      <stop offset="0.45" stop-color="{hexcolor(SHADOW)}" stop-opacity="{SHADOW_ALPHA / 255 * 0.42:.3f}"/>',
+        f'      <stop offset="1" stop-color="{hexcolor(SHADOW)}" stop-opacity="0"/>',
+        "    </radialGradient>",
+        "  </defs>",
+        f'  <rect width="{size}" height="{size}" fill="url(#gold)"/>',
+    ]
+    cx, cy, rx, ry = footprint
+    parts.append(f'  <ellipse cx="{cx:.2f}" cy="{cy:.2f}" rx="{rx:.2f}" ry="{ry:.2f}" fill="url(#shadow)"/>')
+    stroke = f'stroke="{hexcolor(EDGE)}" stroke-opacity="{EDGE_ALPHA / 255:.3f}" stroke-width="{EDGE_WIDTH}" stroke-linejoin="round"'
+    for _, _, _, top, left, right in faces:
+        for poly, fill in ((left, LEFT_FACE), (right, RIGHT_FACE), (top, TOP_FACE)):
+            pts = " ".join(f"{x:.2f},{y:.2f}" for x, y in poly)
+            parts.append(f'  <polygon points="{pts}" fill="{hexcolor(fill)}" {stroke}/>')
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
 
 
 def main():
@@ -169,14 +175,11 @@ def main():
     parser.add_argument("--size", type=int, default=1024)
     args = parser.parse_args()
 
-    segments = catmull_rom(CURVE)
-    dx, dy = center_offset(segments, 1024)
-    segments = offset_segments(segments, dx, dy)
-
-    img, srgb = render_png(segments, args.size)
+    faces, footprint = cube_geometry(CUBES, CUBE_SIZE, CENTER)
+    img, srgb = render_png(faces, footprint, args.size)
     CATALOG.mkdir(parents=True, exist_ok=True)
     img.save(CATALOG / "AppIcon.png", "PNG", optimize=True, icc_profile=srgb)
-    (HERE / "AppIcon.svg").write_text(render_svg(segments, 1024), encoding="utf-8")
+    (HERE / "AppIcon.svg").write_text(render_svg(faces, footprint, 1024), encoding="utf-8")
     print(f"wrote {CATALOG / 'AppIcon.png'} ({img.size[0]}x{img.size[1]}, {img.mode})")
     print(f"wrote {HERE / 'AppIcon.svg'}")
 
