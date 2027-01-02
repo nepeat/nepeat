@@ -233,7 +233,7 @@ enum RejectedKeyStore {
         ttlSeconds: hold ? 300 : 150,
         pollInterval: 30,
         // A key that was refused before this launch gets one more try.
-        rejectionLimit: alreadyRefused ? 1 : 3),
+        refusedBefore: alreadyRefused),
       host: makeHost(server, sensor, policy, log),
       log: log,
       onState: { [weak self] phase, snapshot in

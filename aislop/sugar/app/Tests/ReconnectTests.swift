@@ -117,8 +117,8 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
     let first = launch(world, key: old)
     await wait("stops") { first.phase == .keyRejected }
     XCTAssertEqual(world.attempts.count, 3)
-    try? await Task.sleep(for: .milliseconds(100))
     open(first, key: old)
+    try? await Task.sleep(for: .milliseconds(100))
     XCTAssertEqual(world.attempts.count, 3, "no further attempt by itself")
     await quit(first)
 
@@ -162,6 +162,52 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
       RejectedKeyStore.contains(
         RejectedKeyStore.digest(kAuth: old, blePin: "deadbeef"), serial: "S1"))
     await quit(accepted)
+  }
+
+  private func stop(after captures: [Result<SensorEngine.CaptureOutcome, Error>], refusedBefore: Bool)
+    async -> Int
+  {
+    let host = FakeHost(
+      leases: captures.map { _ in
+        .success(
+          Lease(
+            sensorSerial: "S1", deviceId: "test-device", deviceName: "Test", grantedAt: 0,
+            expiresAt: 300))
+      }, captures: captures)
+    let engine = SensorEngine(
+      configuration: SensorEngine.Configuration(
+        serial: "S1", activationEpoch: 0,
+        policy: CoexistencePolicy(mode: .hold, reconnectBackoff: 0), pollInterval: 0,
+        refusedBefore: refusedBefore), host: host)
+    await engine.start()
+    for _ in 0..<800 {
+      if await engine.phase() == .keyRejected { break }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    let phase = await engine.phase()
+    XCTAssertEqual(phase, .keyRejected)
+    await engine.stopAndWait()
+    return host.released.count
+  }
+
+  private var refusal: Result<SensorEngine.CaptureOutcome, Error> {
+    .failure(PairingFlowError.phase6VerificationFailed("test"))
+  }
+
+  func testOnlyRefusalsInARowStopTheReader() async {
+    let notFound: Result<SensorEngine.CaptureOutcome, Error> = .failure(
+      SensorScannerError.timeout("test"))
+    let cycles = await stop(
+      after: [refusal, refusal, notFound, refusal, refusal, notFound, refusal, refusal, refusal],
+      refusedBefore: false)
+    XCTAssertEqual(cycles, 9)
+  }
+
+  func testASuccessAfterAnEarlierRefusalRestoresAllThreeTries() async {
+    let success: Result<SensorEngine.CaptureOutcome, Error> = .success(
+      SensorEngine.CaptureOutcome(samples: [], snapshot: ReaderSnapshot(), reason: .linkLost))
+    let cycles = await stop(after: [success, refusal, refusal, refusal], refusedBefore: true)
+    XCTAssertEqual(cycles, 4)
   }
 
   func testStatusTellsWhatToDo() {

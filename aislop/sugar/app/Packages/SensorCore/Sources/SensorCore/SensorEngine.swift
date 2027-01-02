@@ -85,6 +85,9 @@ public actor SensorEngine {
     public var pollInterval: TimeInterval
     /// Refused handshakes in a row before the loop stops.
     public var rejectionLimit: Int
+    /// The same key was refused before this engine started: the first refusal
+    /// is enough to stop, until a cycle ends any other way.
+    public var refusedBefore: Bool
 
     public init(
       serial: String,
@@ -95,7 +98,8 @@ public actor SensorEngine {
       ttlSeconds: Int = 150,
       maxCycles: Int? = nil,
       pollInterval: TimeInterval = 30,
-      rejectionLimit: Int = 3
+      rejectionLimit: Int = 3,
+      refusedBefore: Bool = false
     ) {
       self.serial = serial
       self.activationEpoch = activationEpoch
@@ -106,6 +110,7 @@ public actor SensorEngine {
       self.maxCycles = maxCycles
       self.pollInterval = pollInterval
       self.rejectionLimit = rejectionLimit
+      self.refusedBefore = refusedBefore
     }
   }
 
@@ -466,7 +471,7 @@ public actor SensorEngine {
   private func run() async {
     let policy = configuration.policy
     var attempt = 0
-    var rejections = 0
+    var rejections = configuration.refusedBefore ? configuration.rejectionLimit - 1 : 0
     var cycles = 0
     while !Task.isCancelled, !_ended {
       if let max = configuration.maxCycles, cycles >= max {
@@ -491,11 +496,13 @@ public actor SensorEngine {
           if rejections >= configuration.rejectionLimit {
             await log.append(
               .error,
-              "the sensor refused the stored key \(rejections) time(s) in a row; stopped until it is paired again"
+              "the sensor refuses the stored key; stopped until it is paired again"
             )
             await setPhase(.keyRejected)
             return
           }
+        } else {
+          rejections = 0
         }
         attempt += 1
         let delay = policy.failureBackoff(attempt: attempt)
