@@ -475,8 +475,7 @@ struct Graph: View {
 
   /// No readings: only an active sensor is told to try a longer window.
   @ViewBuilder private var emptyGraph: some View {
-    let phase = model.sensor?.phase(at: model.now)
-    if case .active = phase {
+    if model.sensor?.isReading(at: model.now) == true {
       ContentUnavailableView(
         "No readings", systemImage: "chart.xyaxis.line", description: Text("Try a longer window."))
     } else {

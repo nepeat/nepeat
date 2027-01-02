@@ -164,7 +164,7 @@ final class ReadingStateTests: XCTestCase {
     XCTAssertNil(trend(10, minutes: 0))
   }
 
-  // MARK: finding 4: warmup, expired and ended state in the headline
+  // MARK: finding 4: warmup, past wear time and ended state in the headline
 
   func testWarmupShowsStateWhereTheNumberIs() {
     let now = 10_000
@@ -179,17 +179,19 @@ final class ReadingStateTests: XCTestCase {
     XCTAssertEqual(display?.accessibility, "Warming up, 40 min left")
   }
 
-  func testEndedAndExpiredStates() {
+  func testEndedStateAndReadingsPastTheWearTime() {
     let now = 10_000
     let ended = ReadingDisplay.make(
       sensor: sensor(state: "ended"), latest: reading(120, at: now), now: now, range: range,
       trend: nil)
     XCTAssertEqual(ended?.headline, "Sensor ended")
     XCTAssertNil(ended?.slot)
-    let expired = ReadingDisplay.make(
-      sensor: sensor(activation: now - 15 * 86400), latest: reading(120, at: now), now: now,
-      range: range, trend: nil)
-    XCTAssertEqual(expired?.headline, "Wear complete")
+    let old = sensor(activation: now - 15 * 86400)
+    let dayAfter = ReadingDisplay.make(
+      sensor: old, latest: reading(120, at: now), now: now, range: range, trend: nil)
+    XCTAssertEqual(dayAfter?.kind, .current)
+    XCTAssertEqual(dayAfter?.headline, "120")
+    XCTAssertEqual(old.phase(at: now).title, "Past wear time")
     let pending = ReadingDisplay.make(
       sensor: sensor(activation: now + 600), latest: nil, now: now, range: range, trend: nil)
     XCTAssertEqual(pending?.headline, "Not started")

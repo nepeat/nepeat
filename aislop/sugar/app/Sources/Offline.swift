@@ -291,13 +291,13 @@ actor LocalStore {
 enum OfflineSummary {
   /// Builds a local summary for a window from cached and queued readings.
   static func make(
-    readings: [Reading], window: Window, now: Int, warmup: Int, duration: Int, activation: Int
+    readings: [Reading], window: Window, now: Int, warmup: Int, activation: Int
   ) -> Summary {
     let rows = Reading.unique(
       readings.filter { reading in
         (now - window.seconds...now).contains(reading.measuredAt)
           && reading.measuredAt >= activation + warmup * 60
-          && reading.lifeCount >= warmup && reading.lifeCount < duration
+          && reading.lifeCount >= warmup
           && reading.valueMgdl > 0
       })
     let values = rows.map(\.valueMgdl)

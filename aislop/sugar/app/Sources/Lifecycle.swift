@@ -5,7 +5,9 @@ enum WearPhase: Equatable {
   case pending
   case warming(Int)
   case active(Int)
-  case expired, ended
+  /// Older than its wear time and still reading: only the sensor ends itself.
+  case overtime
+  case ended
 
   var title: String {
     switch self {
@@ -15,7 +17,7 @@ enum WearPhase: Equatable {
       minutes >= 1440
         ? "\(minutes / 1440)d \(minutes % 1440 / 60)h left"
         : "\(minutes / 60)h \(minutes % 60)m left"
-    case .expired: "Wear complete"
+    case .overtime: "Past wear time"
     case .ended: "Sensor ended"
     }
   }
@@ -32,17 +34,24 @@ extension Sensor {
   func phase(at now: Int) -> WearPhase {
     if state == "ended" { return .ended }
     guard now >= activationTime else { return .pending }
-    guard Double(now) < endDate.timeIntervalSince1970 else { return .expired }
+    guard Double(now) < endDate.timeIntervalSince1970 else { return .overtime }
     let minutes = (now - activationTime) / 60
     if minutes < warmup { return .warming(warmup - minutes) }
     return .active(duration - minutes)
   }
 
+  /// Readings count, whether inside the wear time or past it.
+  func isReading(at now: Int) -> Bool {
+    switch phase(at: now) {
+    case .active, .overtime: true
+    case .pending, .warming, .ended: false
+    }
+  }
+
   func accepts(_ reading: Reading, at now: Int) -> Bool {
     reading.sensorSerial == serial && reading.valueMgdl > 0 && reading.measuredAt <= now
-      && (warmup..<max(warmup, duration)).contains(reading.lifeCount)
+      && reading.lifeCount >= warmup
       && Double(reading.measuredAt) >= Double(activationTime) + Double(warmup * 60)
-      && reading.date < endDate
   }
 
   func filtered(_ summary: Summary, at now: Int) -> Summary {
@@ -58,8 +67,8 @@ extension Sensor {
     let interval = endDate.timeIntervalSince(now)
     guard state == "active", interval >= 1 else { return nil }
     let content = UNMutableNotificationContent()
-    content.title = "Wear complete"
-    content.body = "Check your sensor’s status in Sugar."
+    content.title = "Past wear time"
+    content.body = "Sugar keeps reading until the sensor ends."
     return UNNotificationRequest(
       identifier: reminderID, content: content,
       trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false))
