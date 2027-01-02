@@ -10,7 +10,7 @@ export const MOST_BYTES = 200_000_000;
 export async function requirePlace(db: Queries) {
   if (requireHousehold() === FIRST) return;
   const { count } = (await db.first<{ count: number }>('SELECT COUNT(*) AS count FROM things WHERE removed_at IS NULL'))!;
-  if (count >= MOST_THINGS) throw fail(409, 'This household would have more than 5,000 things. Delete some before you add more.');
+  if (count >= MOST_THINGS) throw fail(409, 'This space would have more than 5,000 things. Delete some before you add more.');
 }
 
 export async function requireRoom(db: Queries) {
@@ -19,7 +19,7 @@ export async function requireRoom(db: Queries) {
     `SELECT CAST(SUM(pg_total_relation_size(oid)) AS BIGINT) AS bytes FROM pg_class
      WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r'`,
   ))!;
-  if (bytes >= MOST_BYTES) throw fail(409, 'This household has no room for more entries. Ask the person who runs inventory.');
+  if (bytes >= MOST_BYTES) throw fail(409, 'This space has reached its limit for entries. Ask the person who runs inventory.');
 }
 
 export async function storedBytes(db: Queries, includeUnclaimed = false): Promise<number> {

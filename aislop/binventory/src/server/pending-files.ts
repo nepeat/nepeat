@@ -20,7 +20,7 @@ export async function reserveFile(db: Database, id: string, size: number) {
   if (requireHousehold() === FIRST) return reserve(db);
   await db.transaction(async (tx) => {
     if (await storedBytes(tx, true) + size > HOUSEHOLD_BYTES) {
-      throw fail(413, 'This file would put your household over its 2 GB limit. Remove a photo or attachment and try again.');
+      throw fail(413, 'This file would put this space over its 2 GB limit. Remove a photo or attachment and try again.');
     }
     await reserve(tx);
   });

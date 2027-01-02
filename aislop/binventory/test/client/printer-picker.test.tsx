@@ -153,7 +153,7 @@ describe('choosing a printer', () => {
   it.each([true, false])('offers to add an unknown IP only to an administrator (admin: %s)', async (isAdmin) => {
     render(<Pick data={{ ...overview, isAdmin }} />, root);
     await type('192.0.2.54');
-    await expect.poll(() => document.body.textContent).toContain(isAdmin ? 'Add 192.0.2.54' : 'Ask a household owner');
+    await expect.poll(() => document.body.textContent).toContain(isAdmin ? 'Add 192.0.2.54' : 'Ask an owner of this space');
     expect(document.body.textContent.includes('Add 192.0.2.54')).toBe(isAdmin);
     expect(select().value).toBe('2');
   });

@@ -37,7 +37,7 @@ function ShareInvite({ invite }: { invite: NewInvite }) {
   };
   const share = async () => {
     try {
-      await navigator.share({ title: 'Household inventory', url: invite.link });
+      await navigator.share({ title: 'Inventory invite', url: invite.link });
     } catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) say('Could not share. Copy the link instead.');
     }
@@ -88,7 +88,7 @@ export function CurrentHousehold() {
   }, [!!current]);
   if (!current) return null;
   return (
-    <a ref={label} class="current-home flex items-center gap-2 font-condensed text-lg leading-tight font-semibold wrap-anywhere no-underline print:hidden [.bar_&]:max-w-[15rem] [&>.icon]:size-5" href="/account/household" aria-label={`Current household: ${current.name}`}>
+    <a ref={label} class="current-home flex items-center gap-2 font-condensed text-lg leading-tight font-semibold wrap-anywhere no-underline print:hidden [.bar_&]:max-w-[15rem] [&>.icon]:size-5" href="/account/household" aria-label={`Current space: ${current.name}`}>
       <Icon name="home" /><bdi>{current.name}</bdi>
     </a>
   );
@@ -99,8 +99,8 @@ export function HouseholdList() {
   const { run, error } = useAction();
   if (homes.length < 2) return null;
   return (
-    <div class="household-list mb-3 border-b border-line pb-3" role="group" aria-label="Households">
-      <small class="block px-4 py-2 font-[family-name:system-ui,sans-serif] text-sm leading-tight font-normal">Households</small>
+    <div class="household-list mb-3 border-b border-line pb-3" role="group" aria-label="Spaces">
+      <small class="block px-4 py-2 font-[family-name:system-ui,sans-serif] text-sm leading-tight font-normal">Spaces</small>
       <Problem text={error} />
       {homes.map(({ id, name }) => {
         const here = String(id) === householdId;
@@ -201,7 +201,7 @@ function Invites({ data, shortcut = false }: { data: Household; shortcut?: boole
   const { busy, error, run } = useAction();
   const owner = data.role === 'owner';
   return (
-    <Section title={shortcut ? 'Household' : 'Invites'} action={owner &&
+    <Section title={shortcut ? 'Space' : 'Invites'} action={owner &&
       <button type="button" class="primary" disabled={busy} onClick={() => run(api.invite)}>Create invite</button>
     }>
       {shortcut && <HouseholdLink data={data} />}
@@ -239,11 +239,11 @@ function HouseholdForm({ data, closing, onClose }: { data: Household; closing: b
     onClose();
   });
   return (
-    <Dialog title={closing ? 'Close household?' : 'Edit household'} onClose={onClose}>
+    <Dialog title={closing ? 'Close this space?' : 'Edit space'} onClose={onClose}>
       {(close) => (
         <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
           {closing && <p>Everyone will lose access immediately. The site operator can reopen it for 14 days.</p>}
-          <Field label={closing ? `Type “${data.name}” to confirm` : 'Household name'}>
+          <Field label={closing ? `Type “${data.name}” to confirm` : 'Space name'}>
             <input value={name} maxLength={80} autocomplete="off" onInput={(event) => setName(event.currentTarget.value)} />
           </Field>
           {!closing && <Field label="Country">
@@ -253,7 +253,7 @@ function HouseholdForm({ data, closing, onClose }: { data: Household; closing: b
           <div class="buttons sticky">
             <button type="button" onClick={close} disabled={busy}>Cancel</button>
             <button class={closing ? 'danger' : 'primary'} disabled={busy || (closing ? name !== data.name : !name.trim() || !country.trim())}>
-              {closing ? 'Close household' : 'Save'}
+              {closing ? 'Close space' : 'Save'}
             </button>
           </div>
         </form>
@@ -270,10 +270,10 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
   const manage = async (action: 'remove' | 'handover' | 'promote') => {
     const choice = {
       remove: {
-        question: `Remove ${name} from ${home}?`, note: 'Their changes will stay in History. Their other households won’t change. Open invites will be canceled.', yes: 'Remove',
+        question: `Remove ${name} from ${home}?`, note: 'Their changes will stay in History. Their other spaces won’t change. Open invites will be canceled.', yes: 'Remove',
       },
       promote: {
-        question: `Make ${name} an owner?`, note: 'You’ll both be able to invite and remove people, manage printers and close the household.', yes: 'Make owner',
+        question: `Make ${name} an owner?`, note: 'You’ll both be able to invite and remove people, manage printers and close the space.', yes: 'Make owner',
       },
       handover: {
         question: `Hand over ${home} to ${name}?`, note: 'You’ll become a member. Your unused invites will be canceled.', yes: 'Hand over',
@@ -293,7 +293,7 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
           <Problem text={error} reveal />
           {!admin && <button type="button" class="wide" disabled={busy} onClick={() => manage('promote')}>Make owner</button>}
           <button type="button" class="wide" disabled={busy} onClick={() => manage('handover')}>Hand over ownership</button>
-          <button type="button" class="wide text-bad" disabled={busy} onClick={() => manage('remove')}>Remove from household</button>
+          <button type="button" class="wide text-bad" disabled={busy} onClick={() => manage('remove')}>Remove from this space</button>
           <button type="button" class="wide link" onClick={close}>Cancel</button>
         </>
       )}
@@ -303,7 +303,7 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
 
 export function HouseholdPage() {
   const { data, error } = useOwn(queries.household);
-  useTitle(data?.name ?? 'Household');
+  useTitle(data?.name ?? 'Space');
   const [form, setForm] = useState<'edit' | 'close'>();
   const [chosen, setChosen] = useState<number>();
   const { busy, error: problem, run } = useAction();
@@ -318,7 +318,7 @@ export function HouseholdPage() {
   };
   return (
     <main>
-      <small class="mb-3 block"><a href="/account">Account</a> / Household</small>
+      <small class="mb-3 block"><a href="/account">Account</a> / Space</small>
       <div class="section-head">
         <h1><bdi>{data.name}</bdi></h1>
         {owner && <button type="button" onClick={() => setForm('edit')}>Edit</button>}
@@ -343,8 +343,8 @@ export function HouseholdPage() {
       <Invites data={data} />
       <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line py-4">
         {!canLeave && data.people.length > 1 && <small>To leave, hand over ownership first.</small>}
-        {canLeave && <button class="link text-bad" type="button" disabled={busy} onClick={leave}>Leave household</button>}
-        {owner && <button class="link text-bad" type="button" onClick={() => setForm('close')}>Close household</button>}
+        {canLeave && <button class="link text-bad" type="button" disabled={busy} onClick={leave}>Leave this space</button>}
+        {owner && <button class="link text-bad" type="button" onClick={() => setForm('close')}>Close this space</button>}
       </div>
       {owner && form && <HouseholdForm data={data} closing={form === 'close'} onClose={() => setForm(undefined)} />}
       {owner && person && <ManagePerson person={person} home={data.name} onClose={() => setChosen(undefined)} />}

@@ -22,7 +22,7 @@ const current = new AsyncLocalStorage<number>();
 const acting = new AsyncLocalStorage<number>();
 
 export function inHousehold<T>(id: number, work: () => T): T {
-  if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid household');
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error('Invalid space');
   return current.run(id, work);
 }
 
@@ -31,7 +31,7 @@ export const currentHousehold = () => current.getStore();
 
 export function requireHousehold(): number {
   const id = currentHousehold();
-  if (!id) throw new Error('This needs a household');
+  if (!id) throw new Error('This needs a space');
   return id;
 }
 
@@ -43,7 +43,7 @@ export async function requireMember(db: Queries) {
   const [home, person] = [currentHousehold(), acting.getStore()];
   if (home && person && !await db.first(
     'SELECT 1 FROM members m JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL WHERE m.household_id = ? AND m.user_id = ?', home, person,
-  )) throw fail(403, 'You are not in this household.');
+  )) throw fail(403, 'You are not a member of this space.');
 }
 
 export const membershipsOf = (db: Queries, userId: number) =>
@@ -83,7 +83,7 @@ export async function chooseHousehold(c: Context, db: Queries, own: Membership[]
     const found = own.find(({ id }) => String(id) === asked);
     if (!found) {
       c.header('x-binventory-access', 'ended');
-      throw fail(403, 'You are not in this household.');
+      throw fail(403, 'You are not a member of this space.');
     }
     return found;
   }

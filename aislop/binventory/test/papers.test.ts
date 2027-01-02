@@ -146,7 +146,7 @@ describe('who may send', () => {
   });
 
   it('matches the person by account and address, and never guesses', async () => {
-    const none = { status: 403, body: { error: 'No household in inventory belongs to this account' } };
+    const none = { status: 403, body: { error: 'This account is not in any space in inventory' } };
     expect(await send('1', BILL, { person: { ...ME, email: 'other@example.com' } })).toEqual(none);
     expect(await send('1', BILL, { person: { ...ME, subject: 'somebody else' } })).toEqual(none);
     expect(await send('1', BILL, { person: { ...ME, issuer: 'https://other.example.com' } })).toEqual(none);

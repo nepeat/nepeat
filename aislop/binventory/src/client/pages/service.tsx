@@ -43,7 +43,7 @@ async function overview() {
 
 const pages: [string, IconName, string, string?][] = [
   [adminPages.dashboard, 'types', 'Dashboard'],
-  [adminPages.households, 'home', 'Households'],
+  [adminPages.households, 'home', 'Spaces'],
   [adminPages.people, 'account', 'People'],
   [adminPages.invites, 'key', 'Invite Codes', 'Invites'],
   [adminPages.preview, 'labels', 'UX Preview'],
@@ -171,11 +171,11 @@ function Dashboard({ data }: { data: Awaited<ReturnType<typeof overview>> }) {
   return (
     <div class="grid items-start gap-3 min-[40rem]:grid-cols-2 min-[40rem]:items-stretch min-[40rem]:gap-(--gap) [&_.icon]:size-5">
       <a href={adminPages.households} class={`${area} gap-3 ${quietLink}`}>
-        <h2 class={`${heading} justify-between`}>Households <Icon name="chevron" /></h2>
+        <h2 class={`${heading} justify-between`}>Spaces <Icon name="chevron" /></h2>
         <Amounts of={[['Active', count('open')], ['Paused', count('paused')], ['Closed', count('closed')]]} />
       </a>
       <div class={`${area} grid-cols-[1fr_1fr_1.3fr] gap-2`}>
-        <h2 class="col-span-full hidden min-[40rem]:block">Across all households</h2>
+        <h2 class="col-span-full hidden min-[40rem]:block">Across all spaces</h2>
         {totals.map(([what, number, href]) => (
           <a key={what} href={href} class={`${name} ${quietLink}`}>{what}<b class={amount}>{number}</b></a>
         ))}
@@ -216,7 +216,7 @@ function People() {
                 <small class="flex-none">{home.role === 'owner' ? 'Owner' : 'Member'}</small>
               </li>
             ))}
-            {!homes.length && <li>No household</li>}
+            {!homes.length && <li>Not in any space</li>}
           </ul>
         </li>
       ))}
@@ -310,9 +310,9 @@ function Overview({ dashboard }: { dashboard: boolean }) {
     const closing = action === 'close';
     if ((closing || action === 'pause') && !await ask({
       question: `${closing ? 'Close' : 'Pause'} #${home.id} · ${home.name}?`,
-      note: `${home.ownerEmails} · ` + (closing ? 'Everyone loses access and open invites are canceled. You can restore the household for 14 days.'
+      note: `${home.ownerEmails} · ` + (closing ? 'Everyone loses access and open invites are canceled. You can restore the space for 14 days.'
         : 'Nobody can get in until you resume. Everything stays in place.'),
-      yes: closing ? 'Close household' : 'Pause household',
+      yes: closing ? 'Close space' : 'Pause space',
     })) return;
     void run(() => api.manageHome(home.id, action));
   };
@@ -336,9 +336,9 @@ function InviteCodes() {
     <>
       <Problem text={error || problem} reveal />
       <div class="grid items-start gap-(--gap) *:m-0 *:grid *:items-start *:gap-(--gap) min-[40rem]:grid-cols-2 [&_.buttons]:mt-0 [&_.invite-history]:mt-0">
-        {data && <Section title="New households" action={data.enabled &&
+        {data && <Section title="New spaces" action={data.enabled &&
           <button type="button" class="primary" disabled={busy} onClick={() => run(api.startInvite)}>Create invite</button>}>
-          <small>{data.enabled ? 'One person can start a household. The invite lasts 7 days.' : 'Invites for new households are off.'}</small>
+          <small>{data.enabled ? 'One person can start a space. The invite lasts 7 days.' : 'Invites for new spaces are off.'}</small>
           <InviteList rows={data.invites} total={data.total} limit={limit} setLimit={setLimit} reload={reload} revoke={api.cancelStart} />
         </Section>}
         <InvalidEntries />

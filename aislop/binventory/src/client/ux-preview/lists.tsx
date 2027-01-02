@@ -168,7 +168,7 @@ export const Cards = () => (
     <Block name="Manuals of a type"><TypeManuals product={products[0]!} /></Block>
     <Block name="Manuals still here"><ManualReminder links={{ manuals: [manual] }} /></Block>
     <Block name="Finished pick list"><FinishedPicks list={PICKS} /></Block>
-    <Block name="Household"><HouseholdSection /></Block>
+    <Block name="Space"><HouseholdSection /></Block>
     <Block name="Assistants"><AssistantsSection /></Block>
     <Block name="Section"><Section title="Contents" action={<a href="/stow">Stow here</a>}><p class="empty">Nothing in here yet.</p></Section></Block>
   </>

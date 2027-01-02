@@ -131,7 +131,7 @@ export function PickListPage({ id }: { id: number }) {
         <>
           {!list.entries.length && !closed && (
             <div class="empty">
-              <p>This list is empty. Add things for anyone in the household to gather.</p>
+              <p>This list is empty. Add things for anyone in this space to gather.</p>
               <button class="primary" onClick={() => setMode('add')}>Find or scan a thing</button>
             </div>
           )}
