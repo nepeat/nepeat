@@ -65,7 +65,7 @@ export const ROUTE_RIGHTS: Readonly<Record<string, Right | 'apart'>> = Object.fr
   ],
   owner: [
     'GET /api/household', 'POST /api/household/invites', 'DELETE /api/household/invites/:id', 'DELETE /api/household/people/:id',
-    'GET /api/household/sign-in', 'PUT /api/household/sign-in', 'POST /api/household/sign-in/on', 'POST /api/household/sign-in/off', 'DELETE /api/household/sign-in',
+    'GET /api/household/sign-in', 'PUT /api/household/sign-in', 'POST /api/household/sign-in/on', 'POST /api/household/sign-in/off', 'DELETE /api/household/sign-in', 'GET /api/household/removed', 'POST /api/household/removed',
     'GET /api/print/zebra', 'POST /api/print/zebra', 'POST /api/print/printers', 'POST /api/print/daemons', 'DELETE /api/print/daemons/:id',
     'POST /api/print/daemons/pairing', 'POST /api/print/daemons/pair',
   ],

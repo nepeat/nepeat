@@ -13,6 +13,7 @@ import { papersApp, readPapersSettings, readPapersUrl, trustCluster } from './pa
 import { recoverFiles } from './pending-files.js';
 import { createScriptRunner } from './script-runner.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
+import { recheckLogins } from './login-checks.js';
 import { sweepLogins } from './sign-in-scope.js';
 import { closeSockets, createSocketServer } from './sockets.js';
 import { DatabaseUnavailable } from './storage.js';
@@ -155,3 +156,9 @@ async function hourlyMaintenance() {
   if (!stopping) setTimeout(() => void hourlyMaintenance(), 60 * 60 * 1000).unref();
 }
 void hourlyMaintenance();
+
+async function askProviders() {
+  if ('settings' in signIn) await recheckLogins(db, signIn.settings).catch(() => console.error('Could not ask the sign-in services about their people. Will retry.'));
+  if (!stopping) setTimeout(() => void askProviders(), 60 * 1000).unref();
+}
+void askProviders();

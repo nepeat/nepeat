@@ -49,11 +49,14 @@ function SignInForm({ data, save, onClose }: {
   const [issuer, setIssuer] = useState(provider?.issuer ?? '');
   const [clientId, setClientId] = useState(provider?.clientId ?? '');
   const [secret, setSecret] = useState('');
+  const [isOpen, setOpen] = useState(provider?.isOpen ?? true);
+  const [group, setGroup] = useState(provider?.group ?? '');
+  const [writers, setWriters] = useState(provider?.writers ?? '');
   const { busy, error, run } = useAction();
   const keepsSecret = provider?.issuer === issuer.trim() && provider.clientId === clientId.trim();
   const submit = () => run(async () => {
     if (provider?.state === 'on' && (!keepsSecret || secret) && !await ask({ question: `Turn ${provider.name} off and save?`, note: losses(data), yes: 'Turn off and save' })) return;
-    await save(() => api.setOwnSignIn({ name, issuer, clientId, ...(secret.trim() && { secret }) }));
+    await save(() => api.setOwnSignIn({ name, issuer, clientId, isOpen, group, writers, ...(secret.trim() && { secret }) }));
     onClose();
   });
   return (
@@ -73,6 +76,16 @@ function SignInForm({ data, save, onClose }: {
           <Field label="Client secret">
             <input type="password" value={secret} maxLength={500} autocomplete="new-password" placeholder={keepsSecret ? 'Saved' : ''} onInput={(event) => setSecret(event.currentTarget.value)} />
           </Field>
+          <label class="flex min-h-touch items-center gap-3">
+            <input type="checkbox" class="m-0 size-5 min-h-0 flex-none" checked={isOpen} onChange={(event) => setOpen(event.currentTarget.checked)} />
+            <span>Everybody it lets in joins this space</span>
+          </label>
+          <Field label="Group needed (optional)">
+            <input value={group} maxLength={200} autocomplete="off" autocapitalize="off" spellcheck={false} onInput={(event) => setGroup(event.currentTarget.value)} />
+          </Field>
+          {isOpen && <Field label="Group that joins as writers (optional)">
+            <input value={writers} maxLength={200} autocomplete="off" autocapitalize="off" spellcheck={false} onInput={(event) => setWriters(event.currentTarget.value)} />
+          </Field>}
           <Problem text={error} reveal />
           <div class="buttons sticky">
             <button type="button" onClick={close} disabled={busy}>Cancel</button>
@@ -115,6 +128,7 @@ export function OwnSignIn() {
               <span class={`flex-none font-semibold ${provider.state === 'on' ? 'text-good' : 'text-quiet'}`}>{states[provider.state]}</span>
             </div>
             <small>{provider.issuer}</small>
+            <small>{provider.isOpen ? 'Everybody it lets in joins' : 'Only invited people'}{provider.group && ` · Group ${provider.group}`}</small>
           </div>
           {provider.state === 'on' && <Address label="Sign-in page" address={data.page} />}
           <div class="flex flex-wrap items-center justify-end gap-2">
@@ -126,6 +140,27 @@ export function OwnSignIn() {
         </div>
       )}
       {editing && <SignInForm data={data} save={change} onClose={() => setEditing(false)} />}
+    </Section>
+  );
+}
+
+/** Whom an owner has removed from a household that people join by signing in. */
+export function RemovedPeople() {
+  const { data, error, reload } = useOwn(queries.removedPeople);
+  const { busy, error: problem, run } = useAction();
+  if (!data?.length) return <Problem text={error} />;
+  return (
+    <Section title="Removed">
+      <Problem text={problem} reveal />
+      <ul class="mt-3 divide-y divide-line rounded-md bg-surface px-4">
+        {data.map((person) => (
+          <li key={person.at} class="flex min-h-touch items-center justify-between gap-3 py-3">
+            <bdi class="min-w-0 wrap-anywhere">{person.name}</bdi>
+            <button type="button" class="flex-none" aria-label={`Let ${person.name} in again`} disabled={busy}
+              onClick={() => run(async () => { await api.letInAgain(person); await reload(); })}>Let in again</button>
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

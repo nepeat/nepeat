@@ -218,6 +218,17 @@ async function removePerson(db: Queries, id: number, leaving: boolean) {
   await revokeCreatedStations(db, id);
   await cancelOpenInvites(db);
   await turnOffIfSetBy(db, home, id);
+  if (!leaving) {
+    const now = Date.now();
+    await db.run(
+      `INSERT INTO removed_people (household_id, issuer, subject, name, removed_at)
+       SELECT CAST(? AS BIGINT), l.issuer, l.subject, u.name, CAST(? AS BIGINT) FROM logins l JOIN users u ON u.id = l.user_id
+       WHERE l.user_id = ? AND (l.only_household_id IS NULL OR l.only_household_id = ?)
+       UNION SELECT CAST(? AS BIGINT), 'mailto', l.email, u.name, CAST(? AS BIGINT) FROM logins l JOIN users u ON u.id = l.user_id
+       WHERE l.user_id = ? AND l.email <> '' AND (l.only_household_id IS NULL OR l.only_household_id = ?)
+       ON CONFLICT (household_id, issuer, subject) DO UPDATE SET name = excluded.name, removed_at = excluded.removed_at`, home, now, id, home, home, now, id, home,
+    );
+  }
   await db.run('DELETE FROM logins WHERE user_id = ? AND only_household_id = ?', id, home);
   const invite = await db.first<{ id: number }>(
     'UPDATE invites SET removed_at = ? WHERE household_id = ? AND accepted_by = ? AND removed_at IS NULL RETURNING id',

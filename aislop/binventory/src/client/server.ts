@@ -87,6 +87,7 @@ export const queries = {
   account: own(['account'], api.account),
   assistants: own(['assistants'], api.assistants),
   household: own(['household'], api.household),
+  removedPeople: own(['household', 'removed'], api.removedPeople),
   ownSignIn: own(['household', 'sign-in'], api.ownSignIn),
   invites: (limit: number, onlyOpen: boolean) => own(['invites', limit, onlyOpen], () => api.invites(limit, onlyOpen)),
   labelPairs: own(['label pairs'], api.labelPairs),

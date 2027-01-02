@@ -106,7 +106,7 @@ describe.skipIf(!SERVER)('Household isolation on PostgreSQL', () => {
 
   it('accounts for every route, including the method-independent MCP endpoint', () => {
     const middleware = new Set(['/*', '/mcp/*', '/auth/*', '/api/daemon/*', '/api/print/socket', '/api/changes',
-      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*', '/api/household/sign-in/*', '/api/admin/*']);
+      '/oauth/*', '/api/*', '/api/print/zebra/*', '/api/print/*', '/api/household/*', '/api/household/sign-in/*', '/api/household/removed/*', '/api/admin/*']);
     const routes = site.routes.filter(({ method, path }) => method !== 'ALL' || !middleware.has(path));
     const covered = [...calls(ours, theirs).map(({ route }) => route), ...OPEN, ...APART];
     expect([...new Set(covered)].sort()).toEqual([...new Set(routes.map(({ method, path }) => `${method} ${path}`))].sort());

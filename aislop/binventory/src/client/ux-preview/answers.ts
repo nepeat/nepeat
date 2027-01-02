@@ -54,8 +54,9 @@ const ANSWERS: Record<string, unknown> = {
     people: [{ id: 1, name: 'Kim', admin: true, emails: ['kim@example.com'] }, { id: 2, name: 'Robin', admin: false, emails: ['robin@example.com'] }, { id: 3, name: 'Alex', admin: false, restricted: true, emails: ['alex@example.com'] }],
   }),
   '/api/household/invites': INVITES,
+  '/api/household/removed': as('removedPeople', [{ name: 'Alex', at: 1 }]),
   '/api/household/sign-in': as('ownSignIn', {
-    provider: { name: 'Authentik', issuer: 'https://auth.example.org/application/o/inventory/', clientId: 'inventory', state: 'on' },
+    provider: { name: 'Authentik', issuer: 'https://auth.example.org/application/o/inventory/', clientId: 'inventory', isOpen: true, group: '', writers: '', state: 'on' },
     callback: 'https://inventory.example.com/auth/callback/home/1', page: 'https://inventory.example.com/auth/home/k7m2p9x4q8w3t6bz',
     onlyWay: 1, assistants: [], confirm: null,
   }),

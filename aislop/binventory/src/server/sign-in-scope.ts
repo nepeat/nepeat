@@ -4,8 +4,8 @@ import type { Queries } from './storage.js';
 /** How a login of a household's own provider is stored. An earlier version knows no such provider and refuses it. */
 export const householdIssuer = (household: number, issuer: string) => `household:${household}:${issuer}`;
 
-/** For a login `l`. One of a household's own provider counts only while that provider is on and is still the same. */
-export const LOGIN_COUNTS = `(l.only_household_id IS NULL OR EXISTS (
+/** For a login `l`. One whose provider has not said for too long that the person may come in does not count. One of a household's own provider counts only while that provider is on and is still the same. */
+export const LOGIN_COUNTS = `NOT EXISTS (SELECT 1 FROM login_checks k WHERE k.login_id = l.id AND k.paused_at IS NOT NULL) AND (l.only_household_id IS NULL OR EXISTS (
   SELECT 1 FROM household_sign_in w WHERE w.household_id = l.only_household_id AND w.enabled_at IS NOT NULL
     AND l.issuer = 'household:' || w.household_id || ':' || w.issuer))`;
 

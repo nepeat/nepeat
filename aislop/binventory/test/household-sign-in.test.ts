@@ -1,21 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inHousehold, startHousehold } from '../src/server/households.js';
 import { createSession, isActive, sessionCookie } from '../src/server/sessions.js';
-import type { Provider } from '../src/server/settings.js';
+import { recheckLogins } from '../src/server/login-checks.js';
+import { readSignInSettings, type Provider, type SignInSettings } from '../src/server/settings.js';
 import { sweepLogins } from '../src/server/sign-in-scope.js';
 import { approveEmail } from '../src/server/users.js';
-import type { HouseholdSignIn } from '../src/shared/household-sign-in.js';
+import type { HouseholdSignIn, RemovedPerson } from '../src/shared/household-sign-in.js';
 import type { AdminOverview } from '../src/shared/operator.js';
 import type { Household, NewInvite, OwnAccount, Session } from '../src/shared/types.js';
 import { openBrowser, SECOND, STRANGER } from './browser.js';
-import { EMAIL, MAIN, SERVER, startApp, type TestApp } from './helpers.js';
+import { EMAIL, MAIN, SERVER, SETTINGS, startApp, type TestApp } from './helpers.js';
 
 const KEY = Buffer.alloc(32, 7);
 const OWN: Provider = {
   id: 'own', name: 'Elm Street', issuer: 'https://auth.example.org/application/o/inventory/', key: 'own',
   clientId: 'inventory', clientSecret: 'invented-own-secret', callback: '/auth/callback/home/1',
 };
-const INPUT = { name: OWN.name, issuer: OWN.issuer, clientId: OWN.clientId, secret: OWN.clientSecret };
+const INPUT = { name: OWN.name, issuer: OWN.issuer, clientId: OWN.clientId, secret: OWN.clientSecret, isOpen: false, group: '', writers: '' };
 const HOUR = 60 * 60 * 1000;
 const path = '/api/household/sign-in';
 
@@ -123,7 +124,7 @@ describe('the settings', () => {
     await test(owner);
     expect((await look(owner)).provider!.state).toBe('tested');
     for (let i = 0; i < 2; i++) expect((await owner.call('POST', `${path}/on`)).status).toBe(204);
-    expect((await owner.call('PUT', path, { name: 'Elm', issuer: OWN.issuer, clientId: OWN.clientId })).status).toBe(204);
+    expect((await owner.call('PUT', path, { name: 'Elm', issuer: OWN.issuer, clientId: OWN.clientId, isOpen: false, group: '', writers: '' })).status).toBe(204);
     expect((await look(owner)).provider).toMatchObject({ name: 'Elm', state: 'on' });
     await owner.call('PUT', path, INPUT);
     expect((await look(owner)).provider!.state).toBe('untested');
@@ -347,6 +348,210 @@ describe('a session through it', () => {
     const rows = await running.db.all<{ sealed_secret: string }>('SELECT sealed_secret FROM household_sign_in ORDER BY household_id');
     await running.db.run('UPDATE household_sign_in SET sealed_secret = ? WHERE household_id = ?', rows[0]!.sealed_secret, other);
     expect((await owner.call('POST', '/auth/test-provider', { household: other })).status).toBe(409);
+  });
+});
+
+describe('a provider that lets everybody in', () => {
+  const settings: SignInSettings = { ...SETTINGS, households: { key: KEY, privateHosts: [] } };
+  const askAgain = (browser: Browser, at = 16 * 60 * 1000) => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + at);
+    return recheckLogins(running.db, settings, async (url, options) => browser.own.app.request(url, options as RequestInit))
+      .finally(() => vi.mocked(Date.now).mockRestore());
+  };
+  /** One that gives refresh tokens, shared by all browsers of a test. */
+  async function opened(more: Partial<typeof INPUT> = {}) {
+    await allow();
+    const owner = await open();
+    owner.own.refreshing.isOn = true;
+    await owner.signIn();
+    owner.own.tampering.claims = { email_verified: false, groups: ['members'] };
+    expect((await owner.call('PUT', path, { ...INPUT, isOpen: true, ...more })).status).toBe(204);
+    expect(landed(await test(owner))).toBe('/account/household?sign-in=tested');
+    await owner.call('POST', `${path}/on`);
+    return { owner, page: new URL((await look(owner)).page).pathname };
+  }
+  const arrive = async (owner: Browser, page: string, email = SECOND, groups = ['members']) => {
+    const guest = await open();
+    Object.assign(guest, { own: owner.own });
+    guest.idps[1] = owner.own;
+    owner.own.tampering.claims = { email_verified: false, groups };
+    return { guest, answer: await enter(guest, page, email) };
+  };
+  const roleOf = async (browser: Browser) => (await read<Session>(browser.visit('/api/session'))).households![0]!.role;
+  const people = () => running.db.all<{ name: string }>('SELECT u.name FROM members m JOIN users u ON u.id = m.user_id WHERE m.household_id = 1 ORDER BY u.id');
+
+  it('makes them members at their first sign-in, once, and writers by a group', async () => {
+    const { owner, page } = await opened({ writers: 'keepers' });
+    const { guest, answer } = await arrive(owner, page);
+    expect([answer.status, landed(answer)]).toEqual([302, '/']);
+    expect(await roleOf(guest)).toBe('member');
+    await arrive(owner, page);
+    expect(await people()).toHaveLength(2);
+    expect(await roleOf((await arrive(owner, page, STRANGER, ['members', 'keepers'])).guest)).toBe('writer');
+    expect((await guest.visit('/api/admin')).status).toBe(404);
+  });
+
+  it('lets in only those with the group it needs, at each sign-in and at the test', async () => {
+    const { owner, page } = await opened({ group: 'members' });
+    const { guest } = await arrive(owner, page);
+    expect(await isIn(guest)).toBe(true);
+    expect((await arrive(owner, page, STRANGER, ['others'])).answer.status).toBe(403);
+    expect((await arrive(owner, page, SECOND, [])).answer.status).toBe(403);
+    expect(await isIn(guest)).toBe(false);
+    owner.own.tampering.claims = { groups: ['others'] };
+    expect((await test(owner)).status).toBe(403);
+    expect(await people()).toHaveLength(2);
+  });
+
+  it('is asked again after a quarter of an hour, and ends the access of who is gone with their assistants', async () => {
+    const { owner, page } = await opened();
+    const { guest } = await arrive(owner, page);
+    const login = (await running.db.first<{ id: number }>('SELECT id FROM logins WHERE email = ? AND only_household_id = 1', SECOND))!.id;
+    await running.db.run("INSERT INTO assistant_clients (id, name, redirects, auth_method, registered_by, created_at) VALUES ('c', 'Workbench', '[]', 'none', 'x', 1)");
+    await running.db.run(
+      `INSERT INTO assistant_tokens (login_id, token_hash, name, access, created_at, expires_at, client_id, resource, household_id)
+       VALUES (?, 'h', 'Workbench', 'look', 1, ?, 'c', 'r', 1)`, login, Date.now() + 48 * HOUR,
+    );
+    await askAgain(owner, 60 * 1000);
+    expect(owner.own.refreshing.asked).toBe(0);
+    for (let round = 1; round <= 2; round++) {
+      await askAgain(owner, round * 16 * 60 * 1000);
+      expect([owner.own.refreshing.asked, await isIn(guest)]).toEqual([round, true]);
+    }
+    owner.own.refreshing.tokens.clear();
+    await askAgain(owner, 3 * 16 * 60 * 1000);
+    expect(await isIn(guest)).toBe(false);
+    expect(await running.db.first('SELECT 1 FROM assistant_tokens WHERE revoked_at IS NULL')).toBeUndefined();
+    expect(await isIn(owner)).toBe(true);
+    expect(await people()).toHaveLength(2);
+    expect((await arrive(owner, page)).answer.status).toBe(302);
+  });
+
+  it('asks everybody else too while one provider fails for many people, and not the same ones each minute', async () => {
+    const { owner, page } = await opened();
+    await arrive(owner, page);
+    const broken = vi.fn(() => Promise.reject(new TypeError('fetch failed')));
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60 * 1000);
+    for (let i = 0; i < 3; i++) await recheckLogins(running.db, settings, broken);
+    vi.mocked(Date.now).mockRestore();
+    expect(broken).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the new token when the service fails right after giving it', async () => {
+    const { owner, page } = await opened({ group: 'members' });
+    const { guest } = await arrive(owner, page);
+    const row = () => running.db.first<{ sealed_token: string }>('SELECT sealed_token FROM login_checks WHERE login_id = (SELECT id FROM logins WHERE email = ?)', SECOND);
+    const before = await row();
+    const real = running.db.run.bind(running.db);
+    const fails = vi.spyOn(running.db, 'run').mockImplementation(async (sql, ...values) => {
+      if (sql.startsWith('UPDATE login_checks SET checked_at')) throw new Error('away');
+      return real(sql, ...values);
+    });
+    await askAgain(owner);
+    fails.mockRestore();
+    expect((await row())!.sealed_token).not.toBe(before!.sealed_token);
+    await askAgain(owner, 32 * 60 * 1000);
+    expect(await isIn(guest)).toBe(true);
+  });
+
+  it('lets nobody in under rules that changed while the service answered, and can be set up again after it was removed', async () => {
+    const { owner, page } = await opened();
+    const guest = await open();
+    guest.idps[1] = owner.own;
+    const answer = await guest.approve(await ask(guest, page), SECOND);
+    const request = owner.own.app.request.bind(owner.own.app);
+    const waits = vi.spyOn(owner.own.app, 'request').mockImplementation(async (...values) => {
+      if (String(values[0]).endsWith('/token')) await owner.call('PUT', path, { ...INPUT, secret: undefined, isOpen: false });
+      return request(...values);
+    });
+    expect((await guest.visit(answer)).status).toBe(502);
+    waits.mockRestore();
+    expect(await people()).toHaveLength(1);
+    expect((await look(owner)).provider).toMatchObject({ state: 'on', isOpen: false });
+    expect((await owner.call('DELETE', path)).status).toBe(204);
+    expect((await owner.call('PUT', path, INPUT)).status).toBe(204);
+    expect((await look(owner)).provider).toMatchObject({ state: 'untested' });
+  });
+
+  it('ends the access of who has left the group, and of a token that is now about somebody else', async () => {
+    const { owner, page } = await opened({ group: 'members' });
+    const { guest } = await arrive(owner, page);
+    owner.own.tampering.claims = { groups: [] };
+    await askAgain(owner);
+    expect(await isIn(guest)).toBe(false);
+    const { guest: again } = await arrive(owner, page);
+    owner.own.tampering.claims = { groups: ['members'], sub: 'somebody else' };
+    await askAgain(owner);
+    expect(await isIn(again)).toBe(false);
+  });
+
+  it('keeps people in for a day while it is down, holds them back after that, and takes them back when it answers', async () => {
+    const { owner, page } = await opened();
+    const { guest } = await arrive(owner, page);
+    owner.own.refreshing.isDown = true;
+    await askAgain(owner, 23 * HOUR);
+    expect(await isIn(guest)).toBe(true);
+    await askAgain(owner, 25 * HOUR);
+    expect([await isIn(guest), await isIn(owner)]).toEqual([false, true]);
+    owner.own.refreshing.isDown = false;
+    await askAgain(owner, 26 * HOUR);
+    expect(await isIn(guest)).toBe(true);
+  });
+
+  it('counts for a day when it gives no refresh token', async () => {
+    const { owner, page } = await opened();
+    owner.own.refreshing.isOn = false;
+    const { guest } = await arrive(owner, page);
+    await askAgain(owner, 23 * HOUR);
+    expect(await isIn(guest)).toBe(true);
+    await askAgain(owner, 25 * HOUR);
+    expect(await isIn(guest)).toBe(false);
+    expect((await arrive(owner, page)).answer.status).toBe(302);
+  });
+
+  it('does not bring back whom an owner has removed, with any login of the same address, until the owner lets them in', async () => {
+    const { owner, page } = await opened();
+    await arrive(owner, page);
+    const id = (await running.db.first<{ user_id: number }>('SELECT user_id FROM logins WHERE email = ?', SECOND))!.user_id;
+    expect((await owner.call('DELETE', `/api/household/people/${id}`)).status).toBeLessThan(300);
+    const back = await arrive(owner, page);
+    expect([back.answer.status, await isIn(back.guest)]).toEqual([403, false]);
+    await running.db.run("UPDATE removed_people SET subject = 'other' WHERE issuer <> 'mailto'");
+    expect((await arrive(owner, page)).answer.status).toBe(403);
+    const removed = '/api/household/removed';
+    expect((await (await arrive(owner, page, STRANGER)).guest.visit(removed)).status).toBe(403);
+    const gone = await read<RemovedPerson[]>(owner.visit(removed));
+    expect(gone).toHaveLength(1);
+    await owner.call('POST', removed, { ...gone[0], at: 1 });
+    expect(await read(owner.visit(removed))).toEqual(gone);
+    expect((await owner.call('POST', removed, gone[0])).status).toBe(204);
+    expect((await arrive(owner, page)).answer.status).toBe(302);
+    expect(await read(owner.visit(removed))).toEqual([]);
+  });
+
+  it('takes back somebody who left by themselves', async () => {
+    const { owner, page } = await opened();
+    const { guest } = await arrive(owner, page);
+    expect((await guest.call('POST', '/api/household', { action: 'leave' })).status).toBe(204);
+    expect((await arrive(owner, page)).answer.status).toBe(302);
+  });
+
+  it('can be the only one of a copy of its own, never Google, and stays closed without the setting', async () => {
+    const env = { PUBLIC_URL: SETTINGS.publicUrl, OIDC_ISSUER: MAIN.issuer, OIDC_CLIENT_ID: MAIN.clientId, OIDC_CLIENT_SECRET: MAIN.clientSecret };
+    const read = (more: Record<string, string>) => readSignInSettings({ ...env, ...more });
+    expect(read({ OIDC_EVERYBODY_JOINS: '1', OIDC_ISSUER: 'https://accounts.google.com/' })).toEqual({ problems: ['OIDC_EVERYBODY_JOINS cannot be used with Google'] });
+    const stranger = async (more: Record<string, string>) => {
+      const found = read(more);
+      if (!('settings' in found)) throw new Error('not expected');
+      const browser = await openBrowser(running, [...found.settings.providers]);
+      browser.tampering.claims = { email_verified: false, groups: ['members'] };
+      return { browser, status: (await browser.signIn(STRANGER)).status };
+    };
+    expect((await stranger({})).status).toBe(403);
+    expect((await stranger({ OIDC_EVERYBODY_JOINS: '1', OIDC_GROUP: 'others' })).status).toBe(403);
+    const { browser, status } = await stranger({ OIDC_EVERYBODY_JOINS: '1', OIDC_GROUP: 'members' });
+    expect(status).toBe(302);
+    expect((await (await browser.visit('/api/session')).json() as Session).households).toMatchObject([{ id: 1, role: 'member' }]);
   });
 });
 

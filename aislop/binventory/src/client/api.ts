@@ -26,7 +26,7 @@ import type {
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER, SUBJECT_HISTORY_HEADER } from '../shared/changes.js';
 import { today, type LotChange, type LotRestock } from '../shared/lots.js';
 import type { AdminOverview, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
-import type { HouseholdSignIn, HouseholdSignInInput } from '../shared/household-sign-in.js';
+import type { HouseholdSignIn, HouseholdSignInInput, RemovedPerson } from '../shared/household-sign-in.js';
 import type { GivenRole, HouseholdChange } from '../shared/households.js';
 import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
@@ -240,6 +240,8 @@ export const api = {
   removePerson: (id: number) => call<void>('DELETE', `/api/household/people/${id}`, undefined, undefined, { requestId: crypto.randomUUID() }),
   invalidCodes: (before: string) => get<InvalidCodes>(`${service()}/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
+  removedPeople: () => get<RemovedPerson[]>('/api/household/removed'),
+  letInAgain: (person: RemovedPerson) => send<void>('POST', '/api/household/removed', person),
   ownSignIn: () => get<HouseholdSignIn | null>('/api/household/sign-in'),
   /** These answer with nothing, or with where to sign in again first. */
   setOwnSignIn: (input: HouseholdSignInInput) => send<{ location: string } | undefined>('PUT', '/api/household/sign-in', input),

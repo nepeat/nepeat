@@ -1,6 +1,6 @@
 import type { Account } from '../shared/types.js';
 import { fail } from './context.js';
-import { setWriter } from './households.js';
+import { addMember, setWriter } from './households.js';
 import { findInvite, holdPerson, problemWith, type InviteProof } from './invites.js';
 import { securityEvent } from './security-events.js';
 import type { FirstUser, Provider } from './settings.js';
@@ -10,6 +10,8 @@ export interface Identity {
   subject: string;
   email: string;
   verified: boolean;
+  groups?: string[];
+  refreshToken?: string | undefined;
 }
 
 interface LoginRow {
@@ -148,12 +150,17 @@ export async function loginFor(db: Queries, issuer: string, identity: Identity, 
 
 export async function resolveSignIn(
   db: Queries, issuer: string, identity: Identity, invite?: InviteProof,
-  start?: (userId: number) => Promise<number>, only: number | null = null,
+  start?: (userId: number) => Promise<number>, only: number | null = null, open?: { household: number; writer: boolean },
 ) {
   const now = Date.now();
   const known = await approvedLogin(db, issuer, identity, now, only);
   // An address that nobody has verified makes no new account. Somebody who is known is not known by it.
-  if (!invite || !(known || identity.verified || only !== null)) return known;
+  if (!invite || !(known || identity.verified || only !== null)) {
+    if (known || !open || invite || await wasRemoved(db, open.household, issuer, identity)) return known;
+    const userId = await createPerson(db, identity, now);
+    await addMember(db, open.household, userId, { writer: open.writer }, now);
+    return { loginId: await createLogin(db, userId, issuer, identity, now, only), userId, household: open.household, joined: true };
+  }
   const current = await findInvite(db, invite.hashes);
   const error = problemWith(current?.id === invite.id ? current : undefined);
   if (error) return known ?? error;
@@ -166,6 +173,8 @@ export async function resolveSignIn(
       userId, invite.id, ...invite.hashes, now,
     );
     if (!accepted) throw fail(409, 'That invite is no longer open.');
+    // Whoever invites somebody whom an owner has removed lets them in again.
+    if (current!.household_id !== null) await forgetRemoval(db, current!.household_id, issuer, identity);
     if (current!.household_id !== null) await setWriter(db, current!.household_id, userId, !current!.is_restricted);
     return current!.household_id ?? start!(userId);
   };
@@ -173,18 +182,27 @@ export async function resolveSignIn(
     if (await db.first('SELECT 1 FROM members WHERE household_id = ? AND user_id = ?', current!.household_id, known.userId)) return known;
     return { ...known, usedInvite: invite.id, household: await join(known.userId) };
   }
+  const userId = await createPerson(db, identity, now);
+  const household = await join(userId);
+  return { loginId: await createLogin(db, userId, issuer, identity, now, only), userId, usedInvite: invite.id, household };
+}
+
+async function createPerson(db: Queries, identity: Identity, now: number): Promise<number> {
   const base = normalizeEmail(identity.email).split('@')[0]!.slice(0, 48) || 'Member';
   for (let suffix = 1; ; suffix++) {
-    const name = suffix === 1 ? base : `${base} ${suffix}`;
     const user = await db.first<{ id: number }>(
-      'INSERT INTO users (name, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id',
-      name, now,
+      'INSERT INTO users (name, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING RETURNING id', suffix === 1 ? base : `${base} ${suffix}`, now,
     );
-    if (!user) continue;
-    const household = await join(user.id);
-    return { loginId: await createLogin(db, user.id, issuer, identity, now, only), userId: user.id, usedInvite: invite.id, household };
+    if (user) return user.id;
   }
 }
+
+/** Also by the address, for somebody who was here with another login. It keeps people out and lets nobody in. */
+const REMOVED = "household_id = ? AND ((issuer = ? AND subject = ?) OR (issuer = 'mailto' AND subject = ?))";
+const wasRemoved = async (db: Queries, household: number, issuer: string, { subject, email }: Identity) =>
+  (await db.first(`SELECT 1 FROM removed_people WHERE ${REMOVED}`, household, issuer, subject, normalizeEmail(email) || '-')) !== undefined;
+const forgetRemoval = (db: Queries, household: number, issuer: string, { subject, email }: Identity) =>
+  db.run(`DELETE FROM removed_people WHERE ${REMOVED}`, household, issuer, subject, normalizeEmail(email) || '-');
 
 export function addLogin(
   db: Database,

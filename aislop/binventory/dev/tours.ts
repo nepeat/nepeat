@@ -930,9 +930,10 @@ export const tours: Record<string, Step[]> = {
       name: `sign-in-${name}`, path: '/account/household',
       async prepare(page) {
         await household(page);
+        await page.route('**/api/household/removed', (route) => route.fulfill({ json: [{ name: 'robin', at: 1 }] }));
         await page.route('**/api/household/sign-in', (route) => route.fulfill({ json: {
           provider: name === 'none' ? null : {
-            name: 'Authentik', issuer: 'https://auth.example.org/application/o/inventory/', clientId: 'inventory',
+            name: 'Authentik', issuer: 'https://auth.example.org/application/o/inventory/', clientId: 'inventory', isOpen: true, group: 'inventory-members', writers: '',
             state: name === 'untested' || name === 'tested' ? name : 'on',
           },
           callback: 'https://inventory.example.com/auth/callback/home/1', page: 'https://inventory.example.com/auth/home/k7m2p9x4q8w3t6bz',

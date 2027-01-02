@@ -11,6 +11,7 @@ import {
 import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
 import { codeHash, inviteKey, isAdmin, lookupHashes } from './invites.js';
+import { endLogin, groupsOf, keepCheck, mayEnter } from './login-checks.js';
 import { limitStrangers } from './limit-calls.js';
 import type { SignInFailure } from './metrics.js';
 import { requestAddress, visitor } from './request-address.js';
@@ -95,6 +96,10 @@ interface Begin {
   again?: boolean;
 }
 
+/** The groups are in `profile`, as with Authentik. A refresh token comes only where the service knows that scope. */
+const scopeFor = ({ isAsked }: Provider, configuration: oidc.Configuration) => ['openid', 'email', ...(isAsked
+  ? ['profile', 'offline_access'].filter((scope) => configuration.serverMetadata().scopes_supported?.includes(scope)) : [])].join(' ');
+
 class OtherPerson extends Error {}
 class TurnedOff extends Error {}
 
@@ -172,9 +177,10 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       invite,
       expiresAt: Date.now() + ATTEMPT_SECONDS * 1000,
     };
-    const target = oidc.buildAuthorizationUrl(await configure(provider), {
+    const configuration = await configure(provider);
+    const target = oidc.buildAuthorizationUrl(configuration, {
       redirect_uri: settings.publicUrl + provider.callback,
-      scope: 'openid email',
+      scope: scopeFor(provider, configuration),
       state: attempt.state,
       nonce: attempt.nonce,
       code_challenge: await oidc.calculatePKCECodeChallenge(attempt.verifier),
@@ -209,6 +215,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     return {
       subject: claims.sub, email, verified: (provider.trustEmails === true || about['email_verified'] === true) && email !== '',
       // A service that still knew the browser did not ask for anything, so that is no fresh sign-in, and nor is one that says nothing.
+      ...(provider.isAsked && { groups: await groupsOf(provider, configuration, { claims, token: tokens.access_token }), refreshToken: tokens.refresh_token }),
       ...(provider.key !== GOOGLE && { signedInAt: Math.min(Date.now(), (claims.auth_time ?? 0) * 1000) }),
     };
   };
@@ -224,6 +231,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       return refuseLogin(c, 403, 'It took too long. Start again from your account page.');
     }
     const own = householdOf(provider);
+    if (!mayEnter(provider, identity)) return refuseLogin(c, 403, `You are not in the group ${provider.memberGroup}.`);
     if (own && attempt.test) {
       const isSame = await db.transaction((tx) => inHousehold(own.household, async () => await isAdmin(tx, session.userId) && passTest(tx, own)));
       if (!isSame) return refuseLogin(c, 409, 'The settings changed in the meantime. Test them again.');
@@ -301,13 +309,23 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     if (home && !allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new spaces are off.');
     const own = householdOf(provider);
     const before = own && await readSession(c, db, providers);
+    const open = provider.opens === undefined ? undefined
+      : { household: provider.opens, writer: provider.writerGroup !== undefined && identity.groups!.includes(provider.writerGroup) };
     const complete = () => db.transaction(async (tx) => {
+      if (!mayEnter(provider, identity)) {
+        const known = await tx.first<{ id: number }>('SELECT id FROM logins WHERE issuer = ? AND subject = ?', provider.key, identity.subject);
+        if (known) await endLogin(tx, known.id);
+        return null;
+      }
       const result = await resolveSignIn(tx, provider.key, identity, proof,
-        home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)), own?.household ?? null);
+        home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)), own?.household ?? null, open);
       if (before && result && typeof result !== 'string' && result.userId !== before.userId) throw new OtherPerson();
       // It could have been turned off or changed while it answered, which has ended only the sessions of that time.
       if (own && !await stillOpen(tx, own)) throw new TurnedOff();
-      if (result && typeof result !== 'string') await startSession(c, tx, result.loginId, identity.signedInAt);
+      if (result && typeof result !== 'string') {
+        await keepCheck(tx, provider, result.loginId, identity.refreshToken);
+        await startSession(c, tx, result.loginId, identity.signedInAt);
+      }
       return result;
     });
     let login: Awaited<ReturnType<typeof complete>>;
@@ -343,7 +361,8 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
         },
       });
     }
-    if ('usedInvite' in login) securityEvent(login.userId, { event: 'invite-used', invite: login.usedInvite });
+    if ('usedInvite' in login) securityEvent(login.userId, { event: 'invite-used', invite: login.usedInvite as number });
+    if ('joined' in login) securityEvent(login.userId, { event: 'joined', household: login.household as number });
     if ('added' in login) securityEvent(login.userId, { event: 'login-added' });
     securityEvent(login.userId, { event: 'signed-in' });
     if ('household' in login && login.household) {
