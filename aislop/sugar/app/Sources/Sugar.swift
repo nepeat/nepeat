@@ -42,7 +42,7 @@ extension View {
       .task(id: "\(model.revision)-\(phase)") {
         while phase == .active && !Task.isCancelled {
           await model.refresh()
-          try? await Task.sleep(for: .seconds(model.demo ? 10 : 30))
+          try? await Task.sleep(for: .seconds(model.demo ? 10 : model.polling.delay))
         }
       }
     }
@@ -79,6 +79,9 @@ struct Dashboard: View {
             }.bold()
           }.panel()
         }
+        if let sensor = model.sensor, model.latest == nil {
+          Label(sensor.phase(at: model.now).title, systemImage: "clock").panel()
+        }
         if model.summary != nil || model.latest != nil {
           VStack(alignment: .leading, spacing: 18) {
             HStack {
@@ -97,7 +100,7 @@ struct Dashboard: View {
               }
             }.font(.caption.bold()).foregroundStyle(Color.quiet)
             HStack(spacing: 13) {
-              Text(model.latest.map { String($0.valueMgdl) } ?? "—")
+              Text(model.latest?.displayValue ?? "—")
                 .font(.system(size: 78, weight: .semibold, design: .rounded)).tracking(-3)
                 .minimumScaleFactor(0.5).lineLimit(1).contentTransition(.numericText())
               VStack(alignment: .leading, spacing: 4) {
@@ -208,7 +211,7 @@ struct Graph: View {
               position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
             ) {
               Text(
-                "\(selected.valueMgdl) · \(selected.date.formatted(date: .abbreviated, time: .shortened))"
+                "\(selected.displayValue) · \(selected.date.formatted(date: .abbreviated, time: .shortened))"
               )
               .font(.caption.bold()).padding(6).background(Color.surface, in: Capsule())
             }

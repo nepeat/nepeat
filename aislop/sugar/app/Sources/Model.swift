@@ -1,5 +1,6 @@
 import HealthKit
 import SwiftUI
+import UserNotifications
 
 @MainActor @Observable final class Model {
   var server = Server.load()
@@ -26,6 +27,37 @@ import SwiftUI
   private var saved: Set<String> = []
   var healthStatus = "Not connected"
   var authorized = false
+  var polling = PollSchedule()
+  var reminderStatus: String?
+  var ending = false
+
+  func scheduleReminder(for sensor: Sensor) async {
+    guard !demo else { return }
+    let center = UNUserNotificationCenter.current()
+    do {
+      guard try await center.requestAuthorization(options: [.alert]),
+        let reminder = sensor.reminder(at: .now)
+      else {
+        throw Problem("Check notification permission and the estimated end date.")
+      }
+      try await center.add(reminder)
+      reminderStatus = "Reminder set for \(sensor.endDate.formatted())."
+    } catch { reminderStatus = error.localizedDescription }
+  }
+
+  func markEnded(_ sensor: Sensor) async {
+    guard !demo, let server, !ending else { return }
+    ending = true
+    defer { ending = false }
+    do {
+      let updated = try await API(server: server).end(sensor.serial)
+      guard updated.state == "ended" else { throw Problem("The server did not end this sensor.") }
+      UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
+        sensor.reminderID
+      ])
+      reset()
+    } catch { self.error = error.localizedDescription }
+  }
 
   var trend: (String, String)? {
     guard let latest,
@@ -47,6 +79,8 @@ import SwiftUI
     points = []
     latest = nil
     error = nil
+    reminderStatus = nil
+    polling = PollSchedule()
     if clearSensors {
       sensors = []
       selected = ""
@@ -67,11 +101,14 @@ import SwiftUI
       if demo {
         sensors = [
           Sensor(
-            serial: "SG-2048", label: "Daily sensor", activationTime: timestamp - 1_209_600,
+            serial: "SG-2048", label: "Daily sensor", activationTime: timestamp - 604_800,
             state: "active", lastReadingAt: timestamp),
           Sensor(
             serial: "SG-1024", label: "Previous sensor", activationTime: timestamp - 2_419_200,
             state: "ended", lastReadingAt: timestamp - 1_209_600),
+          Sensor(
+            serial: "SG-4096", label: "New sensor", activationTime: timestamp - 900,
+            state: "active", lastReadingAt: nil),
         ]
         if selected.isEmpty { selected = sensors[0].id }
         healthStatus = "Demo • No writes"
@@ -91,6 +128,11 @@ import SwiftUI
         let list = try await api.sensors()
         guard id == request else { return }
         sensors = list
+        let ended = list.filter { $0.state == "ended" }.map(\.reminderID)
+        if !ended.isEmpty {
+          UNUserNotificationCenter.current().removePendingNotificationRequests(
+            withIdentifiers: ended)
+        }
         if sensor == nil {
           selected = list.first(where: { $0.state == "active" })?.id ?? list.first?.id ?? ""
           latest = nil
@@ -98,6 +140,7 @@ import SwiftUI
           points = []
         }
         guard !selected.isEmpty else {
+          polling.record(success: true)
           error = nil
           return
         }
@@ -107,11 +150,17 @@ import SwiftUI
         async let live = api.latest(serial)
         (result, current) = try await (graph, live)
       }
-      guard request == id else { return }
+      guard request == id, let sensor else { return }
+      polling.record(success: true)
       now = timestamp
-      summary = result
-      latest = current
-      points = result.points(window: window, now: timestamp)
+      let display = demo ? result : sensor.filtered(result, at: timestamp)
+      summary = display
+      if case .active = sensor.phase(at: timestamp) {
+        latest = current.flatMap { demo || sensor.accepts($0, at: timestamp) ? $0 : nil }
+      } else {
+        latest = nil
+      }
+      points = display.points(window: window, now: timestamp)
       error = nil
       if !demo, authorized, let server {
         do {
@@ -119,10 +168,10 @@ import SwiftUI
             window == .fortnight
             ? result : try await API(server: server).summary(selected, .fortnight)
           guard request == id else { return }
-          let fresh = Reading.unique(all.readings + [current].compactMap { $0 }).filter {
-            $0.sensorSerial == selected && $0.valueMgdl > 0 && $0.measuredAt <= timestamp
-              && !saved.contains($0.id)
-          }
+          let fresh = Reading.unique(
+            (all.readings + [current].compactMap { $0 }).filter {
+              sensor.accepts($0, at: timestamp) && !saved.contains($0.id)
+            })
           for start in stride(from: 0, to: fresh.count, by: 500) {
             let batch = fresh[start..<min(start + 500, fresh.count)]
             try await health.save(batch.map(\.sample))
@@ -135,7 +184,10 @@ import SwiftUI
         }
       }
     } catch {
-      if request == id && !Task.isCancelled { self.error = error.localizedDescription }
+      if request == id && !Task.isCancelled {
+        polling.record(success: false)
+        self.error = error.localizedDescription
+      }
     }
   }
 

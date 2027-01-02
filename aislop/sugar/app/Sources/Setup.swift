@@ -3,6 +3,7 @@ import SwiftUI
 struct Sensors: View {
   @Bindable var model: Model
   @State private var adding = ProcessInfo.processInfo.environment["SUGAR_ADD"] != nil
+  @State private var ending: Sensor?
   var body: some View {
     NavigationStack {
       ScrollView {
@@ -33,25 +34,54 @@ struct Sensors: View {
                 }
                 Divider()
                 HStack {
-                  Text(sensor.state.capitalized).bold().foregroundStyle(
+                  Text(sensor.phase(at: model.now).title).bold().foregroundStyle(
                     sensor.state == "active" ? Color.leaf : Color.quiet)
                   Spacer()
                   Text(
                     "Started \(Date(timeIntervalSince1970: Double(sensor.activationTime)).formatted(date: .abbreviated, time: .omitted))"
                   )
                 }.font(.subheadline).foregroundStyle(Color.quiet)
+                if sensor.state == "active" {
+                  Text("Estimated end: \(sensor.endDate.formatted())").font(.footnote)
+                    .foregroundStyle(Color.quiet)
+                }
+                if let last = sensor.lastReadingAt {
+                  Text("Last reading: \(Date(timeIntervalSince1970: Double(last)).formatted())")
+                    .font(.footnote)
+                }
               }.panel()
             }
           }
-          Button {
-            adding = true
-          } label: {
-            Label("Add sensor", systemImage: "plus").bold().frame(maxWidth: .infinity).padding()
-              .foregroundStyle(.black).background(Color.gold, in: Capsule())
+          if let sensor = model.sensor, !model.demo, sensor.state == "active" {
+            VStack(alignment: .leading, spacing: 14) {
+              Text(sensor.title).font(.headline)
+              if sensor.endDate > Date() {
+                Button("Remind me at estimated end") {
+                  Task { await model.scheduleReminder(for: sensor) }
+                }
+              }
+              if let status = model.reminderStatus { Text(status).font(.footnote) }
+              Button("Mark sensor ended", role: .destructive) { ending = sensor }.disabled(
+                model.ending)
+            }.panel()
           }
         }.padding()
       }.background(Color.ground).navigationTitle("Sensors").refreshable { await model.refresh() }
+        .toolbar {
+          Button { adding = true } label: { Label("Add sensor", systemImage: "plus") }
+        }
         .sheet(isPresented: $adding) { AddSensor(model: model) }
+        .confirmationDialog(
+          "Mark this sensor ended on the server?",
+          isPresented: Binding(
+            get: { ending != nil }, set: { if !$0 { ending = nil } }), presenting: ending
+        ) { sensor in
+          Button("End \(sensor.title)", role: .destructive) {
+            Task { await model.markEnded(sensor) }
+          }
+        } message: { _ in
+          Text("Existing readings are kept. This does not stop the physical sensor.")
+        }
     }
   }
 }
@@ -66,6 +96,9 @@ struct AddSensor: View {
   var body: some View {
     NavigationStack {
       Form {
+        Text(
+          "Activate a new sensor in its manufacturer’s app first. Registration only adds a server record; it doesn’t pair or take over a sensor."
+        )
         if model.demo || model.server == nil {
           Text("Preview only. Connect a server in Settings to register a sensor.")
         }

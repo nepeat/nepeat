@@ -1,9 +1,60 @@
 import HealthKit
+import UserNotifications
 import XCTest
 
 @testable import Sugar
 
 final class SugarTests: XCTestCase {
+  func testWearBoundariesAndReminder() throws {
+    let sensor = Sensor(
+      serial: "A", label: nil, activationTime: 0, state: "active", lastReadingAt: nil,
+      warmupMinutes: 0)
+    XCTAssertEqual(sensor.phase(at: -1), .pending)
+    XCTAssertEqual(sensor.phase(at: 3599), .warming(1))
+    XCTAssertEqual(sensor.phase(at: 3600), .active(20100))
+    XCTAssertEqual(sensor.phase(at: 1_209_599), .active(1))
+    XCTAssertEqual(sensor.phase(at: 1_209_600), .expired)
+    XCTAssertNil(sensor.reminder(at: sensor.endDate))
+    let request = try XCTUnwrap(sensor.reminder(at: sensor.endDate.addingTimeInterval(-90)))
+    XCTAssertEqual(request.identifier, sensor.reminderID)
+    XCTAssertEqual((request.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval, 90)
+    let ended = Sensor(
+      serial: "A", label: nil, activationTime: 0, state: "ended", lastReadingAt: nil)
+    XCTAssertEqual(ended.phase(at: 1), .ended)
+    XCTAssertNil(ended.reminder(at: Date(timeIntervalSince1970: 1)))
+  }
+
+  func testWarmupSuppressionAcrossKinds() {
+    let sensor = Sensor(
+      serial: "A", label: nil, activationTime: 0, state: "active", lastReadingAt: nil,
+      warmupMinutes: 10, wearDurationDays: 1)
+    let rows = ["clinical", "historic", "realtime"].flatMap { kind in
+      [9, 10, 1439, 1440].map { minute in
+        Reading(
+          sensorSerial: "A", valueMgdl: minute == 9 ? 200 : 100, measuredAt: minute * 60,
+          kind: kind, lifeCount: minute)
+      }
+    }
+    let filtered = sensor.filtered(
+      Summary(min: 100, max: 200, avg: 125, count: rows.count, readings: rows), at: 86400)
+    XCTAssertEqual(filtered.readings.map(\.lifeCount), [10, 1439])
+    XCTAssertEqual(filtered.readings.map(\.kind), ["realtime", "realtime"])
+    XCTAssertEqual(filtered.max, 100)
+    XCTAssertEqual(filtered.avg, 100)
+    XCTAssertFalse(sensor.accepts(point, at: 599))
+  }
+
+  func testServerRetry() {
+    var poll = PollSchedule()
+    for delay in [3, 6, 12, 24, 48, 60, 60] {
+      poll.record(success: false)
+      XCTAssertEqual(poll.delay, delay)
+    }
+    poll.record(success: true)
+    XCTAssertEqual(poll.delay, 30)
+    poll.record(success: false)
+    XCTAssertEqual(poll.delay, 3)
+  }
   let point = Reading(
     sensorSerial: "A", valueMgdl: 99, measuredAt: 600, kind: "realtime", lifeCount: 10)
 
@@ -53,10 +104,12 @@ final class SugarTests: XCTestCase {
       serial: "A", accountID: "test", kAuth: String(repeating: "0", count: 32),
       blePin: String(repeating: "0", count: 8), activationTime: 600)
     let sensor = try await api.add(input)
+    let ended = try await api.end("A")
+    XCTAssertEqual(ended.state, "ended")
     XCTAssertEqual(sensor.serial, "A")
     let encoded =
       try JSONSerialization.jsonObject(with: JSONEncoder().encode(input)) as? [String: Any]
-    XCTAssertEqual(encoded?["lingoId"] as? String, "test")
+    XCTAssertEqual(encoded?["accountId"] as? String, "test")
     do {
       _ = try await api.sensors()
       XCTFail()
@@ -74,6 +127,9 @@ final class Stub: URLProtocol {
     let json: String
     var status = 200
     switch url.path {
+    case "/v1/sensors/A":
+      XCTAssertEqual(request.httpMethod, "PATCH")
+      json = #"{"serial":"A","state":"ended","activationTime":600}"#
     case "/v1/readings/summary":
       let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
       XCTAssertTrue(items.contains(URLQueryItem(name: "sensor", value: "A&B")))

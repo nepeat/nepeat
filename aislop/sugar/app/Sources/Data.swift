@@ -25,6 +25,8 @@ struct Sensor: Codable, Identifiable {
   let activationTime: Int
   let state: String
   let lastReadingAt: Int?
+  var warmupMinutes: Int?
+  var wearDurationDays: Int?
   var id: String { serial }
   var title: String { label.flatMap { $0.isEmpty ? nil : $0 } ?? serial }
 }
@@ -33,7 +35,7 @@ struct Enrollment: Encodable {
   var serial = "", accountID = "", kAuth = "", blePin = "", label = ""
   enum CodingKeys: String, CodingKey {
     case serial
-    case accountID = "lingoId"
+    case accountID = "accountId"
     case kAuth, blePin, label, activationTime
   }
   var activationTime = Int(Date().timeIntervalSince1970)
@@ -46,7 +48,8 @@ struct Enrollment: Encodable {
 
 struct Reading: Codable, Identifiable {
   let sensorSerial: String
-  let valueMgdl: Int
+  let valueMgdl: Double
+  var displayValue: String { valueMgdl.formatted(.number.precision(.fractionLength(0...1))) }
   let measuredAt: Int
   let kind: String
   let lifeCount: Int
@@ -97,7 +100,7 @@ struct Summary: Decodable {
       let wave = 11 * sin(t / 26) - 6 * sin(t / 10) + 2 * cos(t / 3.8)
       let bump = 37 * pow(Swift.max(0, sin((t - 37) / 33)), 4)
       return Reading(
-        sensorSerial: "SG-2048", valueMgdl: Int((102 + wave + bump).rounded()),
+        sensorSerial: "SG-2048", valueMgdl: (102 + wave + bump).rounded(),
         measuredAt: now - minute * 60, kind: "realtime", lifeCount: 20160 - minute)
     }
     let values = data.map { Double($0.valueMgdl) }
@@ -181,7 +184,9 @@ struct API {
   }()
   var session: URLSession = API.transport
 
-  func call<T: Decodable>(_ path: String, query: [String: String] = [:], body: Data? = nil)
+  func call<T: Decodable>(
+    _ path: String, query: [String: String] = [:], body: Data? = nil, method: String? = nil
+  )
     async throws -> T
   {
     guard let base = server.base else {
@@ -192,7 +197,7 @@ struct API {
     var request = URLRequest(
       url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
     request.setValue("Bearer \(server.token)", forHTTPHeaderField: "Authorization")
-    request.httpMethod = body == nil ? "GET" : "POST"
+    request.httpMethod = method ?? (body == nil ? "GET" : "POST")
     request.httpBody = body
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     let (data, response) = try await session.data(for: request)
@@ -209,6 +214,12 @@ struct API {
   func add(_ input: Enrollment) async throws -> Sensor {
     guard input.valid else { throw Problem("Check the sensor details.") }
     return try await call("sensors", body: JSONEncoder().encode(input))
+  }
+  func end(_ serial: String) async throws -> Sensor {
+    guard !serial.isEmpty, serial.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) })
+    else { throw Problem("Unsupported sensor serial.") }
+    return try await call(
+      "sensors/\(serial)", body: JSONEncoder().encode(["state": "ended"]), method: "PATCH")
   }
   func summary(_ serial: String, _ window: Window) async throws -> Summary {
     try await call("readings/summary", query: ["sensor": serial, "window": window.rawValue])
