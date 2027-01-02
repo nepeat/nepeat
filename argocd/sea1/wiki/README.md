@@ -101,6 +101,10 @@ a temporary Cilium `ingressDeny` from `all` selecting `app: wiki-gate`.
 
 ## Backup, restore and rollback
 
+The [nightly encrypted backup](doku/backup/README.md) runs in a separate
+Kata CronJob. Use its recovery procedure for off-site copies. For a local
+maintenance backup, use the steps below.
+
 Ceph replication is not a backup. Argo retains `dokuwiki` on prune/delete,
 but deleting the claim manually can destroy the volume. For a consistent
 backup fence the gateway, let requests drain and stream the full data tree:

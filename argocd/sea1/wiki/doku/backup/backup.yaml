@@ -1,0 +1,117 @@
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: dokuwiki-backup
+spec:
+  vaultAuthRef: wiki
+  type: kv-v2
+  mount: secret
+  path: app/dokuwiki/backup
+  destination:
+    create: true
+    name: dokuwiki-backup
+    transformation: {excludeRaw: true}
+  refreshAfter: 1m
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: dokuwiki-crypt
+spec:
+  vaultAuthRef: wiki
+  type: kv-v2
+  mount: secret
+  path: app/dokuwiki/crypt
+  destination:
+    create: true
+    name: dokuwiki-crypt
+    transformation: {excludeRaw: true}
+  refreshAfter: 1m
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dokuwiki-backup
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app: dokuwiki-backup
+  ingressDeny:
+    - fromEntities: [all]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*.r2.cloudflarestorage.com"
+    - toFQDNs:
+        - matchPattern: "*.r2.cloudflarestorage.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dokuwiki-backup
+spec:
+  schedule: "37 5 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels:
+            app: dokuwiki-backup
+        spec:
+          runtimeClassName: kata
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          dnsConfig:
+            options:
+              - {name: ndots, value: "1"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: backup
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: [sh, /tools/backup.sh, backup]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              envFrom:
+                - secretRef: {name: dokuwiki-backup}
+                - secretRef: {name: dokuwiki-crypt}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {cpu: "1", memory: 384Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools, readOnly: true}
+                - {name: data, mountPath: /data, readOnly: true}
+          volumes:
+            - name: tools
+              configMap: {name: dokuwiki-backup-tools}
+            - name: data
+              persistentVolumeClaim:
+                claimName: dokuwiki
+                readOnly: true
