@@ -492,6 +492,11 @@ pub(crate) fn printed_date(from: &ToTag) -> Option<Guess> {
     Some(found(Field::Date, date.to_string(), sure, Some(place)))
 }
 
+/// Every day on the paper that can be the one on which it was made.
+pub(crate) fn possible_dates(from: &ToTag) -> Vec<crate::date::Date> {
+    dates::possible(&Paper::new(from))
+}
+
 pub(crate) fn tag(from: &ToTag) -> (Vec<Guess>, Option<Bill>, Option<crate::wire::Paystub>) {
     let paper = Paper::new(from);
     if let Some((guesses, stub)) = pay_slip::read(&paper) {

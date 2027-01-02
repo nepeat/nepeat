@@ -671,6 +671,11 @@ header = \"Authorization: Bearer abc\"
             .unwrap()
             .contains("papers.example")
     );
+    assert!(
+        fs::read_to_string(desk.path("arguments"))
+            .unwrap()
+            .contains("--form-string emailed=2024-03-05T10:00:00+00:00")
+    );
     assert!(!send("upload-2", "https://papers.example/u/abc").status.success());
     desk.run(&["settle", &document, "77"]);
     desk.run(&["decide"]);

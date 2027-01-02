@@ -84,7 +84,8 @@ The papers MCP gives a single-use address for each file. For each document of `n
 `printf 'ADDRESS\nAuthorization: Bearer TOKEN' | mailreceipts send DOCUMENT UPLOAD`, wait until `upload_status` is done
 and note its paper with `mailreceipts settle DOCUMENT PAPER`. `mailreceipts filed` lists uploads that are still `sending`
 after a break: ask `upload_status` about them first, and use `settle DOCUMENT` without a paper only if nothing arrived.
-Papers keeps an identical file once in any case.
+Papers keeps an identical file once in any case. `send` also passes on when the message was sent, as `emailed`. Papers uses
+that day for a paper without a date. For a forwarded message it is the day it was forwarded.
 
 `prepare` starts many Chrome processes. On a shared machine give it a unit of its own, because Chrome fails in odd ways
 when the processes of a session run out:

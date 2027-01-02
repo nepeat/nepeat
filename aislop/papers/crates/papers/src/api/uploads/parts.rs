@@ -3,7 +3,7 @@
 
 use super::{
     super::{Failure, GONE, Home, INVALID, MAX_UPLOAD_BYTES, Result, UNAVAILABLE, photos},
-    File, Sender, Stored, enter, photo_error,
+    File, Sender, Stored, enter, note_email, photo_error,
 };
 use crate::{
     files::{Files, sha256},
@@ -11,6 +11,7 @@ use crate::{
     records::Trouble,
 };
 use axum::{Json, body::Bytes, http::StatusCode};
+use chrono::NaiveDate;
 use job_queue::Queue;
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
@@ -74,7 +75,13 @@ impl Form {
 
     /// Keeps these photos. With the last of them the paper is asked for. The same ones may come again, and an upload that
     /// is complete already stays as it is, because the answer can have been lost.
-    pub(super) async fn take(self, home: &Home, photos: Vec<File>, sender: &Sender) -> Result<String> {
+    pub(super) async fn take(
+        self,
+        home: &Home,
+        photos: Vec<File>,
+        sender: &Sender,
+        emailed: Option<NaiveDate>,
+    ) -> Result<String> {
         let more = self.more.unwrap_or(false);
         let kind = if self.is_long == Some(true) { JOIN } else { LETTER };
         let first = self.first.unwrap_or(1);
@@ -122,6 +129,13 @@ impl Form {
                 .await?
             }
         };
+        if emailed.is_some() {
+            sqlx::query("UPDATE uploads SET emailed=$2 WHERE job=$1")
+                .bind(&job)
+                .bind(emailed)
+                .execute(&mut *tx)
+                .await?;
+        }
         let earlier: Vec<(i32, String, i64)> =
             sqlx::query_as("SELECT number,sha256,bytes FROM upload_photos WHERE job=$1 ORDER BY number")
                 .bind(&job)
@@ -326,8 +340,8 @@ pub(crate) async fn make(
         name: name.into(),
         media,
     };
-    let (home, through): (String, Option<String>) =
-        sqlx::query_as("UPDATE uploads SET joined=$2 WHERE job=$1 RETURNING home,through")
+    let (home, through, emailed): (String, Option<String>, Option<NaiveDate>) =
+        sqlx::query_as("UPDATE uploads SET joined=$2 WHERE job=$1 RETURNING home,through,emailed")
             .bind(job)
             .bind(reader.is_some().then_some(joined))
             .fetch_one(&mut *tx)
@@ -342,6 +356,7 @@ pub(crate) async fn make(
                 Trouble::Failed(failure.1.into())
             }
         })?;
+    note_email(&mut tx, filing, emailed).await?;
     sqlx::query("INSERT INTO upload_parts(job,position,filing_id,already_here) VALUES($1,0,$2,$3)")
         .bind(job)
         .bind(filing)

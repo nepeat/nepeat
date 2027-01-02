@@ -27,7 +27,7 @@ pub(crate) use compare::page as plain_page;
 pub(crate) use haiku::second::facts as second_facts;
 #[cfg(test)]
 pub(crate) use rules::{pay_slip::merge as merge_pay_slip, printed_date};
-pub(crate) use rules::{printed_number, tag};
+pub(crate) use rules::{possible_dates, printed_number, tag};
 
 pub fn about() -> About {
     About {

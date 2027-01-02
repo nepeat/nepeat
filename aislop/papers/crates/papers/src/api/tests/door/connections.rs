@@ -252,6 +252,7 @@ async fn a_list_places_undated_papers_by_their_upload_and_does_not_call_that_the
             .await
             .unwrap();
     }
+    let pool = papers.pool.clone();
     let visitor = papers.start();
     let session = visitor.sign_in().await;
     let access = visitor.connect(&session).await.1.access;
@@ -277,6 +278,17 @@ async fn a_list_places_undated_papers_by_their_upload_and_does_not_call_that_the
     assert!(days.is_sorted_by(|a, b| a >= b), "{days:?}");
     let some = list(json!({"from":"2023-04-05","to":"2023-04-06"})).await;
     assert_eq!(some["total"], 4);
+    sqlx::raw_sql("INSERT INTO email_days(filing_id,day) VALUES(1,'2022-12-03'),(2,'2022-12-03')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let some = list(json!({"to":"2022-12-31"})).await;
+    assert_eq!(some["total"], 1);
+    let paper = &some["papers"][0];
+    assert_eq!(
+        (&paper["id"], &paper["emailed"], paper.get("date")),
+        (&json!("1"), &json!("2022-12-03"), None)
+    );
 }
 
 #[tokio::test]

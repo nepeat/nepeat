@@ -1,7 +1,6 @@
-use super::{Home, Match};
+use super::{Home, Match, catalog::Came};
 use crate::date::Date;
 use crate::wire::Hints;
-use chrono::NaiveDate;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -18,7 +17,7 @@ impl Hints {
         &self,
         home: &Home,
         matches: &HashMap<i64, Match>,
-        added: &HashMap<i64, NaiveDate>,
+        came: &HashMap<i64, Came>,
     ) -> sqlx::Result<HashMap<i64, f64>> {
         let mut tx = super::search_transaction(home).await?;
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
@@ -30,7 +29,7 @@ impl Hints {
         .await?;
         tx.commit().await?;
         let mut boosts = HashMap::new();
-        let mut undated = added.clone();
+        let mut undated = came.clone();
         for (id, field, value) in rows.into_iter().filter(|(id, ..)| matches.contains_key(id)) {
             if field == "date" {
                 undated.remove(&id);
@@ -49,8 +48,8 @@ impl Hints {
             }
         }
         if self.timed() {
-            for (id, day) in undated {
-                if matches.contains_key(&id) && self.within(day.into()) {
+            for (id, came) in undated {
+                if matches.contains_key(&id) && self.within(came.day().into()) {
                     *boosts.entry(id).or_insert(1.) *= 1.7;
                 }
             }

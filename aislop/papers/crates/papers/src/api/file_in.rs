@@ -11,7 +11,8 @@ use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use tower::ServiceExt;
 
-/// Sends files as the screens do, and each one only when the one before is read and tagged.
+/// Sends files as the screens do, and each one only when the one before is read and tagged. `--emailed WHEN` is about the one
+/// file behind it.
 pub async fn file_in(files: &[&str]) -> Result<()> {
     send(Home::open().await?, files, Duration::from_secs(1)).await
 }
@@ -21,14 +22,25 @@ pub(super) async fn send(mut home: Home, files: &[&str], pause: Duration) -> Res
     home.local = true;
     let api = routes(home, Arc::new(Semaphore::new(uploads::AT_ONCE))).layer(axum::Extension(uploads::FileIn));
     let mut left = 0;
-    for (number, file) in (1..).zip(files) {
+    let mut all = vec![];
+    let mut given = files.iter();
+    while let Some(&one) = given.next() {
+        all.push(if one == "--emailed" {
+            let when = given.next().context("--emailed without a day")?;
+            (*given.next().context("--emailed without a file")?, Some(*when))
+        } else {
+            (one, None)
+        });
+    }
+    let files = all;
+    for (number, &(file, emailed)) in (1..).zip(&files) {
         // The log can be read by more people than the papers, so names stay out of it.
         let at = format!("{number}/{}", files.len());
         let content = tokio::fs::read(file)
             .await
             .with_context(|| format!("{at}: reading the file"))?;
         let hash = sha256(&content);
-        let mut upload = answer(&api, form(file, &hash, &content)?).await?;
+        let mut upload = answer(&api, form(file, emailed, &hash, &content)?).await?;
         while let Some("waiting" | "reading") = upload["state"].as_str() {
             tokio::time::sleep(pause).await;
             let job = upload["job"].as_str().context("an upload without a number")?;
@@ -47,7 +59,7 @@ pub(super) async fn send(mut home: Home, files: &[&str], pause: Duration) -> Res
     Ok(())
 }
 
-fn form(file: &str, hash: &str, content: &[u8]) -> Result<Request<Body>> {
+fn form(file: &str, emailed: Option<&str>, hash: &str, content: &[u8]) -> Result<Request<Body>> {
     let name = filename(
         Path::new(file)
             .file_name()
@@ -55,7 +67,11 @@ fn form(file: &str, hash: &str, content: &[u8]) -> Result<Request<Body>> {
             .context("a file without a name")?,
     );
     // No file has its own hash in it, so that can stand between the parts.
-    let head = format!("--{hash}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n");
+    let emailed = emailed.map_or_else(String::new, |when| {
+        format!("--{hash}\r\nContent-Disposition: form-data; name=\"emailed\"\r\n\r\n{when}\r\n")
+    });
+    let head =
+        format!("{emailed}--{hash}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n");
     let body = [head.as_bytes(), content, format!("\r\n--{hash}--\r\n").as_bytes()].concat();
     Ok(Request::post("/uploads")
         .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={hash}"))

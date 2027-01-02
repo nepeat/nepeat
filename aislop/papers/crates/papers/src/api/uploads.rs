@@ -7,6 +7,7 @@ use axum::{
     middleware::Next,
     response::Response,
 };
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
 use sign_in::{Connection, SignedIn};
 use sqlx::{FromRow, PgConnection};
@@ -198,18 +199,57 @@ pub(super) async fn upload(
     Ok((StatusCode::ACCEPTED, status(State(home), Path(job), file_in).await?))
 }
 
+/// The day at home when an email was sent, from a day or from a time with its zone.
+pub(super) async fn sent_on(home: &Home, when: &str) -> Result<NaiveDate> {
+    const WRONG: Failure = Failure(
+        StatusCode::BAD_REQUEST,
+        "emailed is the day an email was sent, or the time with its zone",
+    );
+    let day = match when.parse::<NaiveDate>() {
+        Ok(day) if when.len() == 10 => day,
+        _ => {
+            let time = DateTime::parse_from_rfc3339(when).map_err(|_| WRONG)?.to_utc();
+            sqlx::query_scalar("SELECT ($1::timestamptz AT TIME ZONE $2)::date")
+                .bind::<DateTime<Utc>>(time)
+                .bind(&home.zone)
+                .fetch_one(&home.pool)
+                .await?
+        }
+    };
+    let known = NaiveDate::from_ymd_opt(1971, 1, 1).is_some_and(|first| first <= day) && day <= home.today().await?;
+    known.then_some(day).ok_or(WRONG)
+}
+
+/// The same file can come in several emails. The first of them is the nearest to what the paper is about.
+async fn note_email(db: &mut PgConnection, filing: i64, day: Option<NaiveDate>) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO email_days(filing_id,day) SELECT $1,$2 WHERE $2 IS NOT NULL
+         ON CONFLICT(filing_id) DO UPDATE SET day=excluded.day,batch=NULL WHERE excluded.day<=email_days.day",
+    )
+    .bind(filing)
+    .bind(day)
+    .execute(db)
+    .await
+    .map(drop)
+}
+
 /// Keeps what is in the form and returns the number of the upload.
 pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
     let mut files: Vec<Input> = vec![];
     let mut photos = 0;
     let mut starts: Option<Vec<usize>> = None;
     let mut parts = parts::Form::default();
+    let mut emailed = None;
     while let Some(part) = form.next_field().await.map_err(multipart_error)? {
         if let Some(name @ ("long_page" | "job" | "more" | "first")) = part.name()
             && part.file_name().is_none()
         {
             let name = name.to_owned();
             parts.set(&name, &part.text().await.map_err(multipart_error)?)?;
+            continue;
+        }
+        if part.name() == Some("emailed") && emailed.is_none() && part.file_name().is_none() {
+            emailed = Some(sent_on(home, &part.text().await.map_err(multipart_error)?).await?);
             continue;
         }
         if part.name() == Some("starts") && starts.is_none() && part.file_name().is_none() {
@@ -250,7 +290,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
             return Err(INVALID);
         }
         let photos = files.into_iter().map(Input::original).collect();
-        return parts.take(home, photos, sender).await;
+        return parts.take(home, photos, sender, emailed).await;
     }
     if files.is_empty()
         || starts.windows(2).any(|w| w[0] >= w[1])
@@ -314,11 +354,12 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
         _ => (None, None),
     };
     let job: String = sqlx::query_scalar(
-        "INSERT INTO uploads(job,home,through) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3) RETURNING job",
+        "INSERT INTO uploads(job,home,through,emailed) VALUES(coalesce($1,gen_random_uuid()::text),$2,$3,$4) RETURNING job",
     )
     .bind(job)
     .bind(&home.name)
     .bind(through)
+    .bind(emailed)
     .fetch_one(&mut *tx)
     .await?;
     if through.is_some() {
@@ -335,6 +376,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
     };
     for (i, file, originals, size) in parts {
         let (filing, already) = enter(&mut tx, &home.name, origin, file, size, originals, false).await?;
+        note_email(&mut tx, filing, emailed).await?;
         sqlx::query("INSERT INTO upload_parts(job,position,filing_id,already_here) VALUES($1,$2,$3,$4)")
             .bind(&job)
             .bind(i as i32)
