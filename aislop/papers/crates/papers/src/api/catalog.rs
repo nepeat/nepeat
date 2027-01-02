@@ -1,5 +1,6 @@
 use super::{GONE, Home, INVALID, Result, bills, place, rates};
-use crate::wire::{Field, Place, SURE, parse_money};
+use crate::date::Date;
+use crate::wire::{Field, Place, SURE, ToTag, parse_money};
 use axum::{
     Json,
     extract::{Path, State},
@@ -7,9 +8,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
+use page_reader::Page;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use std::collections::HashMap;
 
 #[derive(FromRow)]
@@ -29,7 +31,10 @@ struct Row {
     #[sqlx(skip)]
     lines: Vec<bills::Line>,
     #[sqlx(skip)]
-    added: Option<NaiveDate>,
+    came: Option<Came>,
+    /// Days that the second reading of the digital version has for a date that the first did not find.
+    #[sqlx(skip)]
+    offered: Vec<String>,
     #[sqlx(skip)]
     digital: Option<(i64, i32)>,
 }
@@ -169,7 +174,10 @@ impl Row {
             }
         }
         if card["date"].is_null() {
-            card["added"] = json!(self.added);
+            card["added"] = json!(self.came.map(|came| came.added));
+            if let Some(day) = self.came.and_then(|came| came.emailed) {
+                card["emailed"] = json!(day);
+            }
         }
         if card["kind"] == "Paystub" {
             if detail && let Some(stub) = &self.paystub {
@@ -202,19 +210,45 @@ impl Row {
     }
 }
 
-/// The days the papers came in, which `Card.added` gives for one without a date: it is placed by that day, but not dated by
-/// it. What was split or joined came with the first of its files.
-pub(super) async fn added(
-    db: &mut PgConnection,
-    home: &Home,
-    ids: Option<&[i64]>,
-) -> sqlx::Result<HashMap<i64, NaiveDate>> {
-    let days: Vec<(i64, NaiveDate)> = sqlx::query_as(
-        "SELECT h.id, (coalesce(f.arrived_at, (
+/// When a paper came. One without a date is placed by that, but not dated by it.
+#[derive(Clone, Copy)]
+pub(super) struct Came {
+    added: NaiveDate,
+    /// The day its email was sent.
+    emailed: Option<NaiveDate>,
+}
+
+impl Came {
+    pub(super) fn day(self) -> NaiveDate {
+        self.emailed.unwrap_or(self.added)
+    }
+
+    pub(super) fn how(self) -> &'static str {
+        if self.emailed.is_some() { "Emailed" } else { "Added" }
+    }
+}
+
+/// What was split or joined came with the first of its files and with the first of their emails, and a scan with the email of
+/// its digital version.
+pub(super) async fn came(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> sqlx::Result<HashMap<i64, Came>> {
+    let days: Vec<(i64, NaiveDate, Option<NaiveDate>)> = sqlx::query_as(
+        "WITH own AS MATERIALIZED (
+            SELECT e.filing_id,e.day FROM email_days e JOIN home_papers h ON h.id=e.filing_id WHERE h.home=$1
+         ), filed AS MATERIALIZED (
+            SELECT filing_id AS id,day FROM own
+            UNION ALL SELECT p.filing_id,day FROM paper_pages p JOIN own ON own.filing_id=p.source_id
+                WHERE p.source_id<>p.filing_id
+         ), emailed AS MATERIALIZED (
+            SELECT id,min(day) AS day FROM (
+                SELECT id,day FROM filed
+                UNION ALL SELECT v.scan,day FROM receipt_versions v JOIN filed ON filed.id=v.digital
+            ) sent GROUP BY id
+         )
+         SELECT h.id, (coalesce(f.arrived_at, (
                 SELECT min(o.arrived_at) FROM paper_pages p JOIN home_papers s ON s.id=p.source_id
                 JOIN papers o ON o.id=s.paper_id WHERE p.filing_id=h.id
-            )) AT TIME ZONE $2)::date
-         FROM home_papers h LEFT JOIN papers f ON f.id=h.paper_id
+            )) AT TIME ZONE $2)::date, e.day
+         FROM home_papers h LEFT JOIN papers f ON f.id=h.paper_id LEFT JOIN emailed e ON e.id=h.id
          WHERE h.home=$1 AND h.state='active' AND ($3::bigint[] IS NULL OR h.id=ANY($3))",
     )
     .bind(&home.name)
@@ -222,7 +256,74 @@ pub(super) async fn added(
     .bind(ids)
     .fetch_all(db)
     .await?;
-    Ok(days.into_iter().collect())
+    let days = days.into_iter();
+    Ok(days.map(|(id, added, emailed)| (id, Came { added, emailed })).collect())
+}
+
+/// The day of the email answers whether there is a date, unless the paper or its second reading has another day to offer.
+async fn settle(db: &mut PgConnection, rows: &mut [Row]) -> Result<()> {
+    let mut open = vec![];
+    for row in rows.iter_mut() {
+        let (id, digital) = (row.id, row.digital.map(|(id, _)| id));
+        let Some(emailed) = row.came.and_then(|came| came.emailed).map(Date::from) else {
+            continue;
+        };
+        let mut fields = row.fields.iter_mut();
+        let Some(date) = fields.find(|f| f.field == Field::Date && f.value.is_none() && f.unsure()) else {
+            continue;
+        };
+        let mut offered = date.alternative.iter().chain(&row.offered);
+        if offered.all(|other| other.parse() == Ok(emailed)) {
+            open.push(((id, digital), emailed, date));
+        }
+    }
+    if open.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<i64> = open
+        .iter()
+        .flat_map(|((id, digital), ..)| [Some(*id), *digital])
+        .flatten()
+        .collect();
+    let pages: Vec<(i64, i32, DbJson<Page>, Option<String>)> = sqlx::query_as(
+        "SELECT v.id,v.number,p.layout,r.text FROM visible_pages v
+         JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+         LEFT JOIN reread_text r ON r.filing_id=v.id AND r.number=v.number
+         WHERE v.id=ANY($1) ORDER BY v.id,v.number",
+    )
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    let mut texts = HashMap::<i64, Vec<Page>>::new();
+    for (id, number, DbJson(mut page), repaired) in pages {
+        page.number = number as u32;
+        let text = texts.entry(id).or_default();
+        text.push(page);
+        text.extend(repaired.map(|text| crate::tagger::plain_page(number as u32, &text)));
+    }
+    let home_currency = crate::home_currency().map_err(|_| super::UNAVAILABLE)?;
+    for ((id, digital), emailed, date) in open {
+        let only = [Some(id), digital].into_iter().flatten().all(|id| {
+            let pages = texts.remove(&id).unwrap_or_default();
+            let paper = ToTag {
+                known: vec![],
+                total: pages.len() as u32,
+                pages,
+                // Not the day it came, because a joined paper has pages that came later. In some zones it is tomorrow already.
+                arrived: chrono::Utc::now().date_naive() + chrono::Days::new(1),
+                home_currency: home_currency.clone(),
+                again: false,
+                images: vec![],
+            };
+            crate::tagger::possible_dates(&paper).iter().all(|day| *day == emailed)
+        });
+        if only {
+            date.state = "none".into();
+            date.sure = SURE;
+            date.alternative = None;
+        }
+    }
+    Ok(())
 }
 
 async fn raw_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result<Vec<Row>> {
@@ -277,20 +378,28 @@ async fn raw_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Re
     .fetch_all(&mut *db)
     .await?;
     let mut lines = bills::lines(db, &home.name, ids).await?;
-    let added = added(db, home, ids).await?;
+    let came = came(db, home, ids).await?;
     for row in &mut rows {
         row.compare();
-        row.added = added.get(&row.id).copied();
+        row.came = came.get(&row.id).copied();
         row.lines = lines.remove(&row.id).unwrap_or_default();
     }
     Ok(rows)
 }
 
 pub(super) async fn unpaired(db: &mut PgConnection, home: &Home, id: i64) -> Result<Value> {
-    Ok(raw_rows(db, home, Some(&[id])).await?.pop().ok_or(GONE)?.card(true))
+    let mut rows = raw_rows(db, home, Some(&[id])).await?;
+    settle(db, &mut rows).await?;
+    Ok(rows.pop().ok_or(GONE)?.card(true))
 }
 
 async fn rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result<Vec<Row>> {
+    let mut rows = paired_rows(db, home, ids).await?;
+    settle(db, &mut rows).await?;
+    Ok(rows)
+}
+
+async fn paired_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result<Vec<Row>> {
     let links = super::versions::links(db, &home.name).await?;
     let expanded = ids.map(|ids| {
         let mut all = ids.to_vec();
@@ -322,6 +431,9 @@ async fn rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) -> Result
                 "number" | "date" | "sender" | "amount" | "kind" | "title"
             ) {
                 continue;
+            }
+            if field.field == Field::Date && field.value.is_none() && !field.corrected {
+                row.offered.extend(field.alternative.take());
             }
             let existing = row.fields.iter_mut().find(|f| f.field == field.field);
             if existing
@@ -403,9 +515,13 @@ pub(super) async fn cards(home: &Home, ids: &[i64], detail: bool) -> Result<Vec<
 /// All papers of the home, as short as in the catalog.
 pub(super) async fn every(home: &Home) -> Result<Vec<Value>> {
     let mut tx = catalog_transaction(home).await?;
-    let rows = rows(&mut tx, home, None).await?;
+    let cards = every_in(&mut tx, home).await?;
     tx.commit().await?;
-    Ok(rows.iter().map(|row| row.card(false)).collect())
+    Ok(cards)
+}
+
+pub(super) async fn every_in(db: &mut PgConnection, home: &Home) -> Result<Vec<Value>> {
+    Ok(rows(db, home, None).await?.iter().map(|row| row.card(false)).collect())
 }
 
 pub(super) async fn paper(State(home): State<Home>, Path(id): Path<i64>) -> Result<Json<Value>> {

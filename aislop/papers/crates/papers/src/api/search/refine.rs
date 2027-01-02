@@ -1,7 +1,6 @@
-use super::{Home, Match};
+use super::{Home, Match, Result, catalog};
 use crate::date::Date;
 use crate::wire::Hints;
-use chrono::NaiveDate;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -18,9 +17,10 @@ impl Hints {
         &self,
         home: &Home,
         matches: &HashMap<i64, Match>,
-        added: &HashMap<i64, NaiveDate>,
-    ) -> sqlx::Result<HashMap<i64, f64>> {
+        came: &HashMap<i64, catalog::Came>,
+    ) -> Result<HashMap<i64, f64>> {
         let mut tx = super::search_transaction(home).await?;
+        let links = crate::api::versions::links(&mut tx, &home.name).await?;
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT p.id, f.field, f.value FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
              WHERE p.home=$1 AND f.field IN ('date','sender','kind') AND f.value IS NOT NULL",
@@ -30,27 +30,46 @@ impl Hints {
         .await?;
         tx.commit().await?;
         let mut boosts = HashMap::new();
-        let mut undated = added.clone();
+        let mut undated = came.clone();
+        let mut dates = HashMap::new();
         for (id, field, value) in rows.into_iter().filter(|(id, ..)| matches.contains_key(id)) {
-            if field == "date" {
-                undated.remove(&id);
-            }
             let matched = match field.as_str() {
+                "date" => {
+                    dates.insert(id, value);
+                    false
+                }
                 "kind" => self.kinds.contains(&value),
-                "sender" => self
+                _ => self
                     .senders
                     .iter()
                     .any(|s| value.to_lowercase().contains(&s.to_lowercase())),
-                "date" if self.timed() => value.parse().is_ok_and(|date| self.within(date)),
-                _ => false,
             };
             if matched {
                 *boosts.entry(id).or_insert(1.) *= 1.7;
             }
         }
+        // A scan can have the date of its digital version.
+        let paired: Vec<i64> = links.into_values().filter(|id| matches.contains_key(id)).collect();
+        if self.timed() && !paired.is_empty() {
+            for card in catalog::cards(home, &paired, false).await? {
+                let Some(id) = card["id"].as_str().and_then(|id| id.parse().ok()) else {
+                    continue;
+                };
+                match card["date"].as_str() {
+                    Some(date) => dates.insert(id, date.to_owned()),
+                    None => dates.remove(&id),
+                };
+            }
+        }
         if self.timed() {
-            for (id, day) in undated {
-                if matches.contains_key(&id) && self.within(day.into()) {
+            for (id, date) in dates {
+                undated.remove(&id);
+                if date.parse().is_ok_and(|date| self.within(date)) {
+                    *boosts.entry(id).or_insert(1.) *= 1.7;
+                }
+            }
+            for (id, came) in undated {
+                if matches.contains_key(&id) && self.within(came.day().into()) {
                     *boosts.entry(id).or_insert(1.) *= 1.7;
                 }
             }

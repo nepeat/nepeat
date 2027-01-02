@@ -79,6 +79,10 @@ one before is read and tagged, so papers that somebody adds meanwhile are not he
 and the SHA-256 of its file, and no names. A file that was there already stays one paper, so a run that broke off can be
 started again.
 
+For a file that came in an email, put `--emailed WHEN` before it, with the day (`2026-12-03`) or the time of its `Date` header
+with the zone (`2026-12-03T18:05:00-08:00`), which becomes the day in `PAPERS_ZONE`. It counts for the one file behind it.
+That day is kept apart from the date on the paper: it places a paper that has none, and never replaces one.
+
 To take back a wrong batch, use the API settings and only the full hashes of files that batch added:
 
 ```sh
@@ -146,6 +150,12 @@ For a refund, use `"changes":[],"flip_lines":true` on its entry. This reverses e
 including discounts, fees and tax, only when the result matches the negative total exactly in its currency.
 A missing amount, a previous line correction or a mismatch leaves the whole bill alone. The preview names
 each affected line or the reason for skipping the bill. Check the history and revisions before applying.
+
+To say when the emails of papers that are already here were sent, pipe `[{"sha256":"…","emailed":"2026-12-03"}]` into
+`papers correct --emailed`. The preview lists only papers that would look different and counts the rest. A paper that has
+such a day keeps it, and the command stops if any date would change. Save it with `--apply PREVIEW`.
+It prints what `papers correct --undo-emailed BATCH` needs to take those days out again. A day that an upload of the same file
+has brought stays.
 
 **Payment** covers paying off a credit card and moving money between your own accounts, including a brokerage.
 Completed wires and bank loan payment notices retain their existing treatment. A payment to a vendor is a

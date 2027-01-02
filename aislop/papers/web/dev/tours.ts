@@ -2,7 +2,7 @@ import type { Page } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
 import type { Step } from '@aislop/frontend/shots/contact';
-import type { Catalog, Paper } from '../src/shared/types.js';
+import type { Card, Catalog, Paper } from '../src/shared/types.js';
 import { payment } from './mock/fixtures.js';
 import { draw } from './mock/pages.js';
 import { receiptPhotos } from './receipt.js';
@@ -172,6 +172,23 @@ async function description(page: Page, save: boolean) {
 async function unsure(page: Page) {
   await page.locator('nav button').filter({ hasText: 'Unsure' }).click();
   await page.locator('.check .spot-pick').last().waitFor();
+}
+
+/** One paper without a date that came in an email, and another whose date is still a question. */
+async function emailed(page: Page) {
+  await page.addInitScript(() => {
+    const json = Response.json;
+    Response.json = (body, init) => {
+      const cards = (body as Partial<Catalog>)?.papers ?? [body as Card];
+      for (const card of cards) {
+        if (card?.id === 'soup') Object.assign(card, { kind: 'Receipt', title: 'Cafe receipt with tip', emailed: '2026-12-03' });
+        if (card?.id === 'bread') Object.assign(card, { kind: 'Receipt', title: 'Bakery order', emailed: '2026-12-01', unsure: ['date'] });
+      }
+      return json(body, init);
+    };
+  });
+  await page.reload();
+  await ready(page);
 }
 
 async function missingAmount(page: Page) {
@@ -830,6 +847,24 @@ export const tours: Record<string, Step[]> = {
   }), step('added', async page => {
     await asList(page, false);
     await page.locator('.slip[data-id="rent"]').evaluate(node => node.scrollIntoView({ block: 'center' }));
+  }), step('emailed', async page => {
+    await emailed(page);
+    await button(page, 'Library').click();
+    await page.locator('.cover[data-id="soup"]').evaluate(node => node.scrollIntoView({ block: 'center' }));
+  }), step('emailed-list', async page => {
+    await emailed(page);
+    await asList(page, false);
+    await page.locator('.slip[data-id="soup"]').evaluate(node => node.scrollIntoView({ block: 'center' }));
+  }), step('emailed-entry', async page => {
+    await emailed(page);
+    await page.locator('.entry[data-id="soup"]').evaluate(node => node.scrollIntoView({ block: 'center' }));
+  }), step('emailed-paper', async page => {
+    await emailed(page);
+    await open(page, 'soup');
+  }), step('emailed-facts', async page => {
+    await emailed(page);
+    await open(page, 'soup');
+    await page.locator('.facts').evaluate(node => node.scrollIntoView({ block: 'center' }));
   }), step('grouped', async page => {
     await button(page, 'Library').click();
     if (!await page.locator('.filter-panel, .filters').count()) await page.locator('.filters-button').click();

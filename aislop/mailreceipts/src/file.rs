@@ -10,6 +10,7 @@ use crate::{
     pdf, print, process, say,
 };
 use anyhow::{Context, Result, bail, ensure};
+use chrono::{DateTime, Datelike, Utc};
 use regex::Regex;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -261,14 +262,15 @@ pub fn send(db: &Connection, document: i64, upload: &str, ticket: &str) -> Resul
         header.is_empty() || HEADER.is_match(header),
         "This is not the header of an upload"
     );
-    let found: Option<(String, String)> = db
+    let found: Option<(String, String, String)> = db
         .query_row(
-            "SELECT sha256, type FROM documents WHERE id = ? AND state = 'ready'",
+            "SELECT sha256, type, date FROM documents d JOIN messages m ON m.id = message \
+             WHERE d.id = ? AND state = 'ready'",
             [document],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
-    let (sha256, kind) = found.context("This document is not waiting to be sent")?;
+    let (sha256, kind, date) = found.context("This document is not waiting to be sent")?;
     let path = document_path(&sha256, &kind)?;
     ensure!(
         hash(&std::fs::read(&path)?) == sha256,
@@ -287,6 +289,10 @@ pub fn send(db: &Connection, document: i64, upload: &str, ticket: &str) -> Resul
     curl.args(["--fail-with-body", "--silent", "--max-time", "300", "-F"])
         .arg(format!("file=@{};filename=receipt.{kind}", path.display()))
         .args(["-K", "-"]);
+    // Papers refuses a day that is still to come, and a wrong clock is no reason to leave a receipt out.
+    if DateTime::parse_from_rfc3339(&date).is_ok_and(|sent| sent <= Utc::now() && sent.year() > 1971) {
+        curl.arg("--form-string").arg(format!("emailed={date}"));
+    }
     let done = process::run(&mut curl, settings.as_bytes(), Duration::from_secs(320))?;
     match done.code {
         Some(0) => Ok(()),

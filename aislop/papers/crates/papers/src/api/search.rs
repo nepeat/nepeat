@@ -329,8 +329,8 @@ struct Match {
     description: bool,
     lines: Vec<Value>,
     day: Option<Date>,
-    /// The day is that of the upload.
-    added: bool,
+    /// What the day is when it is not the date of the paper.
+    came: Option<&'static str>,
     length: i32,
 }
 
@@ -541,8 +541,8 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
         }
     }
     tx.commit().await?;
-    let added = if timed || hints.is_some_and(Hints::timed) {
-        catalog::added(&mut *pool.acquire().await?, home, None).await?
+    let came = if timed || hints.is_some_and(Hints::timed) {
+        catalog::came(&mut *pool.acquire().await?, home, None).await?
     } else {
         HashMap::new()
     };
@@ -562,15 +562,16 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
         }
         for (id, m) in &mut matches {
             let date = dates.get(id).copied().flatten();
-            m.added = date.is_none();
-            m.day = date.or_else(|| added.get(id).map(|&day| day.into()));
+            let came = came.get(id).filter(|_| date.is_none());
+            m.came = came.map(|came| came.how());
+            m.day = date.or_else(|| came.map(|came| came.day().into()));
         }
         if words.is_empty() {
             matches.retain(|_, m| m.day.is_some_and(|day| when.matches(day)));
         }
     }
     let boosts = if let Some(hints) = hints {
-        hints.boosts(home, &matches, &added).await?
+        hints.boosts(home, &matches, &came).await?
     } else {
         HashMap::new()
     };
@@ -598,7 +599,7 @@ async fn ranked(home: &Home, words: Vec<String>, when: &When, hints: Option<&Hin
         let off = if hints.is_some() {
             None
         } else if !date_ok {
-            let how = if m.added { "Added" } else { "Dated" };
+            let how = m.came.unwrap_or("Dated");
             Some(
                 m.day
                     .map_or_else(|| "No date".into(), |d| format!("{how} {}", d.label())),
@@ -784,6 +785,15 @@ fn location(page: u32, line: &Line, start: usize, end: usize) -> Value {
         }
     }
     place(&Place { page, quad })
+}
+
+#[cfg(test)]
+pub(super) async fn boosts_of(home: &Home, hints: &Hints, id: i64) -> Option<f64> {
+    let came = catalog::came(&mut home.pool.acquire().await.unwrap(), home, None)
+        .await
+        .unwrap();
+    let matches = HashMap::from([(id, Match::default())]);
+    hints.boosts(home, &matches, &came).await.ok().unwrap().remove(&id)
 }
 
 #[cfg(test)]

@@ -721,6 +721,31 @@ test.each([[382, 580], [1280, 720]])('papers without a date stand among the othe
   expect(Object.fromEntries(await months()).birth).toBe('1991-03');
 });
 
+test.each([[382, 580], [1280, 720]])('a paper without a date stands by the day of its email, which is no date yet (%i × %i)', async (width, height) => {
+  const mail = { kind: 'Receipt', title: 'Cafe receipt with tip', emailed: '2026-11-24' };
+  const home = await open({ width, height, between: async (_, path, next) => {
+    if (path !== '/catalog' && path !== '/papers/soup') return;
+    const body = await (await next()).json() as Partial<Card> & { papers?: Card[] };
+    const card = path === '/catalog' ? body.papers!.find(p => p.id === 'soup')! : body;
+    if (!card.date) Object.assign(card, mail);
+    return Response.json(body);
+  } });
+  const { page } = home;
+  const soup = page.locator('.entry[data-id="soup"]');
+  await soup.evaluate(node => node.scrollIntoView({ block: 'center' }));
+  await soup.locator('.date').waitFor();
+  expect(await soup.locator('.date').innerText()).toBe('Emailed Nov 24');
+  expect(await page.locator('.month[data-month="2026-11"] .entry[data-id="soup"]').count()).toBe(1);
+  await soup.locator('.over').click({ position: { x: 72, y: 45 } });
+  await page.locator('.paper h1').waitFor();
+  expect(await page.locator('.bill-details').innerText()).toContain('Emailed Nov 24, 2026');
+  expect(await page.getByRole('button', { name: 'Add date', exact: true }).count()).toBe(0);
+  const fact = page.locator('.facts > div').filter({ hasText: 'Emailed' });
+  expect(await fact.locator('.value').innerText()).toBe('Nov 24, 2026');
+  await fact.locator('.value').click();
+  await page.locator('.date-input').waitFor();
+});
+
 test.each([[382, 580], [1280, 720]])('every paper stands on a shelf, the newest first, also a photo that was just added (%i × %i)', async (width, height) => {
   const photo = { id: 'photo', title: 'Cat on a radiator', kind: 'Note', date: null, added: '2026-12-28', unsure: [], pages: 1, ready: 1, plain: false };
   const notes = [{ ...photo, id: 'long', title: 'Garden plan', added: '2026-12-01', pages: 9, ready: 9 }, { ...photo, id: 'dated', title: 'List for the trip', date: '2026-12-20', added: undefined }];
