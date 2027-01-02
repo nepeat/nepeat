@@ -130,13 +130,20 @@ struct Problem: LocalizedError {
 
 struct Server: Codable {
   let address, token: String
-  var base: URL? {
+  /// Expiry of the device sign-in credential, seconds since 1970.
+  var expiresAt: Int? = nil
+  /// Validates the server address on its own, before a credential exists.
+  static func base(_ address: String) -> URL? {
     guard let url = URL(string: address), url.host != nil, url.user == nil, url.password == nil,
-      url.query == nil, url.fragment == nil, !token.isEmpty,
+      url.query == nil, url.fragment == nil,
       url.scheme == "https"
         || (url.scheme == "http" && ["localhost", "127.0.0.1"].contains(url.host))
     else { return nil }
     return url
+  }
+  var base: URL? {
+    guard !token.isEmpty else { return nil }
+    return Self.base(address)
   }
   static var query: [String: Any] {
     [
@@ -164,6 +171,22 @@ struct Server: Codable {
     }
     guard status == errSecSuccess else { throw Problem("Could not save the server in Keychain.") }
   }
+  /// Removes the stored device credential from Keychain.
+  static func clear() {
+    SecItemDelete(query as CFDictionary)
+  }
+}
+
+protocol ServerCredentialStore {
+  func load() -> Server?
+  func save(_ server: Server) throws
+  func clear()
+}
+
+struct KeychainServerCredentials: ServerCredentialStore {
+  func load() -> Server? { Server.load() }
+  func save(_ server: Server) throws { try server.save() }
+  func clear() { Server.clear() }
 }
 
 private final class NoRedirect: NSObject, URLSessionTaskDelegate {
@@ -208,6 +231,8 @@ struct API {
     let message: String?
     let holder: Lease?
     var errorDescription: String? { message ?? code }
+    /// The server rejected the device credential (expired, revoked or invalid).
+    var isUnauthorized: Bool { code == "unauthorized" || code == "http_401" }
   }
   let server: Server
   private static let transport: URLSession = {
@@ -224,7 +249,7 @@ struct API {
     async throws -> T
   {
     guard let base = server.base else {
-      throw Problem("Set a secure server URL and token in Settings.")
+      throw Problem("Sign in to your server in Settings.")
     }
     var url = base.appending(path: path)
     if !query.isEmpty { url.append(queryItems: query.map(URLQueryItem.init)) }

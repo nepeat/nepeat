@@ -3,8 +3,7 @@ import Foundation
 /// OAuth 2.0 device authorization grant, proxied by the Sugar server:
 /// `POST /auth/device/start` → show the user code and open the verification
 /// URL → poll `POST /auth/device/token` with backoff on `slow_down` until the
-/// server mints a personal access token. The pasted-token path stays as the
-/// fallback when the provider has no device endpoint (502 `oidc_unavailable`).
+/// server mints the device credential. It is the only way the app signs in.
 enum DeviceSignIn {
   struct Start: Codable, Equatable {
     var deviceCode: String
@@ -36,12 +35,13 @@ enum DeviceSignIn {
   }
 
   enum Failure: LocalizedError {
-    case badStart, badPoll
+    case badStart, badPoll, unavailable
 
     var errorDescription: String? {
       switch self {
       case .badStart: "The server did not return a usable sign-in code."
       case .badPoll: "The server returned an unexpected sign-in response."
+      case .unavailable: "Sign-in is unavailable on this server."
       }
     }
   }
@@ -67,12 +67,12 @@ enum DeviceSignIn {
     case .rateLimited:
       return (interval, .showRateLimited)
     case .providerUnavailable:
-      return (interval, .showManualFallback)
+      return (interval, .showUnavailable)
     }
   }
 
   enum Action: Equatable {
-    case waitAndPoll, awaitConfirmation, finish, restart, showDenied, showRateLimited, showManualFallback
+    case waitAndPoll, awaitConfirmation, finish, restart, showDenied, showRateLimited, showUnavailable
   }
 
   // MARK: transport (thin, mockable)
@@ -90,9 +90,9 @@ enum DeviceSignIn {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONEncoder().encode(["deviceName": deviceName, "client": client])
       let (data, response) = try await URLSession.shared.data(for: request)
-      guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-        throw Failure.badStart
-      }
+      guard let http = response as? HTTPURLResponse else { throw Failure.badStart }
+      if http.statusCode == 502 || http.statusCode == 404 { throw Failure.unavailable }
+      guard http.statusCode == 200 else { throw Failure.badStart }
       return try JSONDecoder().decode(Start.self, from: data)
     }
 
@@ -144,7 +144,7 @@ enum DeviceSignIn {
         return .denied
       case 429:
         return .rateLimited
-      case 502:
+      case 502, 404:
         return .providerUnavailable
       default:
         throw Failure.badPoll
@@ -155,9 +155,6 @@ enum DeviceSignIn {
   /// Client string sent with /auth/device/start.
   static var client: String { "sugar-ios/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")" }
 
-  /// Runs the whole flow with the real transport: start, poll at `interval`
-  /// (backing off on slow_down) until a terminal state, respecting the
-  /// overall expiry.
   /// Runs the whole flow with the real transport: start (with device name and
   /// client), poll at `interval` (backing off on slow_down) until a terminal
   /// state, respecting the overall expiry. When the server asks for browser
@@ -178,8 +175,12 @@ enum DeviceSignIn {
       do {
         poll = try await transport.poll(
           base: server.base!, deviceCode: start.deviceCode, deviceName: deviceName)
-      } catch {
+      } catch Failure.unavailable {
         poll = .providerUnavailable
+      } catch Failure.badPoll {
+        throw Failure.badPoll
+      } catch {
+        poll = .pending
       }
       let (nextInterval, action) = nextStep(after: poll, interval: interval)
       switch action {
@@ -206,8 +207,8 @@ enum DeviceSignIn {
         throw Problem("Sign-in was not allowed for this account.")
       case .showRateLimited:
         throw Problem("Too many sign-in attempts. Try again later.")
-      case .showManualFallback:
-        throw Problem("Sign-in is unavailable right now. Paste a token instead.")
+      case .showUnavailable:
+        throw Failure.unavailable
       }
     }
     throw Problem("Sign-in expired. Start again.")

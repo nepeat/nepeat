@@ -154,7 +154,7 @@ final class SugarTests: XCTestCase {
       (DeviceSignIn.Poll.expired, DeviceSignIn.Action.restart),
       (DeviceSignIn.Poll.denied, DeviceSignIn.Action.showDenied),
       (DeviceSignIn.Poll.rateLimited, DeviceSignIn.Action.showRateLimited),
-      (DeviceSignIn.Poll.providerUnavailable, DeviceSignIn.Action.showManualFallback),
+      (DeviceSignIn.Poll.providerUnavailable, DeviceSignIn.Action.showUnavailable),
     ] {
       XCTAssertEqual(DeviceSignIn.nextStep(after: poll, interval: 5).action, action)
     }
@@ -217,9 +217,9 @@ final class SugarTests: XCTestCase {
       _ = try await DeviceSignIn.run(
         server: server, transport: Scripted([.providerUnavailable]), deviceName: "test",
         sleep: { _ in })
-      XCTFail("expected fallback")
+      XCTFail("expected unavailable")
     } catch {
-      XCTAssertEqual(error.localizedDescription, "Sign-in is unavailable right now. Paste a token instead.")
+      XCTAssertEqual(error.localizedDescription, "Sign-in is unavailable on this server.")
     }
   }
 
@@ -241,6 +241,10 @@ final class SugarTests: XCTestCase {
   func testServer() {
     XCTAssertNil(Server(address: "http://example.com", token: "test").base)
     XCTAssertNil(Server(address: "https://example.com", token: "").base)
+    XCTAssertNil(Server.base("http://example.com"))
+    XCTAssertNotNil(Server.base("https://example.com"))
+    XCTAssertNotNil(Server.base("http://127.0.0.1:8080"))
+    XCTAssertNil(Server.base("https://example.com?x=1"))
     XCTAssertFalse(Enrollment().valid)
   }
 
@@ -326,6 +330,78 @@ final class SugarTests: XCTestCase {
       _ = try await api.sensors()
       XCTFail()
     } catch { XCTAssertEqual(error.localizedDescription, "Unauthorized") }
+  }
+
+  @MainActor func testUnauthorizedClearsCredentialAndPromptsSignIn() async throws {
+    let defaults = UserDefaults(suiteName: "sugar-tests-\(UUID())")!
+    let credentials = MemoryCredentials()
+    let now = Int(Date().timeIntervalSince1970)
+    let saved = Server(
+      address: "https://example.org/v1", token: "sgr_device", expiresAt: now + 86_400)
+    try credentials.save(saved)
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [UnauthorizedStub.self]
+    let previousDefaults = Model.defaults
+    let previousCredentials = Model.credentials
+    let previousAPI = Model.api
+    Model.defaults = defaults
+    Model.credentials = credentials
+    Model.api = { API(server: $0, session: URLSession(configuration: config)) }
+    defer {
+      Model.defaults = previousDefaults
+      Model.credentials = previousCredentials
+      Model.api = previousAPI
+    }
+    let model = Model()
+    model.demo = false
+    model.server = saved
+    model.user = DeviceSignIn.User(id: "u1", email: "a@b.c", name: "n", role: "admin")
+    // A 401 on GET /sensors clears the stored credential and prompts sign-in.
+    await model.refresh()
+    XCTAssertNil(credentials.stored)
+    XCTAssertNil(model.server)
+    XCTAssertNil(model.user)
+    XCTAssertEqual(model.signInPrompt, "Your sign-in expired. Sign in again in Settings.")
+    XCTAssertFalse(model.handleUnauthorized(Problem("offline")))
+    // Expired credential is cleared before any request is made.
+    try credentials.save(saved)
+    model.server = saved
+    model.signInPrompt = nil
+    model.expireCredentialIfNeeded(at: now + 90_000)
+    XCTAssertNil(credentials.stored)
+    XCTAssertNil(model.server)
+    XCTAssertNotNil(model.signInPrompt)
+    // Sign-in stores the device credential again and clears the prompt.
+    try model.signedIn(
+      server: saved, user: DeviceSignIn.User(id: "u1", email: nil, name: nil, role: nil))
+    XCTAssertEqual(credentials.stored?.token, "sgr_device")
+    XCTAssertNil(model.signInPrompt)
+  }
+}
+
+/// In-memory stand-in for the Keychain credential store.
+final class MemoryCredentials: ServerCredentialStore, @unchecked Sendable {
+  var stored: Server?
+  func load() -> Server? { stored }
+  func save(_ server: Server) throws { stored = server }
+  func clear() { stored = nil }
+}
+
+/// Every request answers 401 unauthorized, as an expired or revoked credential does.
+final class UnauthorizedStub: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() {}
+  override func startLoading() {
+    let url = request.url!
+    let json = #"{"error":{"code":"unauthorized","message":"missing or invalid bearer token"}}"#
+    client?.urlProtocol(
+      self,
+      didReceive: HTTPURLResponse(
+        url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!,
+      cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(json.utf8))
+    client?.urlProtocolDidFinishLoading(self)
   }
 }
 

@@ -93,6 +93,14 @@ struct Dashboard: View {
               .background(Color.surface, in: Capsule())
           }
         }.padding(.vertical, 6)
+        if !model.demo, model.server == nil {
+          VStack(alignment: .leading, spacing: 10) {
+            Label(
+              model.signInPrompt ?? "Sign in to your server in Settings to see readings.",
+              systemImage: "person.crop.circle.badge.exclamationmark")
+            Button("Sign in") { model.tab = 2 }.bold()
+          }.panel()
+        }
         if let error = model.error {
           VStack(alignment: .leading, spacing: 10) {
             Label(error, systemImage: "exclamationmark.circle")

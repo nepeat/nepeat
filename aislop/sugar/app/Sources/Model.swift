@@ -30,9 +30,13 @@ enum HealthAccess {
 }
 
 @MainActor @Observable final class Model {
-  var server = Server.load()
+  /// API factory; tests swap in a mock-transport session.
+  nonisolated(unsafe) static var api: (Server) -> API = { API(server: $0) }
+  /// Device credential storage; tests swap in an in-memory store.
+  nonisolated(unsafe) static var credentials: ServerCredentialStore = KeychainServerCredentials()
+  var server = Model.credentials.load()
   #if targetEnvironment(simulator)
-    var demo = UserDefaults.standard.object(forKey: "demo") as? Bool ?? true
+    var demo = Model.defaults.object(forKey: "demo") as? Bool ?? true
   #else
     let demo = false
   #endif
@@ -62,7 +66,7 @@ enum HealthAccess {
   var healthState = HealthAccess.State.needsRequest
   var offline = false
   init() {
-    if let data = UserDefaults.standard.data(forKey: "sugarUser") {
+    if let data = Model.defaults.data(forKey: "sugarUser") {
       user = try? JSONDecoder().decode(DeviceSignIn.User.self, from: data)
     }
   }
@@ -70,15 +74,71 @@ enum HealthAccess {
     didSet {
       guard oldValue != user else { return }
       if let encoded = try? JSONEncoder().encode(user) {
-        UserDefaults.standard.set(encoded, forKey: "sugarUser")
+        Model.defaults.set(encoded, forKey: "sugarUser")
       } else {
-        UserDefaults.standard.removeObject(forKey: "sugarUser")
+        Model.defaults.removeObject(forKey: "sugarUser")
       }
     }
   }
+  /// Set when the device credential is missing, expired or rejected; the UI
+  /// prompts for device sign-in and Settings keeps the server address.
+  var signInPrompt: String?
+  var serverAddress: String {
+    get { Model.defaults.string(forKey: "sugarServerAddress") ?? "" }
+    set { Model.defaults.set(newValue, forKey: "sugarServerAddress") }
+  }
+  /// Where the signed-in user and server address are cached; tests swap in a
+  /// scratch suite.
+  nonisolated(unsafe) static var defaults: UserDefaults = .standard
   var polling = PollSchedule()
   var reminderStatus: String?
   var ending = false
+
+  /// Stores the device credential minted by device sign-in and switches the
+  /// app to the signed-in server.
+  func signedIn(server: Server, user: DeviceSignIn.User) throws {
+    try Model.credentials.save(server)
+    serverAddress = server.address
+    self.server = server
+    self.user = user
+    signInPrompt = nil
+    reset(clearSensors: true)
+  }
+
+  /// Clears the device credential on explicit sign-out.
+  func signOut() {
+    if let address = server?.address, !address.isEmpty { serverAddress = address }
+    Model.credentials.clear()
+    server = nil
+    user = nil
+    signInPrompt = nil
+    reset(clearSensors: true)
+  }
+
+  /// Clears the device credential and asks for device sign-in again.
+  func requireSignIn() {
+    if let address = server?.address, !address.isEmpty { serverAddress = address }
+    Model.credentials.clear()
+    server = nil
+    user = nil
+    signInPrompt = "Your sign-in expired. Sign in again in Settings."
+    reset(clearSensors: true)
+  }
+
+  /// Handles a rejected credential on any API call. Returns true when the
+  /// error was a 401 and the credential has been cleared.
+  @discardableResult func handleUnauthorized(_ error: Error) -> Bool {
+    guard let failure = error as? API.APIError, failure.isUnauthorized else { return false }
+    requireSignIn()
+    return true
+  }
+
+  /// Clears the credential when its recorded expiry has passed.
+  @discardableResult func expireCredentialIfNeeded(at timestamp: Int) -> Bool {
+    guard let expiresAt = server?.expiresAt, expiresAt <= timestamp else { return false }
+    requireSignIn()
+    return true
+  }
 
   func scheduleReminder(for sensor: Sensor) async {
     guard !demo else { return }
@@ -99,13 +159,16 @@ enum HealthAccess {
     ending = true
     defer { ending = false }
     do {
-      let updated = try await API(server: server).end(sensor.serial)
+      let updated = try await Model.api(server).end(sensor.serial)
       guard updated.state == "ended" else { throw Problem("The server did not end this sensor.") }
       UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [
         sensor.reminderID
       ])
       reset()
-    } catch { self.error = error.localizedDescription }
+    } catch {
+      if handleUnauthorized(error) { return }
+      self.error = error.localizedDescription
+    }
   }
 
   var trend: (String, String)? {
@@ -146,6 +209,7 @@ enum HealthAccess {
     loading = true
     defer { if id == request { loading = false } }
     let timestamp = Int(Date().timeIntervalSince1970)
+    if expireCredentialIfNeeded(at: timestamp) { return }
     do {
       let result: Summary
       let current: Reading?
@@ -174,14 +238,17 @@ enum HealthAccess {
           available: HKHealthStore.isHealthDataAvailable(),
           asked: healthAsked, saveSucceeded: savedHealth, saveDenied: healthDenied)
         healthStatus = HealthAccess.title(healthState)
-        guard let server else { throw Problem("Add your server in Settings to see readings.") }
-        let api = API(server: server)
+        guard let server else {
+          throw Problem(signInPrompt ?? "Sign in to your server in Settings to see readings.")
+        }
+        let api = Model.api(server)
         let list: [Sensor]
         do {
           list = try await api.sensors()
           offline = false
         } catch {
           if id != request || Task.isCancelled { return }
+          if handleUnauthorized(error) { return }
           // Offline: serve the local mirror and keep the queued uploads.
           let cached = await LocalStore.shared.loadSensors()
           guard !cached.isEmpty else { throw error }
@@ -220,6 +287,7 @@ enum HealthAccess {
           (graphResult, liveReading) = try await (graph, live)
         } catch {
           if id != request || Task.isCancelled { return }
+          if handleUnauthorized(error) { return }
           await serveOffline(window: window, at: timestamp)
           self.error = "Can't reach the server. Showing saved data; uploads will resume when it's back."
           polling.record(success: false)
@@ -245,7 +313,7 @@ enum HealthAccess {
           do {
             let all =
               window == .fortnight
-              ? result : try await API(server: server).summary(selected, .fortnight)
+              ? result : try await api.summary(selected, .fortnight)
             guard request == id else { return }
             let fresh = Reading.unique(
               (all.readings + [current].compactMap { $0 }).filter {
@@ -270,6 +338,7 @@ enum HealthAccess {
               : HealthAccess.title(healthState)
           } catch {
             if request == id {
+              if handleUnauthorized(error) { return }
               markDenied(error)
               healthState = HealthAccess.state(
                 available: true, asked: healthAsked, saveSucceeded: false,
@@ -283,6 +352,7 @@ enum HealthAccess {
       }
     } catch {
       if request == id && !Task.isCancelled {
+        if handleUnauthorized(error) { return }
         polling.record(success: false)
         self.error = error.localizedDescription
       }
