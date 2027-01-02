@@ -1,5 +1,6 @@
 import { createApp } from '../src/app.js';
-import { metricsExporter, type MetricsWriter } from '../src/metrics.js';
+import type { OidcSettings } from '../src/auth.js';
+import { metricsExporter, prometheusLine, type MetricsWriter } from '../src/metrics.js';
 import { Store } from '../src/store.js';
 
 export const TOKEN = 'test-token';
@@ -9,34 +10,56 @@ export interface TestApp {
   app: ReturnType<typeof createApp>;
   store: Store;
   sent: string[];
+  exported: string[];
   setNow(value: number): void;
   request(path: string, init?: RequestInit & { auth?: string | null }): Promise<Response>;
   json<T = unknown>(path: string, init?: RequestInit & { auth?: string | null }): Promise<T>;
 }
 
-export function testApp(options: { metrics?: MetricsWriter; now?: number } = {}): TestApp {
+export function testApp(
+  options: {
+    metrics?: MetricsWriter;
+    now?: number;
+    token?: string | undefined;
+    oidc?: OidcSettings;
+    fetch?: typeof fetch;
+  } = {},
+): TestApp {
   const store = new Store(':memory:');
   const sent: string[] = [];
+  const exported: string[] = [];
   let now = options.now ?? NOW;
   const writer: MetricsWriter = options.metrics ?? {
     write: async (readings) => {
-      for (const reading of readings) sent.push(`${reading.sensorSerial}:${reading.measuredAt}:${reading.valueMgdl}:${reading.kind}`);
+      for (const reading of readings) {
+        sent.push(`${reading.sensorSerial}:${reading.measuredAt}:${reading.valueMgdl}:${reading.kind}`);
+        exported.push(prometheusLine(reading));
+      }
       return true;
     },
   };
   const exporter = metricsExporter(store, writer);
-  const app = createApp({ store, token: TOKEN, metrics: writer, exporter, now: () => now });
+  const app = createApp({
+    store,
+    token: 'token' in options ? options.token : TOKEN,
+    oidc: options.oidc,
+    fetch: options.fetch,
+    metrics: writer,
+    exporter,
+    now: () => now,
+  });
   const request = (path: string, init: RequestInit & { auth?: string | null } = {}) => {
     const { auth, headers, ...rest } = init;
     const merged = new Headers(headers);
     if (auth !== null) merged.set('authorization', `Bearer ${auth ?? TOKEN}`);
-    if (rest.body !== undefined) merged.set('content-type', 'application/json');
+    if (rest.body !== undefined && !merged.has('content-type')) merged.set('content-type', 'application/json');
     return Promise.resolve(app.request(path, { ...rest, headers: merged }));
   };
   return {
     app,
     store,
     sent,
+    exported,
     setNow: (value) => {
       now = value;
     },

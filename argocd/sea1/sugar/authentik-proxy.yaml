@@ -1,0 +1,116 @@
+# The way to Authentik for sugar's sign-in. The address at Cloudflare is also used by Grafana, Argo CD and
+# others, so this looks at the name in the TLS handshake. Cilium's serverNames would do that too, but the
+# answers never reach its proxy with BPF host routing (cilium/cilium#50306). Copied from binventory's
+# authentik-proxy with its own Service address and selector.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sugar-authentik-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sugar-authentik-proxy
+  template:
+    metadata:
+      labels:
+        app: sugar-authentik-proxy
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+          command: [nginx, -g, daemon off;]
+          ports:
+            - name: tls
+              containerPort: 8443
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
+            tcpSocket:
+              port: tls
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: sugar-authentik-proxy
+        - name: tmp
+          emptyDir:
+            sizeLimit: 8Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sugar-authentik-proxy
+spec:
+  # Fixed, because hostAliases in deployment.yaml needs an address. Kubernetes gives out this range last.
+  clusterIP: 10.96.0.54
+  selector:
+    app: sugar-authentik-proxy
+  ports:
+    - name: tls
+      port: 443
+      targetPort: tls
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sugar-authentik-proxy
+spec:
+  endpointSelector:
+    matchLabels:
+      app: sugar-authentik-proxy
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: sugar
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+    # The readiness probe.
+    - fromEntities: [host]
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: auth.generalprogramming.org
+    - toFQDNs:
+        - matchName: auth.generalprogramming.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

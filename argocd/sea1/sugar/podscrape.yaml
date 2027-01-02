@@ -1,0 +1,11 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: sugar
+spec:
+  selector:
+    matchLabels:
+      app: sugar
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics

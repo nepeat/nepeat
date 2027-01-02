@@ -1,8 +1,36 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { html } from 'hono/html';
+import {
+  ATTEMPT_COOKIE,
+  ATTEMPT_TTL_SECONDS,
+  Auth,
+  AuthError,
+  generateToken,
+  hashToken,
+  normalizeEmail,
+  SESSION_COOKIE,
+  SESSION_TTL_SECONDS,
+  TOKEN_MAX_TTL_DAYS,
+  type OidcSettings,
+} from './auth.js';
 import { metricsExporter, metricsWriter, type Exporter, type MetricsWriter } from './metrics.js';
-import type { Lease, NewSensor, Reading, ReadingKind, Sensor, SensorPatch, SensorState, Store } from './store.js';
+import {
+  MAX_DATA_VALUE_BYTES,
+  type DataDocument,
+  type Lease,
+  type NewSensor,
+  type Reading,
+  type ReadingKind,
+  type Sensor,
+  type SensorPatch,
+  type SensorState,
+  type SugarStorage,
+  type User,
+  type UserRole,
+} from './store.js';
 
 interface ReadingInput {
   sensorSerial: string;
@@ -13,7 +41,7 @@ interface ReadingInput {
   quality: number | null;
 }
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;
 export const MAX_LIFE_COUNT = 1_000_000;
@@ -27,18 +55,27 @@ const MAX_ACCOUNT_ID = 128;
 const MAX_LABEL = 200;
 const MAX_DEVICE_ID = 128;
 const MAX_DEVICE_NAME = 200;
+const MAX_TOKEN_NAME = 100;
+const NAMESPACE_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export interface AppOptions {
-  store: Store;
-  token: string;
+  store: SugarStorage;
+  /** Legacy household bearer token (maps to the bootstrap user). */
+  token?: string;
+  oidc?: OidcSettings;
   metrics?: MetricsWriter;
   exporter?: Exporter;
   now?: () => number;
   version?: string;
+  fetch?: typeof fetch;
+  log?: (message: string) => void;
+  auth?: Auth;
 }
 
 const READING_KINDS: readonly ReadingKind[] = ['realtime', 'historic', 'clinical'];
 const SENSOR_STATES: readonly SensorState[] = ['active', 'ended'];
+const USER_ROLES: readonly UserRole[] = ['admin', 'member'];
 const HEX32 = /^[0-9a-fA-F]{32}$/;
 const HEX8 = /^[0-9a-fA-F]{8}$/;
 const WINDOWS: Record<string, number> = {
@@ -190,20 +227,13 @@ function parseIntegerParam(value: string, name: string): number {
   return parsed;
 }
 
-type ErrorStatus = 400 | 401 | 404 | 409 | 413 | 500;
-type ErrorBody = { error: { code: string; message: string; holder?: Lease } };
+type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 412 | 413 | 500 | 502;
+type ErrorBody = { error: { code: string; message: string; holder?: Lease; current?: DataDocument | null } };
 
-const fail = (c: Context, status: ErrorStatus, code: string, message: string, extra?: { holder: Lease }) =>
+const fail = (c: Context, status: ErrorStatus, code: string, message: string, extra?: { holder?: Lease; current?: DataDocument | null }) =>
   c.json({ error: { code, message, ...extra } } satisfies ErrorBody, status);
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
-
-function bearerMatches(header: string | undefined, token: string): boolean {
-  if (!header) return false;
-  const match = /^bearer[ \t]+(.+)$/i.exec(header.trim());
-  if (!match) return false;
-  return timingSafeEqual(digest(match[1]!), digest(token));
-}
 
 async function readJson(c: Context): Promise<Record<string, unknown>> {
   let body: unknown;
@@ -216,26 +246,54 @@ async function readJson(c: Context): Promise<Record<string, unknown>> {
   return body;
 }
 
+const param = (c: Context, name: string): string => c.req.param(name) ?? '';
+
+const publicUser = (user: User) => ({
+  id: user.id,
+  email: user.email,
+  name: user.name,
+  role: user.role,
+  bootstrap: user.bootstrap,
+});
+
+const safeEqual = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
+
+type Variables = {
+  user: User;
+  authKind: 'legacy' | 'token' | 'session';
+  csrf?: string;
+};
+
+function isSecureRequest(c: Context, publicUrl: string | undefined): boolean {
+  if (publicUrl?.startsWith('https://')) return true;
+  if (c.req.header('x-forwarded-proto') === 'https') return true;
+  return c.req.url.startsWith('https://');
+}
+
 export function createApp(options: AppOptions) {
-  const { store, token } = options;
-  const metrics = options.metrics ?? metricsWriter({ url: process.env['VM_URL'] });
-  const exporter = options.exporter ?? metricsExporter(store, metrics);
+  const { store } = options;
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   const version = options.version ?? VERSION;
-  const app = new Hono();
+  const metrics = options.metrics ?? metricsWriter({ url: process.env['VM_URL'] });
+  const exporter = options.exporter ?? metricsExporter(store, metrics);
+  const log = options.log ?? ((message: string) => console.warn(message));
+  const auth =
+    options.auth ??
+    new Auth({
+      store,
+      legacyToken: options.token,
+      oidc: options.oidc,
+      now,
+      fetch: options.fetch,
+      log,
+    });
+  const app = new Hono<{ Variables: Variables }>();
 
   app.onError((error, c) => {
     if (error instanceof Invalid) return fail(c, 400, error.code, error.message);
-    console.error('unhandled error:', error instanceof Error ? error.message : String(error));
+    if (error instanceof AuthError) return fail(c, error.status, error.code, error.message);
+    log(`unhandled error: ${error instanceof Error ? error.message : String(error)}`);
     return fail(c, 500, 'internal_error', 'internal server error');
-  });
-
-  app.use('*', async (c, next) => {
-    if (c.req.path === '/healthz') return next();
-    if (!bearerMatches(c.req.header('authorization'), token)) {
-      return fail(c, 401, 'unauthorized', 'missing or invalid bearer token');
-    }
-    return next();
   });
 
   app.use(
@@ -248,45 +306,384 @@ export function createApp(options: AppOptions) {
 
   app.notFound((c) => fail(c, 404, 'not_found', 'no such endpoint'));
 
+  // Public endpoints
+
   app.get('/healthz', (c) => c.json({ ok: true, version }));
 
-  app.get('/sensors', (c) => c.json({ sensors: store.listSensors() }));
+  // Authentication for every non-public route: a bearer token (legacy household token or a
+  // personal access token) or a signed-in web session. Route groups below narrow which
+  // credential they accept (the data API takes only a bearer token).
 
-  app.post('/sensors', async (c) => {
-    const sensor = store.createSensor(parseNewSensor(await readJson(c)));
+  const PUBLIC_PATHS = new Set(['/healthz', '/auth/login', '/auth/callback', '/auth/device/start', '/auth/device/token']);
+  const isPublic = (c: Context) => PUBLIC_PATHS.has(c.req.path) || (c.req.method === 'GET' && c.req.path === '/');
+
+  app.use('*', async (c, next) => {
+    if (isPublic(c)) return next();
+    const authorization = c.req.header('authorization');
+    if (authorization !== undefined) {
+      const resolved = auth.authenticate(authorization);
+      if (!resolved) return fail(c, 401, 'unauthorized', 'missing or invalid bearer token');
+      c.set('user', resolved.user);
+      c.set('authKind', resolved.kind);
+      return next();
+    }
+    const session = auth.authenticateSession(getCookie(c, SESSION_COOKIE));
+    if (!session) return fail(c, 401, 'unauthorized', 'missing or invalid bearer token');
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+      const origin = c.req.header('origin');
+      const sameOrigin = origin !== undefined && auth.publicUrl !== '' && origin === new URL(auth.publicUrl).origin;
+      let csrfOk: boolean;
+      if (c.req.path.startsWith('/account/') || c.req.path === '/auth/logout') {
+        const form = await c.req.parseBody();
+        const supplied = typeof form['csrf'] === 'string' ? form['csrf'] : '';
+        csrfOk = supplied !== '' && safeEqual(supplied, session.csrf);
+      } else {
+        const supplied = c.req.header('x-csrf-token');
+        csrfOk = supplied !== undefined && safeEqual(supplied, session.csrf);
+      }
+      if (!csrfOk && !sameOrigin) return fail(c, 403, 'forbidden', 'missing CSRF token');
+    }
+    c.set('user', session.user);
+    c.set('authKind', 'session');
+    c.set('csrf', session.csrf);
+    return next();
+  });
+
+  const requireBearer = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
+    if (c.get('authKind') === 'session') return fail(c, 401, 'unauthorized', 'the data API requires a bearer token');
+    return next();
+  };
+
+  const requireAccount = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => next();
+
+  const requireAdmin = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
+    if (c.get('user').role !== 'admin') return fail(c, 403, 'forbidden', 'admin role required');
+    return next();
+  };
+
+  // OIDC sign-in for the browser
+
+  const attemptKey = createHash('sha256').update(`sugar:attempt:${options.oidc?.clientSecret ?? ''}`).digest();
+  const signAttempt = (payload: string) => `${payload}.${createHmac('sha256', attemptKey).update(payload).digest('base64url')}`;
+  const readAttempt = (raw: string | undefined): { state: string; nonce: string; verifier: string; expiresAt: number } | null => {
+    if (!raw) return null;
+    const dot = raw.lastIndexOf('.');
+    if (dot <= 0) return null;
+    const payload = raw.slice(0, dot);
+    const expected = signAttempt(payload).slice(dot + 1);
+    const supplied = raw.slice(dot + 1);
+    if (expected.length !== supplied.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))) return null;
+    try {
+      return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { state: string; nonce: string; verifier: string; expiresAt: number };
+    } catch {
+      return null;
+    }
+  };
+
+  const setSessionCookie = (c: Context, sessionId: string) => {
+    setCookie(c, SESSION_COOKIE, sessionId, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: isSecureRequest(c, auth.publicUrl),
+      path: '/',
+      maxAge: SESSION_TTL_SECONDS,
+    });
+  };
+
+  app.get('/auth/login', async (c) => {
+    if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
+    const attempt = await auth.beginLogin();
+    const payload = Buffer.from(JSON.stringify({ state: attempt.state, nonce: attempt.nonce, verifier: attempt.verifier, expiresAt: attempt.expiresAt })).toString('base64url');
+    setCookie(c, ATTEMPT_COOKIE, signAttempt(payload), {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: isSecureRequest(c, auth.publicUrl),
+      path: '/auth',
+      maxAge: ATTEMPT_TTL_SECONDS,
+    });
+    return c.redirect(attempt.url);
+  });
+
+  app.get('/auth/callback', async (c) => {
+    if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
+    const raw = getCookie(c, ATTEMPT_COOKIE);
+    deleteCookie(c, ATTEMPT_COOKIE, { path: '/auth' });
+    const attempt = readAttempt(raw);
+    if (!attempt || attempt.expiresAt <= now()) {
+      return fail(c, 400, 'invalid_request', 'sign-in expired; start again at /auth/login');
+    }
+    const currentUrl = `${auth.publicUrl}${new URL(c.req.url).pathname}${new URL(c.req.url).search}`;
+    const session = await auth.completeLogin({
+      currentUrl,
+      state: attempt.state,
+      nonce: attempt.nonce,
+      verifier: attempt.verifier,
+    });
+    setSessionCookie(c, session.sessionId);
+    return c.redirect('/');
+  });
+
+  app.post('/auth/logout', requireAccount, async (c) => {
+    const sessionId = getCookie(c, SESSION_COOKIE);
+    if (sessionId) store.deleteSession(sessionId);
+    deleteCookie(c, SESSION_COOKIE, { path: '/' });
+    return c.body(null, 204);
+  });
+
+  // OAuth 2.0 device authorization for the iOS app (no browser session on the phone):
+  // the app calls /auth/device/start, shows the user code, polls /auth/device/token, and
+  // receives a freshly minted personal access token once approved in a browser.
+
+  app.post('/auth/device/start', async (c) => {
+    if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
+    const started = await auth.beginDevice();
+    return c.json({
+      deviceCode: started.deviceCode,
+      userCode: started.userCode,
+      verificationUri: started.verificationUri,
+      verificationUriComplete: started.verificationUriComplete,
+      expiresIn: started.expiresIn,
+      interval: started.interval,
+    });
+  });
+
+  app.post('/auth/device/token', async (c) => {
+    if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
+    const body = await readJson(c);
+    const deviceCode = requireString(body, 'deviceCode', 512);
+    const deviceName = optionalString(body['deviceName'], 'deviceName', MAX_TOKEN_NAME) ?? 'Device sign-in';
+    const polled = await auth.pollDevice(deviceCode);
+    if (polled.status === 'pending') return c.json({ status: 'pending' }, 202);
+    if (polled.status === 'slow_down') return c.json({ status: 'slow_down' }, 202);
+    if (polled.status === 'expired') return fail(c, 410, 'expired', 'the sign-in code expired; start again');
+    if (polled.status === 'denied') return fail(c, 403, 'denied', polled.error ?? 'sign-in was not allowed');
+    if (polled.status === 'error' || !polled.user) return fail(c, 502, 'oidc_unavailable', polled.error ?? 'the sign-in provider failed');
+    const minted = mintToken(polled.user.id, deviceName, null);
+    return c.json({
+      status: 'ok',
+      token: minted.token,
+      tokenId: minted.meta.id,
+      user: publicUser(polled.user),
+    });
+  });
+
+  function mintToken(userId: string, name: string, expiresInDays: number | null): { token: string; meta: { id: string; name: string; createdAt: number; expiresAt: number | null } } {
+    const raw = generateToken();
+    const id = `tok_${createHash('sha256').update(`${raw}:${now()}`).digest('hex').slice(0, 16)}`;
+    const createdAt = now();
+    const expiresAt = expiresInDays === null ? null : createdAt + expiresInDays * 86400;
+    const created = store.createToken({ id, userId, name, hash: hashToken(raw), createdAt, expiresAt });
+    if (!created) throw new Invalid('invalid_request', 'could not create token');
+    return { token: raw, meta: { id: created.id, name: created.name, createdAt: created.createdAt, expiresAt: created.expiresAt } };
+  }
+
+  // Account endpoints (bearer or session)
+
+  app.get('/me', requireAccount, (c) => c.json({ user: publicUser(c.get('user')) }));
+
+  app.get('/me/tokens', requireAccount, (c) => {
+    const user = c.get('user');
+    return c.json({
+      tokens: store.listTokens(user.id).map((token) => ({
+        id: token.id,
+        name: token.name,
+        createdAt: token.createdAt,
+        lastUsedAt: token.lastUsedAt,
+        expiresAt: token.expiresAt,
+      })),
+    });
+  });
+
+  app.post('/me/tokens', requireAccount, async (c) => {
+    const user = c.get('user');
+    const body = await readJson(c);
+    const name = requireString(body, 'name', MAX_TOKEN_NAME);
+    const rawDays = body['expiresInDays'];
+    let expiresInDays: number | null = null;
+    if (rawDays !== undefined && rawDays !== null) {
+      if (!isInt(rawDays) || rawDays <= 0 || rawDays > TOKEN_MAX_TTL_DAYS) {
+        throw new Invalid('invalid_request', `expiresInDays must be an integer between 1 and ${TOKEN_MAX_TTL_DAYS}`);
+      }
+      expiresInDays = rawDays;
+    }
+    if (store.countActiveTokens(user.id, now()) >= 100) {
+      return fail(c, 409, 'token_limit', 'too many active tokens; revoke one first');
+    }
+    const minted = mintToken(user.id, name, expiresInDays);
+    return c.json(minted, 201);
+  });
+
+  app.delete('/me/tokens/:id', requireAccount, (c) => {
+    const user = c.get('user');
+    const revoked = store.revokeToken(user.id, param(c, 'id'), now());
+    if (!revoked) return fail(c, 404, 'not_found', 'token not found');
+    return c.body(null, 204);
+  });
+
+  app.post('/me/tokens/revoke-all', requireAccount, (c) => {
+    const user = c.get('user');
+    return c.json({ revoked: store.revokeAllTokens(user.id, now()) });
+  });
+
+  // Per-user key/value data store for app settings, backfill anchors, device lists.
+
+  app.get('/me/data', requireAccount, (c) => {
+    const user = c.get('user');
+    const namespace = c.req.query('namespace');
+    if (namespace !== undefined && !NAMESPACE_PATTERN.test(namespace)) {
+      throw new Invalid('invalid_request', 'namespace must match [A-Za-z0-9._-]{1,64}');
+    }
+    const sinceRaw = c.req.query('since');
+    let since: number | undefined;
+    if (sinceRaw !== undefined) {
+      since = parseIntegerParam(sinceRaw, 'since');
+      if (since < 0) throw new Invalid('invalid_request', 'since must be non-negative');
+    }
+    return c.json({ documents: store.listData(user.id, namespace, since), now: now() });
+  });
+
+  app.get('/me/data/:namespace/:key', requireAccount, (c) => {
+    const namespace = parseNamespace(param(c, 'namespace') ?? '');
+    const key = parseKey(param(c, 'key') ?? '');
+    const doc = store.getData(c.get('user').id, namespace, key);
+    if (!doc) return fail(c, 404, 'not_found', 'no such document');
+    return c.json(doc);
+  });
+
+  app.put('/me/data/:namespace/:key', requireAccount, async (c) => {
+    const namespace = parseNamespace(param(c, 'namespace') ?? '');
+    const key = parseKey(param(c, 'key') ?? '');
+    const body = await readJson(c);
+    if (!('value' in body)) throw new Invalid('invalid_request', 'value is required');
+    let json: string;
+    try {
+      json = JSON.stringify(body['value']);
+    } catch {
+      throw new Invalid('invalid_request', 'value must be JSON');
+    }
+    if (json === undefined) throw new Invalid('invalid_request', 'value must be JSON');
+    if (Buffer.byteLength(json, 'utf8') > MAX_DATA_VALUE_BYTES) {
+      return fail(c, 413, 'payload_too_large', `value must be at most ${MAX_DATA_VALUE_BYTES} bytes of JSON`);
+    }
+    const rawVersion = body['ifVersion'];
+    let ifVersion: number | undefined;
+    if (rawVersion !== undefined && rawVersion !== null) {
+      if (!isInt(rawVersion) || rawVersion < 0) throw new Invalid('invalid_request', 'ifVersion must be a non-negative integer');
+      ifVersion = rawVersion;
+    }
+    const result = store.putData(c.get('user').id, namespace, key, json, now(), ifVersion);
+    if (result.status === 'too_large') {
+      return fail(c, 413, 'payload_too_large', `value must be at most ${MAX_DATA_VALUE_BYTES} bytes of JSON`);
+    }
+    if (result.status === 'quota') return fail(c, 409, 'quota', 'data quota exceeded');
+    if (result.status === 'conflict') {
+      return c.json({ error: { code: 'conflict', message: 'document version does not match', current: result.current } } satisfies ErrorBody, 412);
+    }
+    return c.json(result.doc);
+  });
+
+  app.delete('/me/data/:namespace/:key', requireAccount, (c) => {
+    const namespace = parseNamespace(param(c, 'namespace') ?? '');
+    const key = parseKey(param(c, 'key') ?? '');
+    if (!store.deleteData(c.get('user').id, namespace, key)) return fail(c, 404, 'not_found', 'no such document');
+    return c.body(null, 204);
+  });
+
+  // Admin: users and the OIDC allowlist
+
+  app.get('/admin/users', requireAccount, requireAdmin, (c) =>
+    c.json({
+      users: store.listUsers().map((user) => ({
+        ...publicUser(user),
+        createdAt: user.createdAt,
+        lastSeenAt: user.lastSeenAt,
+      })),
+      allowedEmails: store.listAllowedEmails(),
+    }),
+  );
+
+  app.post('/admin/allowed-emails', requireAccount, requireAdmin, async (c) => {
+    const body = await readJson(c);
+    const email = normalizeEmail(requireString(body, 'email', 320));
+    const role = (body['role'] as UserRole | undefined) ?? 'member';
+    if (!USER_ROLES.includes(role)) throw new Invalid('invalid_request', 'role must be "admin" or "member"');
+    auth.addAllowed(email, role);
+    return c.json(store.getAllowedEmail(email), 201);
+  });
+
+  app.delete('/admin/allowed-emails/:email', requireAccount, requireAdmin, (c) => {
+    if (!auth.removeAllowed(param(c, 'email'))) return fail(c, 404, 'not_found', 'email not on the allowlist');
+    return c.body(null, 204);
+  });
+
+  // Browser page: minimal account page for creating and revoking personal access tokens.
+
+  app.get('/', (c) => {
+    const session = auth.authenticateSession(getCookie(c, SESSION_COOKIE));
+    if (!session) {
+      if (!auth.oidcEnabled) {
+        return c.html(html`<!doctype html><html lang="en"><meta charset="utf-8"><title>Sugar</title><body><h1>Sugar</h1><p>OIDC sign-in is not configured. Use your bearer token with the API.</p></body></html>`);
+      }
+      return c.redirect('/auth/login');
+    }
+    const tokens = store.listTokens(session.user.id);
+    return c.html(accountPage(session.user, session.csrf, tokens, auth.oidcEnabled));
+  });
+
+  app.post('/account/tokens', requireAccount, async (c) => {
+    if (c.get('authKind') !== 'session') return fail(c, 403, 'forbidden', 'use the API to create tokens with a bearer token');
+    const form = await c.req.parseBody();
+    const name = typeof form['name'] === 'string' ? form['name'].trim() : '';
+    if (!name || name.length > MAX_TOKEN_NAME) return fail(c, 400, 'invalid_request', `name must be 1–${MAX_TOKEN_NAME} characters`);
+    const minted = mintToken(c.get('user').id, name, null);
+    return c.html(accountPage(c.get('user'), c.get('csrf') ?? '', store.listTokens(c.get('user').id), auth.oidcEnabled, minted.token));
+  });
+
+  app.post('/account/tokens/:id/delete', requireAccount, (c) => {
+    if (c.get('authKind') !== 'session') return fail(c, 403, 'forbidden', 'use the API to revoke tokens with a bearer token');
+    store.revokeToken(c.get('user').id, param(c, 'id'), now());
+    return c.redirect('/');
+  });
+
+  // Data API: sensors, leases, readings (scoped to the bearer token's user)
+
+  app.get('/sensors', requireBearer, (c) => c.json({ sensors: store.listSensors(c.get('user').id) }));
+
+  app.post('/sensors', requireBearer, async (c) => {
+    const sensor = store.createSensor(c.get('user').id, parseNewSensor(await readJson(c)));
     if (!sensor) return fail(c, 409, 'exists', 'a sensor with this serial already exists');
     return c.json(sensor, 201);
   });
 
-  app.get('/sensors/:serial', (c) => {
-    const sensor = store.getSensor(c.req.param('serial'));
+  app.get('/sensors/:serial', requireBearer, (c) => {
+    const sensor = store.getSensor(c.get('user').id, param(c, 'serial'));
     if (!sensor) return fail(c, 404, 'not_found', 'sensor not found');
     return c.json(sensor);
   });
 
-  app.patch('/sensors/:serial', async (c) => {
-    const serial = c.req.param('serial');
+  app.patch('/sensors/:serial', requireBearer, async (c) => {
+    const serial = param(c, 'serial');
     const patch = parseSensorPatch(await readJson(c));
-    const sensor = store.patchSensor(serial, patch);
+    const sensor = store.patchSensor(c.get('user').id, serial, patch);
     if (!sensor) return fail(c, 404, 'not_found', 'sensor not found');
     return c.json(sensor);
   });
 
-  app.delete('/sensors/:serial', (c) => {
-    const serial = c.req.param('serial');
-    if (!store.endSensor(serial)) return fail(c, 404, 'not_found', 'sensor not found');
+  app.delete('/sensors/:serial', requireBearer, (c) => {
+    const serial = param(c, 'serial');
+    if (!store.endSensor(c.get('user').id, serial)) return fail(c, 404, 'not_found', 'sensor not found');
     return c.body(null, 204);
   });
 
-  app.get('/sensors/:serial/lease', (c) => {
-    const serial = c.req.param('serial');
-    if (!store.getSensor(serial)) return fail(c, 404, 'not_found', 'sensor not found');
+  app.get('/sensors/:serial/lease', requireBearer, (c) => {
+    const serial = param(c, 'serial');
+    if (!store.getSensor(c.get('user').id, serial)) return fail(c, 404, 'not_found', 'sensor not found');
     return c.json({ lease: store.getLease(serial, now()) });
   });
 
-  app.post('/sensors/:serial/lease', async (c) => {
-    const serial = c.req.param('serial');
-    const sensor = store.getSensor(serial);
+  app.post('/sensors/:serial/lease', requireBearer, async (c) => {
+    const serial = param(c, 'serial');
+    const sensor = store.getSensor(c.get('user').id, serial);
     if (!sensor) return fail(c, 404, 'not_found', 'sensor not found');
     if (sensor.state === 'ended') return fail(c, 409, 'ended', 'sensor has ended');
     const body = await readJson(c);
@@ -315,16 +712,17 @@ export function createApp(options: AppOptions) {
     return c.json(result);
   });
 
-  app.delete('/sensors/:serial/lease', async (c) => {
-    const serial = c.req.param('serial');
-    if (!store.getSensor(serial)) return fail(c, 404, 'not_found', 'sensor not found');
+  app.delete('/sensors/:serial/lease', requireBearer, async (c) => {
+    const serial = param(c, 'serial');
+    if (!store.getSensor(c.get('user').id, serial)) return fail(c, 404, 'not_found', 'sensor not found');
     const body = await readJson(c);
     const deviceId = requireString(body, 'deviceId', MAX_DEVICE_ID);
     store.releaseLease(serial, deviceId);
     return c.body(null, 204);
   });
 
-  app.post('/readings', async (c) => {
+  app.post('/readings', requireBearer, async (c) => {
+    const userId = c.get('user').id;
     const body = await readJson(c);
     const raw = body['readings'];
     if (!Array.isArray(raw)) throw new Invalid('invalid_request', 'readings must be an array');
@@ -333,7 +731,7 @@ export function createApp(options: AppOptions) {
     const sensors = new Map<string, Sensor | null>();
     const readings: Reading[] = [];
     for (const input of inputs) {
-      if (!sensors.has(input.sensorSerial)) sensors.set(input.sensorSerial, store.getSensor(input.sensorSerial));
+      if (!sensors.has(input.sensorSerial)) sensors.set(input.sensorSerial, store.getSensor(userId, input.sensorSerial));
       const sensor = sensors.get(input.sensorSerial);
       if (!sensor) throw new Invalid('unknown_sensor', `unknown sensor ${input.sensorSerial}`);
       if (sensor.state === 'ended') return fail(c, 409, 'ended', 'sensor has ended');
@@ -351,12 +749,12 @@ export function createApp(options: AppOptions) {
         quality: input.quality ?? null,
       });
     }
-    const inserted = store.ingest(readings, now());
+    const inserted = store.ingest(userId, readings, now());
     await exporter.drain();
     return c.json({ accepted: inserted.length, duplicates: readings.length - inserted.length });
   });
 
-  app.get('/readings', (c) => {
+  app.get('/readings', requireBearer, (c) => {
     const query = c.req.query();
     const sensor = query['sensor'];
     const from = query['from'] === undefined ? undefined : parseIntegerParam(query['from'], 'from');
@@ -367,17 +765,18 @@ export function createApp(options: AppOptions) {
       if (requested <= 0) throw new Invalid('invalid_request', 'limit must be positive');
       limit = Math.min(requested, MAX_LIMIT);
     }
-    const readings = store.queryReadings({ sensor, from, to, limit });
+    const readings = store.queryReadings(c.get('user').id, { sensor, from, to, limit });
     return c.json({ readings });
   });
 
-  app.get('/readings/latest', (c) => {
+  app.get('/readings/latest', requireBearer, (c) => {
     const sensor = c.req.query('sensor');
     if (!sensor) throw new Invalid('invalid_request', 'sensor is required');
-    return c.json({ reading: store.latestRealtime(sensor) });
+    return c.json({ reading: store.latestRealtime(c.get('user').id, sensor) });
   });
 
-  app.get('/readings/summary', (c) => {
+  app.get('/readings/summary', requireBearer, (c) => {
+    const userId = c.get('user').id;
     const sensor = c.req.query('sensor');
     if (!sensor) throw new Invalid('invalid_request', 'sensor is required');
     const windowName = c.req.query('window') ?? DEFAULT_WINDOW;
@@ -388,10 +787,68 @@ export function createApp(options: AppOptions) {
       throw new Invalid('invalid_request', `kind must be one of ${READING_KINDS.join(', ')}`);
     }
     // The window ends at the newer of the server clock and the sensor's newest reading.
-    const latest = store.latestMeasuredAt(sensor);
+    const latest = store.latestMeasuredAt(userId, sensor);
     const end = Math.max(now(), latest ?? 0);
-    return c.json(store.summary({ sensor, from: end - seconds, kind: kind as ReadingKind | undefined }));
+    return c.json(store.summary(userId, { sensor, from: end - seconds, kind: kind as ReadingKind | undefined }));
   });
 
   return app;
+}
+
+function parseNamespace(value: string): string {
+  if (!NAMESPACE_PATTERN.test(value)) throw new Invalid('invalid_request', 'namespace must match [A-Za-z0-9._-]{1,64}');
+  return value;
+}
+
+function parseKey(value: string): string {
+  if (!KEY_PATTERN.test(value)) throw new Invalid('invalid_request', 'key must match [A-Za-z0-9._:-]{1,128}');
+  return value;
+}
+
+function accountPage(
+  user: User,
+  csrf: string,
+  tokens: Array<{ id: string; name: string; createdAt: number; lastUsedAt: number | null; expiresAt: number | null }>,
+  oidcEnabled: boolean,
+  freshToken?: string,
+): string {
+  const fmt = (value: number | null) => (value === null ? '—' : new Date(value * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
+  const rows = tokens
+    .map(
+      (token) => `<tr><td>${escapeHtml(token.name)}</td><td>${fmt(token.createdAt)}</td><td>${fmt(token.lastUsedAt)}</td><td>${fmt(token.expiresAt)}</td><td><form method="post" action="/account/tokens/${escapeHtml(token.id)}/delete"><button type="submit">Revoke</button></form></td></tr>`,
+    )
+    .join('');
+  return `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sugar</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; }
+  table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid #ddd; }
+  code, .token { background: #f3f3f3; padding: 0.1rem 0.3rem; word-break: break-all; }
+  form { display: inline; } input, button { font: inherit; }
+</style>
+<body>
+<h1>Sugar</h1>
+<p>Signed in as <strong>${escapeHtml(user.email || user.name || user.id)}</strong> (${escapeHtml(user.role)}).${oidcEnabled ? ` <form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">Sign out</button></form>` : ''}</p>
+<p>Not a medical device. Readings are a personal export and must not be used for treatment decisions.</p>
+<h2>Personal access tokens</h2>
+<p>Tokens are the bearer credential the iOS app sends as <code>Authorization: Bearer &lt;token&gt;</code>. They are shown once when created.</p>
+${freshToken ? `<p>New token (copy it now): <span class="token"><code>${escapeHtml(freshToken)}</code></span></p>` : ''}
+<table>
+<thead><tr><th>Name</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
+<tbody>${rows || '<tr><td colspan="5">No active tokens.</td></tr>'}</tbody>
+</table>
+<form method="post" action="/account/tokens">
+  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
+  <label>New token name <input name="name" maxlength="100" required></label>
+  <button type="submit">Create token</button>
+</form>
+</body>
+</html>`;
+}
+
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }

@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - pvc.yaml
+  - secret.yaml
+  - networkpolicy.yaml
+  - authentik-proxy.yaml
+  - podscrape.yaml
+configMapGenerator:
+  - name: sugar-authentik-proxy
+    files:
+      - nginx.conf=authentik-proxy.conf
+images:
+  - name: ghcr.io/nepeat/nepeat/sugar-server
+    newTag: awaiting-first-release

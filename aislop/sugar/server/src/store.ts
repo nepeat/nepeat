@@ -4,6 +4,52 @@ import { DatabaseSync } from 'node:sqlite';
 
 export type SensorState = 'active' | 'ended';
 export type ReadingKind = 'realtime' | 'historic' | 'clinical';
+export type UserRole = 'admin' | 'member';
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  issuer: string | null;
+  subject: string | null;
+  bootstrap: boolean;
+  createdAt: number;
+  lastSeenAt: number | null;
+}
+
+export interface ApiToken {
+  id: string;
+  userId: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+  expiresAt: number | null;
+  revokedAt: number | null;
+}
+
+export interface Session {
+  id: string;
+  userId: string;
+  csrf: string;
+  createdAt: number;
+  expiresAt: number;
+  lastSeenAt: number | null;
+}
+
+export interface DataDocument {
+  namespace: string;
+  key: string;
+  value: unknown;
+  version: number;
+  updatedAt: number;
+}
+
+export interface AllowedEmail {
+  email: string;
+  role: UserRole;
+  createdAt: number;
+}
 
 export interface Sensor {
   serial: string;
@@ -34,6 +80,11 @@ export interface Reading {
   kind: ReadingKind;
   lifeCount: number;
   quality: number | null;
+}
+
+/** A reading together with the user that owns its sensor, as exported to the metrics store. */
+export interface ExportedReading extends Reading {
+  userId: string;
 }
 
 export interface NewSensor {
@@ -76,6 +127,104 @@ export interface Summary {
   readings: Reading[];
 }
 
+export interface NewUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  issuer: string | null;
+  subject: string | null;
+}
+
+export type PutDataResult =
+  | { status: 'ok'; doc: DataDocument }
+  | { status: 'conflict'; current: DataDocument | null }
+  | { status: 'too_large' }
+  | { status: 'quota' };
+
+export interface UserMetrics {
+  userId: string;
+  activeSensors: number;
+  endedSensors: number;
+  readings: number;
+  pendingExport: number;
+  dataKeys: number;
+}
+
+export interface MetricsSnapshot {
+  users: number;
+  activeTokens: number;
+  activeSessions: number;
+  perUser: UserMetrics[];
+}
+
+export const BOOTSTRAP_USER_ID = 'household';
+export const MAX_DATA_VALUE_BYTES = 64 * 1024;
+export const MAX_DATA_KEYS_PER_USER = 2000;
+export const MAX_DATA_TOTAL_BYTES = 16 * 1024 * 1024;
+export const MAX_TOKENS_PER_USER = 100;
+
+/**
+ * What the HTTP app and the metrics exporter need from storage. `Store` is the SQLite
+ * implementation; a different backend (PostgreSQL, a time-series store) implements this
+ * interface instead. Every user-scoped method takes the owning user's id.
+ */
+export interface SugarStorage {
+  close(): void;
+
+  ensureBootstrapUser(now: number): User;
+  getUser(id: string): User | null;
+  getUserByOidc(issuer: string, subject: string): User | null;
+  listUsers(): User[];
+  countOidcUsers(): number;
+  createUser(input: NewUser, now: number): User | null;
+  claimBootstrapUser(issuer: string, subject: string, email: string, name: string, now: number): User | null;
+  touchUser(id: string, now: number): void;
+
+  createToken(input: { id: string; userId: string; name: string; hash: string; createdAt: number; expiresAt: number | null }): ApiToken | null;
+  findTokenByHash(hash: string, now: number): { token: ApiToken; user: User } | null;
+  listTokens(userId: string): ApiToken[];
+  countActiveTokens(userId: string, now: number): number;
+  revokeToken(userId: string, tokenId: string, now: number): boolean;
+  revokeAllTokens(userId: string, now: number): number;
+  touchToken(id: string, now: number): void;
+
+  createSession(input: { id: string; userId: string; csrf: string; createdAt: number; expiresAt: number }): Session;
+  getSession(id: string, now: number): { session: Session; user: User } | null;
+  deleteSession(id: string): void;
+  deleteSessionsForUser(userId: string): number;
+
+  listAllowedEmails(): AllowedEmail[];
+  getAllowedEmail(email: string): AllowedEmail | null;
+  addAllowedEmail(email: string, role: UserRole, now: number): AllowedEmail | null;
+  removeAllowedEmail(email: string): boolean;
+
+  listSensors(userId: string): Sensor[];
+  getSensor(userId: string, serial: string): Sensor | null;
+  createSensor(userId: string, input: NewSensor): Sensor | null;
+  patchSensor(userId: string, serial: string, patch: SensorPatch): Sensor | null;
+  endSensor(userId: string, serial: string): boolean;
+
+  getLease(serial: string, now: number): Lease | null;
+  acquireLease(serial: string, deviceId: string, deviceName: string | null, ttlSeconds: number, now: number): Lease;
+  releaseLease(serial: string, deviceId: string): void;
+
+  ingest(userId: string, readings: Reading[], now: number): Reading[];
+  pendingExport(limit: number): ExportedReading[];
+  markExported(readings: Reading[]): void;
+  queryReadings(userId: string, query: ReadingsQuery): Reading[];
+  latestMeasuredAt(userId: string, sensorSerial: string): number | null;
+  latestRealtime(userId: string, sensorSerial: string): Reading | null;
+  summary(userId: string, query: SummaryQuery): Summary;
+
+  getData(userId: string, namespace: string, key: string): DataDocument | null;
+  putData(userId: string, namespace: string, key: string, json: string, now: number, ifVersion?: number): PutDataResult;
+  deleteData(userId: string, namespace: string, key: string): boolean;
+  listData(userId: string, namespace?: string, since?: number): DataDocument[];
+
+  metricsSnapshot(now: number): MetricsSnapshot;
+}
+
 const MIGRATIONS = [
   `
   CREATE TABLE sensors (
@@ -114,6 +263,74 @@ const MIGRATIONS = [
   CREATE INDEX readings_by_time ON readings (sensor_serial, measured_at);
   CREATE INDEX readings_pending_export ON readings (exported) WHERE exported = 0;
   `,
+  `
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+    issuer TEXT,
+    subject TEXT,
+    bootstrap INTEGER NOT NULL DEFAULT 0 CHECK (bootstrap IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER
+  );
+  CREATE UNIQUE INDEX users_by_oidc ON users (issuer, subject) WHERE issuer IS NOT NULL AND subject IS NOT NULL;
+  CREATE UNIQUE INDEX users_by_email ON users (lower(email)) WHERE email <> '';
+
+  -- The household account that the legacy SUGAR_TOKEN belongs to. Existing sensors and
+  -- readings keep working under it after the upgrade.
+  INSERT INTO users (id, email, name, role, bootstrap, created_at)
+  VALUES ('${BOOTSTRAP_USER_ID}', '', 'Household', 'admin', 1, CAST(strftime('%s', 'now') AS INTEGER));
+
+  ALTER TABLE sensors ADD COLUMN user_id TEXT REFERENCES users(id);
+  UPDATE sensors SET user_id = '${BOOTSTRAP_USER_ID}' WHERE user_id IS NULL;
+  CREATE INDEX sensors_by_user ON sensors (user_id, activation_time, serial);
+
+  ALTER TABLE readings ADD COLUMN user_id TEXT REFERENCES users(id);
+  UPDATE readings SET user_id = (SELECT user_id FROM sensors WHERE sensors.serial = readings.sensor_serial) WHERE user_id IS NULL;
+  CREATE INDEX readings_by_user_time ON readings (user_id, measured_at);
+  UPDATE sensors SET last_reading_at = (SELECT MAX(measured_at) FROM readings WHERE readings.sensor_serial = sensors.serial)
+  WHERE last_reading_at IS NULL;
+
+  CREATE TABLE api_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    expires_at INTEGER,
+    revoked_at INTEGER
+  );
+  CREATE INDEX api_tokens_by_user ON api_tokens (user_id, created_at);
+
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    csrf TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    last_seen_at INTEGER
+  );
+
+  CREATE TABLE allowed_emails (
+    email TEXT PRIMARY KEY,
+    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE user_data (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    namespace TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, namespace, key)
+  );
+  CREATE INDEX user_data_by_update ON user_data (user_id, updated_at);
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -149,7 +366,57 @@ const toReading = (row: Row): Reading => ({
   quality: row['quality'] === null ? null : Number(row['quality']),
 });
 
-export class Store {
+const toExportedReading = (row: Row): ExportedReading => ({
+  ...toReading(row),
+  userId: row['user_id'] as string,
+});
+
+const toUser = (row: Row): User => ({
+  id: row['id'] as string,
+  email: row['email'] as string,
+  name: row['name'] as string,
+  role: row['role'] as UserRole,
+  issuer: (row['issuer'] as string | null) ?? null,
+  subject: (row['subject'] as string | null) ?? null,
+  bootstrap: Number(row['bootstrap']) === 1,
+  createdAt: Number(row['created_at']),
+  lastSeenAt: row['last_seen_at'] === null || row['last_seen_at'] === undefined ? null : Number(row['last_seen_at']),
+});
+
+const toToken = (row: Row): ApiToken => ({
+  id: row['id'] as string,
+  userId: row['user_id'] as string,
+  name: row['name'] as string,
+  createdAt: Number(row['created_at']),
+  lastUsedAt: row['last_used_at'] === null || row['last_used_at'] === undefined ? null : Number(row['last_used_at']),
+  expiresAt: row['expires_at'] === null || row['expires_at'] === undefined ? null : Number(row['expires_at']),
+  revokedAt: row['revoked_at'] === null || row['revoked_at'] === undefined ? null : Number(row['revoked_at']),
+});
+
+const toSession = (row: Row): Session => ({
+  id: row['id'] as string,
+  userId: row['user_id'] as string,
+  csrf: row['csrf'] as string,
+  createdAt: Number(row['created_at']),
+  expiresAt: Number(row['expires_at']),
+  lastSeenAt: row['last_seen_at'] === null || row['last_seen_at'] === undefined ? null : Number(row['last_seen_at']),
+});
+
+const toAllowedEmail = (row: Row): AllowedEmail => ({
+  email: row['email'] as string,
+  role: row['role'] as UserRole,
+  createdAt: Number(row['created_at']),
+});
+
+const toData = (row: Row): DataDocument => ({
+  namespace: row['namespace'] as string,
+  key: row['key'] as string,
+  value: JSON.parse(row['value'] as string) as unknown,
+  version: Number(row['version']),
+  updatedAt: Number(row['updated_at']),
+});
+
+export class Store implements SugarStorage {
   private readonly db: DatabaseSync;
 
   constructor(file: string) {
@@ -188,30 +455,209 @@ export class Store {
     }
   }
 
-  listSensors(): Sensor[] {
-    const rows = this.db.prepare('SELECT * FROM sensors ORDER BY activation_time, serial').all() as Row[];
+  // Users
+
+  ensureBootstrapUser(now: number): User {
+    this.db
+      .prepare(
+        `INSERT INTO users (id, email, name, role, bootstrap, created_at)
+         VALUES (?, '', 'Household', 'admin', 1, ?)
+         ON CONFLICT (id) DO NOTHING`,
+      )
+      .run(BOOTSTRAP_USER_ID, now);
+    return this.getUser(BOOTSTRAP_USER_ID)!;
+  }
+
+  getUser(id: string): User | null {
+    const row = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as Row | undefined;
+    return row ? toUser(row) : null;
+  }
+
+  getUserByOidc(issuer: string, subject: string): User | null {
+    const row = this.db.prepare('SELECT * FROM users WHERE issuer = ? AND subject = ?').get(issuer, subject) as Row | undefined;
+    return row ? toUser(row) : null;
+  }
+
+  listUsers(): User[] {
+    const rows = this.db.prepare('SELECT * FROM users ORDER BY created_at ASC, id ASC').all() as Row[];
+    return rows.map(toUser);
+  }
+
+  countOidcUsers(): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS total FROM users WHERE issuer IS NOT NULL').get() as Row;
+    return Number(row['total']);
+  }
+
+  createUser(input: NewUser, now: number): User | null {
+    const result = this.db
+      .prepare(
+        `INSERT INTO users (id, email, name, role, issuer, subject, bootstrap, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+         ON CONFLICT DO NOTHING`,
+      )
+      .run(input.id, input.email.toLowerCase(), input.name, input.role, input.issuer, input.subject, now);
+    if (result.changes === 0) return null;
+    return this.getUser(input.id);
+  }
+
+  /**
+   * Attaches an OIDC identity to the unclaimed household bootstrap user so its migrated
+   * sensors and readings belong to the first admin.
+   */
+  claimBootstrapUser(issuer: string, subject: string, email: string, name: string, now: number): User | null {
+    const result = this.db
+      .prepare(
+        `UPDATE users SET issuer = ?, subject = ?, email = ?, name = ?, role = 'admin', last_seen_at = ?
+         WHERE id = ? AND issuer IS NULL AND subject IS NULL`,
+      )
+      .run(issuer, subject, email.toLowerCase(), name, now, BOOTSTRAP_USER_ID);
+    if (result.changes === 0) return null;
+    return this.getUser(BOOTSTRAP_USER_ID);
+  }
+
+  touchUser(id: string, now: number): void {
+    this.db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(now, id);
+  }
+
+  // Personal access tokens
+
+  createToken(input: { id: string; userId: string; name: string; hash: string; createdAt: number; expiresAt: number | null }): ApiToken | null {
+    const result = this.db
+      .prepare(
+        `INSERT INTO api_tokens (id, user_id, name, token_hash, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO NOTHING`,
+      )
+      .run(input.id, input.userId, input.name, input.hash, input.createdAt, input.expiresAt);
+    if (result.changes === 0) return null;
+    const row = this.db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(input.id) as Row | undefined;
+    return row ? toToken(row) : null;
+  }
+
+  findTokenByHash(hash: string, now: number): { token: ApiToken; user: User } | null {
+    const row = this.db
+      .prepare('SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)')
+      .get(hash, now) as Row | undefined;
+    if (!row) return null;
+    const user = this.getUser(row['user_id'] as string);
+    if (!user) return null;
+    return { token: toToken(row), user };
+  }
+
+  listTokens(userId: string): ApiToken[] {
+    const rows = this.db
+      .prepare('SELECT * FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC')
+      .all(userId) as Row[];
+    return rows.map(toToken);
+  }
+
+  countActiveTokens(userId: string, now: number): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS total FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)')
+      .get(userId, now) as Row;
+    return Number(row['total']);
+  }
+
+  revokeToken(userId: string, tokenId: string, now: number): boolean {
+    const result = this.db
+      .prepare('UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND user_id = ?')
+      .run(now, tokenId, userId);
+    return result.changes > 0;
+  }
+
+  revokeAllTokens(userId: string, now: number): number {
+    const result = this.db.prepare('UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now, userId);
+    return Number(result.changes);
+  }
+
+  touchToken(id: string, now: number): void {
+    this.db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now, id);
+  }
+
+  // Web sessions
+
+  createSession(input: { id: string; userId: string; csrf: string; createdAt: number; expiresAt: number }): Session {
+    this.db
+      .prepare('INSERT INTO sessions (id, user_id, csrf, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .run(input.id, input.userId, input.csrf, input.createdAt, input.expiresAt);
+    return { ...input, lastSeenAt: null };
+  }
+
+  getSession(id: string, now: number): { session: Session; user: User } | null {
+    const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Row | undefined;
+    if (!row) return null;
+    const session = toSession(row);
+    if (session.expiresAt <= now) {
+      this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+      return null;
+    }
+    const user = this.getUser(session.userId);
+    if (!user) return null;
+    return { session, user };
+  }
+
+  deleteSession(id: string): void {
+    this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+  }
+
+  deleteSessionsForUser(userId: string): number {
+    const result = this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+    return Number(result.changes);
+  }
+
+  // Allowed emails for OIDC sign-up
+
+  listAllowedEmails(): AllowedEmail[] {
+    const rows = this.db.prepare('SELECT * FROM allowed_emails ORDER BY created_at ASC, email ASC').all() as Row[];
+    return rows.map(toAllowedEmail);
+  }
+
+  getAllowedEmail(email: string): AllowedEmail | null {
+    const row = this.db.prepare('SELECT * FROM allowed_emails WHERE lower(email) = ?').get(email.toLowerCase()) as Row | undefined;
+    return row ? toAllowedEmail(row) : null;
+  }
+
+  addAllowedEmail(email: string, role: UserRole, now: number): AllowedEmail | null {
+    const result = this.db
+      .prepare('INSERT INTO allowed_emails (email, role, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(email.toLowerCase(), role, now);
+    if (result.changes === 0) return null;
+    return this.getAllowedEmail(email);
+  }
+
+  removeAllowedEmail(email: string): boolean {
+    const result = this.db.prepare('DELETE FROM allowed_emails WHERE lower(email) = ?').run(email.toLowerCase());
+    return result.changes > 0;
+  }
+
+  // Sensors, leases, readings
+
+  listSensors(userId: string): Sensor[] {
+    const rows = this.db
+      .prepare('SELECT * FROM sensors WHERE user_id = ? ORDER BY activation_time, serial')
+      .all(userId) as Row[];
     return rows.map(toSensor);
   }
 
-  getSensor(serial: string): Sensor | null {
-    const row = this.db.prepare('SELECT * FROM sensors WHERE serial = ?').get(serial) as Row | undefined;
+  getSensor(userId: string, serial: string): Sensor | null {
+    const row = this.db.prepare('SELECT * FROM sensors WHERE serial = ? AND user_id = ?').get(serial, userId) as Row | undefined;
     return row ? toSensor(row) : null;
   }
 
-  createSensor(input: NewSensor): Sensor | null {
+  createSensor(userId: string, input: NewSensor): Sensor | null {
     const result = this.db
       .prepare(
-        `INSERT INTO sensors (serial, account_id, receiver_id, k_auth, ble_pin, activation_time, label)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO sensors (serial, user_id, account_id, receiver_id, k_auth, ble_pin, activation_time, label)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (serial) DO NOTHING`,
       )
-      .run(input.serial, input.accountId, input.receiverId, input.kAuth, input.blePin, input.activationTime, input.label);
+      .run(input.serial, userId, input.accountId, input.receiverId, input.kAuth, input.blePin, input.activationTime, input.label);
     if (result.changes === 0) return null;
-    return this.getSensor(input.serial);
+    return this.getSensor(userId, input.serial);
   }
 
-  patchSensor(serial: string, patch: SensorPatch): Sensor | null {
-    const current = this.getSensor(serial);
+  patchSensor(userId: string, serial: string, patch: SensorPatch): Sensor | null {
+    const current = this.getSensor(userId, serial);
     if (!current) return null;
     const next = {
       label: patch.label === undefined ? current.label : patch.label,
@@ -220,15 +666,15 @@ export class Store {
       blePin: patch.blePin ?? current.blePin,
     };
     this.db
-      .prepare('UPDATE sensors SET label = ?, state = ?, k_auth = ?, ble_pin = ? WHERE serial = ?')
-      .run(next.label, next.state, next.kAuth, next.blePin, serial);
-    return this.getSensor(serial);
+      .prepare('UPDATE sensors SET label = ?, state = ?, k_auth = ?, ble_pin = ? WHERE serial = ? AND user_id = ?')
+      .run(next.label, next.state, next.kAuth, next.blePin, serial, userId);
+    return this.getSensor(userId, serial);
   }
 
   /** Soft-deletes the sensor and drops any lease it held. */
-  endSensor(serial: string): boolean {
+  endSensor(userId: string, serial: string): boolean {
     return this.transaction(() => {
-      const result = this.db.prepare("UPDATE sensors SET state = 'ended' WHERE serial = ?").run(serial);
+      const result = this.db.prepare("UPDATE sensors SET state = 'ended' WHERE serial = ? AND user_id = ?").run(serial, userId);
       if (result.changes === 0) return false;
       this.db.prepare('DELETE FROM leases WHERE sensor_serial = ?').run(serial);
       return true;
@@ -273,21 +719,22 @@ export class Store {
    * Inserts readings idempotently per (sensorSerial, lifeCount, kind).
    * Returns the readings that were new, so the caller can export only those.
    */
-  ingest(readings: Reading[], now: number): Reading[] {
+  ingest(userId: string, readings: Reading[], now: number): Reading[] {
     return this.transaction(() => {
       const insert = this.db.prepare(
-        `INSERT INTO readings (sensor_serial, life_count, kind, value_mgdl, measured_at, quality, received_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO readings (sensor_serial, user_id, life_count, kind, value_mgdl, measured_at, quality, received_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (sensor_serial, life_count, kind) DO NOTHING`,
       );
       const touch = this.db.prepare(
-        `UPDATE sensors SET last_reading_at = MAX(COALESCE(last_reading_at, 0), ?) WHERE serial = ?`,
+        `UPDATE sensors SET last_reading_at = MAX(COALESCE(last_reading_at, 0), ?) WHERE serial = ? AND user_id = ?`,
       );
       const lastBySensor = new Map<string, number>();
       const inserted: Reading[] = [];
       for (const reading of readings) {
         const result = insert.run(
           reading.sensorSerial,
+          userId,
           reading.lifeCount,
           reading.kind,
           reading.valueMgdl,
@@ -300,17 +747,17 @@ export class Store {
         const previous = lastBySensor.get(reading.sensorSerial) ?? -Infinity;
         if (reading.measuredAt > previous) lastBySensor.set(reading.sensorSerial, reading.measuredAt);
       }
-      for (const [serial, last] of lastBySensor) touch.run(last, serial);
+      for (const [serial, last] of lastBySensor) touch.run(last, serial, userId);
       return inserted;
     });
   }
 
   /** Readings that have not been confirmed written to the metrics store, oldest first. */
-  pendingExport(limit: number): Reading[] {
+  pendingExport(limit: number): ExportedReading[] {
     const rows = this.db
       .prepare('SELECT * FROM readings WHERE exported = 0 ORDER BY measured_at ASC, life_count ASC, kind ASC LIMIT ?')
       .all(limit) as Row[];
-    return rows.map(toReading);
+    return rows.map(toExportedReading);
   }
 
   markExported(readings: Reading[]): void {
@@ -323,9 +770,9 @@ export class Store {
     });
   }
 
-  queryReadings(query: ReadingsQuery): Reading[] {
-    const clauses: string[] = [];
-    const values: (string | number)[] = [];
+  queryReadings(userId: string, query: ReadingsQuery): Reading[] {
+    const clauses = ['user_id = ?'];
+    const values: (string | number)[] = [userId];
     if (query.sensor !== undefined) {
       clauses.push('sensor_serial = ?');
       values.push(query.sensor);
@@ -338,33 +785,32 @@ export class Store {
       clauses.push('measured_at <= ?');
       values.push(query.to);
     }
-    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = this.db
-      .prepare(`SELECT * FROM readings ${where} ORDER BY measured_at ASC, life_count ASC, kind ASC LIMIT ?`)
+      .prepare(`SELECT * FROM readings WHERE ${clauses.join(' AND ')} ORDER BY measured_at ASC, life_count ASC, kind ASC LIMIT ?`)
       .all(...values, query.limit) as Row[];
     return rows.map(toReading);
   }
 
-  latestMeasuredAt(sensorSerial: string): number | null {
+  latestMeasuredAt(userId: string, sensorSerial: string): number | null {
     const row = this.db
-      .prepare('SELECT MAX(measured_at) AS latest FROM readings WHERE sensor_serial = ?')
-      .get(sensorSerial) as Row | undefined;
+      .prepare('SELECT MAX(measured_at) AS latest FROM readings WHERE user_id = ? AND sensor_serial = ?')
+      .get(userId, sensorSerial) as Row | undefined;
     return row?.['latest'] === null || row?.['latest'] === undefined ? null : Number(row['latest']);
   }
 
-  latestRealtime(sensorSerial: string): Reading | null {
+  latestRealtime(userId: string, sensorSerial: string): Reading | null {
     const row = this.db
       .prepare(
-        `SELECT * FROM readings WHERE sensor_serial = ? AND kind = 'realtime'
+        `SELECT * FROM readings WHERE user_id = ? AND sensor_serial = ? AND kind = 'realtime'
          ORDER BY measured_at DESC, life_count DESC LIMIT 1`,
       )
-      .get(sensorSerial) as Row | undefined;
+      .get(userId, sensorSerial) as Row | undefined;
     return row ? toReading(row) : null;
   }
 
-  summary(query: SummaryQuery): Summary {
-    const clauses = ['sensor_serial = ?', 'measured_at >= ?'];
-    const values: (string | number)[] = [query.sensor, query.from];
+  summary(userId: string, query: SummaryQuery): Summary {
+    const clauses = ['user_id = ?', 'sensor_serial = ?', 'measured_at >= ?'];
+    const values: (string | number)[] = [userId, query.sensor, query.from];
     if (query.kind !== undefined) {
       clauses.push('kind = ?');
       values.push(query.kind);
@@ -392,6 +838,105 @@ export class Store {
       firstAt: readings[0]!.measuredAt,
       lastAt: readings[readings.length - 1]!.measuredAt,
       readings,
+    };
+  }
+
+  // Per-user key/value documents
+
+  getData(userId: string, namespace: string, key: string): DataDocument | null {
+    const row = this.db
+      .prepare('SELECT * FROM user_data WHERE user_id = ? AND namespace = ? AND key = ?')
+      .get(userId, namespace, key) as Row | undefined;
+    return row ? toData(row) : null;
+  }
+
+  putData(userId: string, namespace: string, key: string, json: string, now: number, ifVersion?: number): PutDataResult {
+    const bytes = Buffer.byteLength(json, 'utf8');
+    if (bytes > MAX_DATA_VALUE_BYTES) return { status: 'too_large' };
+    return this.transaction(() => {
+      const current = this.getData(userId, namespace, key);
+      if (ifVersion !== undefined && (current?.version ?? 0) !== ifVersion) {
+        return { status: 'conflict', current };
+      }
+      if (!current) {
+        const totals = this.db
+          .prepare('SELECT COUNT(*) AS keys, COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) AS bytes FROM user_data WHERE user_id = ?')
+          .get(userId) as Row;
+        if (Number(totals['keys']) >= MAX_DATA_KEYS_PER_USER || Number(totals['bytes']) + bytes > MAX_DATA_TOTAL_BYTES) {
+          return { status: 'quota' };
+        }
+        this.db
+          .prepare('INSERT INTO user_data (user_id, namespace, key, value, version, updated_at) VALUES (?, ?, ?, ?, 1, ?)')
+          .run(userId, namespace, key, json, now);
+      } else {
+        const totals = this.db
+          .prepare('SELECT COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) AS bytes FROM user_data WHERE user_id = ?')
+          .get(userId) as Row;
+        const previous = Buffer.byteLength(JSON.stringify(current.value), 'utf8');
+        if (Number(totals['bytes']) - previous + bytes > MAX_DATA_TOTAL_BYTES) return { status: 'quota' };
+        this.db
+          .prepare('UPDATE user_data SET value = ?, version = version + 1, updated_at = ? WHERE user_id = ? AND namespace = ? AND key = ?')
+          .run(json, now, userId, namespace, key);
+      }
+      return { status: 'ok', doc: this.getData(userId, namespace, key)! };
+    });
+  }
+
+  deleteData(userId: string, namespace: string, key: string): boolean {
+    const result = this.db.prepare('DELETE FROM user_data WHERE user_id = ? AND namespace = ? AND key = ?').run(userId, namespace, key);
+    return result.changes > 0;
+  }
+
+  listData(userId: string, namespace?: string, since?: number): DataDocument[] {
+    const clauses = ['user_id = ?'];
+    const values: (string | number)[] = [userId];
+    if (namespace !== undefined) {
+      clauses.push('namespace = ?');
+      values.push(namespace);
+    }
+    if (since !== undefined) {
+      clauses.push('updated_at > ?');
+      values.push(since);
+    }
+    const rows = this.db
+      .prepare(`SELECT * FROM user_data WHERE ${clauses.join(' AND ')} ORDER BY namespace ASC, key ASC LIMIT ?`)
+      .all(...values, MAX_DATA_KEYS_PER_USER) as Row[];
+    return rows.map(toData);
+  }
+
+  // Monitoring
+
+  metricsSnapshot(now: number): MetricsSnapshot {
+    const users = this.listUsers();
+    const activeTokens = this.db
+      .prepare('SELECT COUNT(*) AS total FROM api_tokens WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)')
+      .get(now) as Row;
+    const activeSessions = this.db.prepare('SELECT COUNT(*) AS total FROM sessions WHERE expires_at > ?').get(now) as Row;
+    const perUser: UserMetrics[] = users.map((user) => {
+      const sensors = this.db
+        .prepare("SELECT state, COUNT(*) AS total FROM sensors WHERE user_id = ? GROUP BY state")
+        .all(user.id) as Row[];
+      const readings = this.db.prepare('SELECT COUNT(*) AS total FROM readings WHERE user_id = ?').get(user.id) as Row;
+      const pending = this.db
+        .prepare('SELECT COUNT(*) AS total FROM readings WHERE user_id = ? AND exported = 0')
+        .get(user.id) as Row;
+      const data = this.db.prepare('SELECT COUNT(*) AS total FROM user_data WHERE user_id = ?').get(user.id) as Row;
+      const active = sensors.find((row) => row['state'] === 'active');
+      const ended = sensors.find((row) => row['state'] === 'ended');
+      return {
+        userId: user.id,
+        activeSensors: Number(active?.['total'] ?? 0),
+        endedSensors: Number(ended?.['total'] ?? 0),
+        readings: Number(readings['total']),
+        pendingExport: Number(pending['total']),
+        dataKeys: Number(data['total']),
+      };
+    });
+    return {
+      users: users.length,
+      activeTokens: Number(activeTokens['total']),
+      activeSessions: Number(activeSessions['total']),
+      perUser,
     };
   }
 }

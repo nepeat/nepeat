@@ -1,0 +1,171 @@
+name: sugar
+
+on:
+  pull_request:
+    paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
+      - "aislop/sugar/server/**"
+      - ".github/workflows/sugar.yml"
+      - ".github/workflows/changes.yml"
+      - ".github/scripts/changes.py"
+  push:
+    branches: [master]
+    paths:
+      - "aislop/frontend/**"
+      - "aislop/package.json"
+      - "aislop/pnpm-lock.yaml"
+      - "aislop/pnpm-workspace.yaml"
+      - "aislop/sugar/server/**"
+      - ".github/workflows/sugar.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+# Each commit on master is built at once and to the end, because a rollout may wait for exactly that one.
+concurrency:
+  group: sugar-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/nepeat/nepeat/sugar-server
+
+jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      directory: aislop/sugar/server
+
+  check:
+    name: Lint, typecheck and test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            aislop/frontend
+            aislop/sugar/server
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm install --global --no-audit --no-fund "$(node -p "require(process.env.GITHUB_WORKSPACE + '/aislop/package.json').packageManager")"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @aislop/sugar-server run lint
+      - run: pnpm --filter @aislop/sugar-server test
+
+  image:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
+    name: Build and test the image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: aislop
+          file: aislop/sugar/server/Dockerfile
+          load: true
+          pull: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - name: Start the image and check its health, scrape port and sign-in
+        env:
+          TAG: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+        run: |
+          docker run --detach --name app --memory 256m --read-only \
+            --env SUGAR_TOKEN=test-only --env METRICS_PORT=9090 \
+            --tmpfs /data --tmpfs /tmp \
+            --publish 127.0.0.1:8080:8080 --publish 127.0.0.1:9090:9090 "$TAG"
+          trap 'docker logs app' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
+          curl --fail --silent --show-error http://127.0.0.1:9090/metrics | grep -F 'sugar_build_info{version='
+          # The data API needs a bearer token; the scrape port is not on the public port.
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/sensors)" = 401
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/metrics)" = 401
+          curl --fail --silent --show-error -H 'Authorization: Bearer test-only' http://127.0.0.1:8080/sensors | grep -F '"sensors":[]'
+          docker stop app
+          test "$(docker inspect --format '{{.State.ExitCode}}' app)" = 0
+
+      - name: Save the tested image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        run: |
+          set -o pipefail
+          docker save "$IMAGE" | zstd -T0 -3 -o "$RUNNER_TEMP/image.tar.zst"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  result:
+    needs: [changes, check, image]
+    if: ${{ always() }}
+    name: All tests passed
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected check
+        env:
+          PASSED: >-
+            ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+            (github.event_name != 'pull_request' || needs.changes.result == 'success') &&
+            (needs.changes.outputs.tests == 'false' ||
+            (needs.check.result == 'success' && needs.image.result == 'success')) }}
+        run: test "$PASSED" = true
+
+  publish:
+    name: Push the tested image
+    needs: [check, image]
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' &&
+      needs.image.result == 'success' && needs.check.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker load --input image.tar.zst
+      - name: Leave "latest" to a newer commit
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sugar.yml/runs?branch=master&event=push&per_page=1" --jq '.workflow_runs[0].head_sha')"
+          [ "$newest" = "$GITHUB_SHA" ] || docker image rm "$IMAGE:latest"
+      - run: docker push --all-tags "$IMAGE"
