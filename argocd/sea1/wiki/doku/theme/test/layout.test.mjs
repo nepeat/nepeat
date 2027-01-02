@@ -219,6 +219,46 @@ const measure = page => page.evaluate(() => {
 const near = (actual, expected, what, tolerance = 0.6) =>
     assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: ${actual} != ${expected}`);
 
+test('callouts and single backticks use the native parser without expanding protected text', { skip }, async () => {
+    const { page, close } = await open(1280, 800, false);
+    try {
+        await page.goto(base + '/doku.php?id=layout:markup');
+        const article = page.locator('.page');
+        assert.equal(await article.locator('aside').count(), 3);
+        assert.equal(await article.locator('.rich-note p strong').innerText(), 'Status:');
+        assert.equal(await article.locator('.rich-note a').innerText(), 'Go to garden');
+        assert.deepEqual(await article.locator('.rich-note code').allTextContents(), ['**literal** <b>', 'wiki code']);
+        assert.equal(await article.locator('.rich-tip li').count(), 2);
+        assert.equal(await article.locator('.rich-tip li strong').innerText(), 'First');
+        assert.equal(await article.locator('.rich-tip li a').innerText(), 'More');
+        assert.equal(await article.locator('.rich-warning script, aside aside, .page-tag').count(), 0);
+        assert.match(await article.locator('.rich-warning').textContent(), /<note>not nested<\/note>.*<script>not markup<\/script>/);
+        assert.deepEqual(await article.locator('code').allTextContents(),
+            ['**literal** <b>', 'wiki code', 'tip', 'inside', 'outside', 'listed', 'cell', '`native`']);
+        const source = await article.textContent();
+        for (const token of ['`escaped`', '`nowiki`', '``double``', '`unpaired', '`block`', '`file`', '`indented`', '`diagram`']) {
+            assert.ok(source.includes(token), token);
+        }
+    } finally {
+        await close();
+    }
+});
+
+test('headings and contents display inline code without changing section targets', { skip }, async () => {
+    const { page, close } = await open(1280, 800);
+    try {
+        await page.goto(base + '/doku.php?id=layout:markup');
+        const heading = page.locator('h2').filter({ hasText: 'Service' });
+        await heading.locator('code').waitFor({ timeout: 5000 });
+        const target = await heading.getAttribute('id');
+        const link = page.locator('#dw__toc a').filter({ hasText: 'Service' });
+        assert.equal(await link.locator('code').textContent({ timeout: 5000 }), 'R8');
+        assert.equal(await link.getAttribute('href'), '#' + target);
+    } finally {
+        await close();
+    }
+});
+
 test('headings keep the shared gap to whatever follows', { skip }, async () => {
     for (const width of [952, 1280, 382]) {
         const { page, close } = await open(width, 700);

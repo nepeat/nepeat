@@ -15,11 +15,18 @@ Copy the **contents** of the generated `plugin/` directory to `lib/plugins/rich/
 
 ## Writing pages
 
-Use these as separate blocks, without indentation on the opening tag. The contents are literal text, not nested wiki markup.
+Use these as separate blocks, without indentation on the opening tag. Diagram, formula, chart and graph sources are literal. Notes, tips and warnings use DokuWiki paragraphs, formatting, links, lists and code. They cannot contain another callout, renderer, page tag, feed, media, table or heading.
+
+The wiki image also installs `php/lib/plugins/inlinecode`. A pair of single backticks on the same line marks literal inline code in prose, lists, tables and callouts. This does not enable Markdown. DokuWiki's `''monospace''`, code, file, indented and nowiki blocks are unchanged. Use `%%` around text to display the markup literally.
+
+Existing source and revisions are not rewritten. On the next parse, paired backticks and markup inside callouts are interpreted instead of displayed, including the usual folding of single line breaks. The image refreshes the main configuration timestamp to invalidate cached parser instructions. The theme also formats backticks in headings and contents links with JavaScript, leaving the original section IDs intact.
 
 ```text
-<note>Observation</note>
-<tip>Suggestion</tip>
+<note>**Status:** The `R8` stops at [[railway:orchard|Orchard]].</note>
+<tip>
+  * First option
+  * Second option
+</tip>
 <warning>Important constraint</warning>
 
 <mermaid>
@@ -65,6 +72,8 @@ The drawing uses WebGL 2 and the GPU layout when the browser has them. Without W
 
 In the drawing: drag to pan, Ctrl/⌘ + scroll or two fingers to zoom, the Move graph button (and full screen) for one-finger pan and node dragging. Hover or tap a node to light up its neighbours and show its details. Search jumps to a node; Groups hides and shows groups; Fit, Play and Stop control the view and the layout. The layout settles in about 4 seconds under gravity, then stops and draws nothing. With reduced motion it shows the settled picture directly. Links are checked by the page script before opening: http, https or a wiki page id only.
 
+Up to 500 nodes, the settled positions are spaced to fit the frame and adjusted again on resize. Larger graphs keep the native renderer. Names that cannot fit beside a node are shortened or omitted; select the node or use the data table for the full name. In crowded diagrams, zoom in or point at a node to see edge labels where space permits.
+
 - Use plain labels in diagrams. Links, remote assets, HTML and Mermaid configuration directives are not supported. Graphviz uses the `dot` engine.
 - Math is KaTeX display math, without dollar signs. Trusted commands are disabled.
 - Charts accept `bar`, `line` or `pie`, a title (`label`), up to 100 string `labels` and one finite number per label in `values`. No Chart.js options or callbacks are passed through.
@@ -74,7 +83,7 @@ In the drawing: drag to pan, Ctrl/⌘ + scroll or two fingers to zoom, the Move 
 
 Serve the plugin's HTML, JavaScript and CSS as static files with the corresponding MIME types. Use the local copy of jQuery included in DokuWiki (`jquerycdn` disabled). The main wiki page must allow same-origin scripts, styles and frames (`frame-src 'self'`). It does not need any WebAssembly or eval exception for this plugin.
 
-Each renderer runs in a separate `sandbox="allow-scripts"` iframe without same-origin access. The wiki sends the source over `postMessage`, not in the URL. A private message port returns only the height or a failure indicator (for graphs: ready, settled, fail, a link request the page validates, and full-screen requests the page carries out on its wrapper). Diagrams are displayed as inert SVG **images**, never inserted as markup. Callouts and source blocks are HTML-escaped by PHP. There is no server-side diagram execution.
+Each renderer runs in a separate `sandbox="allow-scripts"` iframe without same-origin access. The wiki sends the source over `postMessage`, not in the URL. A private message port returns only the height or a failure indicator (for graphs: ready, settled, fail, a link request the page validates, and full-screen requests the page carries out on its wrapper). Diagrams are displayed as inert SVG **images**, never inserted as markup. Source blocks are HTML-escaped by PHP; callouts use DokuWiki's restricted sub-parser and its normal renderer. There is no server-side diagram execution.
 
 Each generated HTML file embeds its script (pinned by a CSP hash) and styles because sandboxed frames cannot send the session's SameSite cookie on subresource requests. Use this additional policy **instead of** the wiki page policy on the five renderer HTML files (`/lib/plugins/rich/{mermaid,graphviz,latex,chart,graph}.html`):
 

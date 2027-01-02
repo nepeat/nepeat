@@ -9,6 +9,19 @@ declare const jQuery: (ready: () => void) => void;
 
 const root = document.documentElement;
 jQuery(() => {
+    for (const title of document.querySelectorAll('.page :is(h1,h2,h3,h4,h5,h6), #dw__toc .toc a')) {
+        if (title.childElementCount) continue;
+        const text = title.textContent ?? '';
+        const parts = text.split(/(?<!`)`([^`\r\n]+)`(?!`)/);
+        if (parts.length < 2) continue;
+        title.replaceChildren(...parts.map((part, index) => {
+            if (index % 2 === 0) return part;
+            const code = document.createElement('code');
+            code.textContent = part;
+            return code;
+        }));
+    }
+
     for (const edit of document.querySelectorAll('.section_highlight_wrapper > .secedit')) {
         const heading = edit.parentElement?.firstElementChild;
         if (!heading?.matches('h1,h2,h3,h4,h5,h6')) continue;

@@ -37,23 +37,41 @@ class syntax_plugin_rich extends SyntaxPlugin
     {
         $end = strpos($match, '>');
         $tag = strtolower(substr($match, 1, $end - 1));
-        return [$tag, trim(substr($match, $end + 1, -($end + 2)))];
+        $body = substr($match, $end + 1, -($end + 2));
+        if (!in_array($tag, self::CALLOUTS, true)) return [$tag, trim($body)];
+
+        $registry = $handler->getModeRegistry();
+        $exclude = ['rss', 'notoc', 'nocache', 'gfm_quote', 'media', 'table'];
+        foreach ($registry->getModes() as $mode) {
+            $name = $mode['mode'];
+            if (str_starts_with($name, 'plugin_') && $name !== 'plugin_inlinecode') $exclude[] = $name;
+        }
+        $calls = $registry->withSubParser([ModeRegistry::CATEGORY_BASEONLY], $exclude, function ($parser) use ($body) {
+            $parser->getHandler()->reset();
+            return $parser->parse(str_contains($body, "\n") ? trim($body, "\r\n") : trim($body));
+        });
+        return [$tag, trim($body), array_slice($calls, 1, -1)];
     }
 
     public function render($format, Doku_Renderer $renderer, $data)
     {
-        if ($format !== 'xhtml') return false;
         [$tag, $text] = $data;
-        $source = hsc($text);
         if (in_array($tag, self::CALLOUTS, true)) {
-            $renderer->doc .= '<aside class="rich-callout rich-' . $tag . '"><strong>' .
-                ucfirst($tag) . '</strong>' . $source . '</aside>';
-        } elseif ($tag === 'graph') {
+            if ($format === 'xhtml') {
+                $renderer->doc .= '<aside class="rich-callout rich-' . $tag . '"><strong>' . ucfirst($tag) . '</strong>';
+            }
+            if (isset($data[2])) $renderer->nest($data[2]);
+            else $renderer->cdata($text);
+            if ($format === 'xhtml') $renderer->doc .= '</aside>';
+            return true;
+        }
+        if ($format !== 'xhtml') return false;
+        if ($tag === 'graph') {
             require_once __DIR__ . '/graph.php';
             $renderer->doc .= RichGraph::html($renderer, $text);
         } else {
             $renderer->doc .= '<div class="rich-block" data-rich="' . $tag . '"><details open><summary>' .
-                self::TOOLS[$tag] . ' source</summary><pre>' . $source . '</pre></details></div>';
+                self::TOOLS[$tag] . ' source</summary><pre>' . hsc($text) . '</pre></details></div>';
         }
         return true;
     }
