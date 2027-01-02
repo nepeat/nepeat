@@ -82,6 +82,11 @@ actor LocalStore {
   /// Sensors the server has closed. It refuses their readings, which must not
   /// hold up those of the next sensor; tried again after a relaunch.
   private var closedSensors: Set<String> = []
+  /// Sensors the signed-in account does not have, such as those of the account
+  /// before. Their readings stay for its return.
+  private var unknownSensors: Set<String> = []
+  /// What the Keychain holds, once this launch has written it.
+  private var savedSecrets: [String: SensorSecret]?
   private let batchSize = 500
 
   static func directory() -> URL {
@@ -152,7 +157,11 @@ actor LocalStore {
 
   /// Like `flush`, with the reason for what stayed. Readings stored while an
   /// upload runs stay queued, and a second flush at the same time does nothing.
-  func flushQueue(upload: ([Reading]) async throws -> UploadReceipt) async -> FlushReport {
+  /// A sensor the server does not know is an error only for `reader`, the one
+  /// being read; others are left alone until the app starts again.
+  func flushQueue(
+    reader: String? = nil, upload: ([Reading]) async throws -> UploadReceipt
+  ) async -> FlushReport {
     loadIfNeeded()
     var report = FlushReport()
     guard !flushing else {
@@ -161,7 +170,12 @@ actor LocalStore {
     }
     flushing = true
     defer { flushing = false }
-    for batch in queue where closedSensors.isDisjoint(with: batch.readings.map(\.sensorSerial)) {
+    for batch in queue {
+      let serials = Set(batch.readings.map(\.sensorSerial))
+      let isReader = reader.map(serials.contains) ?? false
+      guard closedSensors.isDisjoint(with: serials),
+        isReader || unknownSensors.isDisjoint(with: serials)
+      else { continue }
       do {
         let receipt = try await upload(batch.readings)
         report.accepted += receipt.accepted
@@ -175,7 +189,9 @@ actor LocalStore {
           try? encoder.encode(unmerged).write(to: uploadedFile, options: .atomic)
         }
       } catch let error as API.APIError where error.code == "ended" {
-        closedSensors.formUnion(batch.readings.map(\.sensorSerial))
+        closedSensors.formUnion(serials)
+      } catch let error as API.APIError where error.code == "unknown_sensor" && !isReader {
+        unknownSensors.formUnion(serials)
       } catch {
         report.error = error
         // Without a connection the other batches would only wait as well.
@@ -220,8 +236,22 @@ actor LocalStore {
       copy.blePin = nil
       return copy
     }
-    _ = secrets.save(kept)
-    try? encoder.encode(stripped).write(to: sensorsFile, options: .atomic)
+    if kept != savedSecrets { savedSecrets = secrets.save(kept) ? kept : nil }
+    // Losing the keys would cost the sensor, so they stay in the file until the
+    // Keychain takes them; the next load tries again.
+    try? encoder.encode(savedSecrets == nil ? sensors : stripped).write(to: sensorsFile, options: .atomic)
+  }
+
+  /// For signing out. Unsent readings stay, and the keys come back from the
+  /// server with the next sign-in.
+  func forgetKeys() {
+    saveSensors(
+      loadSensors().map { sensor in
+        var copy = sensor
+        copy.kAuth = nil
+        copy.blePin = nil
+        return copy
+      })
   }
 
   func loadSensors() -> [Sensor] {
@@ -262,6 +292,7 @@ actor LocalStore {
     queue = []
     unmerged = []
     loaded = true
+    savedSecrets = nil
     _ = secrets.save([:])
     try? FileManager.default.removeItem(at: queueFile)
     try? FileManager.default.removeItem(at: uploadedFile)

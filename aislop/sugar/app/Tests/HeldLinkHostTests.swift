@@ -112,6 +112,34 @@ final class HeldLinkHostTests: XCTestCase {
     XCTAssertEqual(closed, 1, "kept on the phone")
   }
 
+  /// After a change of account the old sensor's readings stay, but do not make
+  /// the new sensor's uploads look failed.
+  func testReadingsOfAnotherAccountsSensorAreNoFailure() async {
+    let store = LocalStore(directory: directory)
+    await store.enqueue([reading(100)])
+    await store.enqueue([
+      Reading(sensorSerial: "NEXT", valueMgdl: 100, measuredAt: 0, kind: "realtime", lifeCount: 100)
+    ])
+    var refused = 0
+    let upload: ([Reading]) async throws -> UploadReceipt = { readings in
+      if readings.contains(where: { $0.sensorSerial == "TEST" }) {
+        refused += 1
+        throw API.APIError(code: "unknown_sensor", message: nil, holder: nil)
+      }
+      return UploadReceipt(accepted: readings.count, duplicates: 0)
+    }
+    let report = await store.flushQueue(reader: "NEXT", upload: upload)
+    XCTAssertEqual(report.accepted, 1)
+    XCTAssertNil(report.error)
+    _ = await store.flushQueue(reader: "NEXT", upload: upload)
+    XCTAssertEqual(refused, 1, "asked once")
+    let kept = await store.pendingCount(serial: "TEST")
+    XCTAssertEqual(kept, 1, "kept on the phone")
+    let own = await store.flushQueue(reader: "TEST", upload: upload)
+    XCTAssertNotNil(own.error, "the sensor being read must not fail silently")
+    XCTAssertEqual(refused, 2)
+  }
+
   func testASecondFlushSaysThatItDidNothing() async {
     let store = LocalStore(directory: directory)
     await store.enqueue([reading(100)])

@@ -49,7 +49,7 @@ final class LiveHeldLinkHost: HeldLinkHost, @unchecked Sendable {
 
   func upload() async -> UploadResult {
     let api = api
-    let report = await store.flushQueue { readings in
+    let report = await store.flushQueue(reader: serial) { readings in
       let receipt = try await api.upload(readings)
       return UploadReceipt(accepted: receipt.accepted, duplicates: receipt.duplicates)
     }

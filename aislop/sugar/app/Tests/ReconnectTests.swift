@@ -240,8 +240,12 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
 
 private final class MemorySecrets: SensorSecretStore, @unchecked Sendable {
   var saved: [String: SensorSecret] = [:]
+  var writes = 0
+  var refuses = false
   func load() -> [String: SensorSecret] { saved }
   func save(_ secrets: [String: SensorSecret]) -> Bool {
+    writes += 1
+    guard !refuses else { return false }
     saved = secrets
     return true
   }
@@ -281,6 +285,35 @@ final class SavedSensorTests: XCTestCase {
     let loaded = await LocalStore(directory: directory, secrets: secrets).loadSensors()
     XCTAssertEqual(loaded.first?.kAuth, key)
     XCTAssertEqual(loaded.first?.blePin, "deadbeef")
+  }
+
+  func testKeysStayInTheFileUntilTheKeychainTakesThem() async throws {
+    let secrets = MemorySecrets()
+    secrets.refuses = true
+    await LocalStore(directory: directory, secrets: secrets).saveSensors([sensor])
+    let store = LocalStore(directory: directory, secrets: secrets)
+    let early = await store.loadSensors()
+    XCTAssertEqual(early.first?.kAuth, key)
+    secrets.refuses = false
+    let late = await store.loadSensors()
+    XCTAssertEqual(late.first?.kAuth, key)
+    XCTAssertEqual(secrets.saved["S1"]?.kAuth, key)
+    try assertNoSecretInTheFile()
+  }
+
+  func testTheKeychainIsWrittenOnlyForNewKeysAndEmptiedOnSignOut() async throws {
+    let secrets = MemorySecrets()
+    let store = LocalStore(directory: directory, secrets: secrets)
+    await store.saveSensors([sensor])
+    await store.saveSensors([sensor])
+    XCTAssertEqual(secrets.writes, 1)
+    await store.forgetKeys()
+    XCTAssertEqual(secrets.saved, [:])
+    let loaded = await store.loadSensors()
+    XCTAssertEqual(loaded.map(\.serial), ["S1"])
+    XCTAssertNil(loaded.first?.kAuth)
+    await store.saveSensors([sensor])
+    XCTAssertEqual(secrets.saved["S1"]?.kAuth, key)
   }
 
   func testAnOldFileIsCleanedOnTheFirstLoad() async throws {

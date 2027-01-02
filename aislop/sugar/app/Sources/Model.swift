@@ -268,6 +268,7 @@ enum HealthAccess {
     server = nil
     user = nil
     signInPrompt = nil
+    Task { await LocalStore.shared.forgetKeys() }
     reset(clearSensors: true)
   }
 
