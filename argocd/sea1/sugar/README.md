@@ -62,6 +62,7 @@ kustomization; the one-file megarepo change below is the way (it also fixes the 
 5. **Traefik egress**: in `argocd/apps/infra/traefik/sea1/proxy-networkpolicy.yaml`, add
    `{ io.kubernetes.pod.namespace: nepeat-sugar, app: sugar }` to the `toEndpoints` list that allows
    port 8080 (next to `nepeat-binventory/binventory` and `nepeat-papers/papers-api`).
+   `preflight.sh` checks this under `spec.egress[].toEndpoints` with `toPorts` port 8080.
 6. **Authentik application**: add `terraform/auth/authentik/app-sugar/app.tf` (copy `app-inventory/app.tf`):
    - `authentik_application` name `Sugar`, slug `sugar`, `meta_launch_url = "https://sugar.owo.me"`.
    - `authentik_provider_oauth2` name `sugar`, `client_id = "sugar"`, a random 48-character
@@ -73,11 +74,20 @@ kustomization; the one-file megarepo change below is the way (it also fixes the 
      The device code grant is optional: without it the app falls back to pasting a PAT from the
      account page. Authentik only offers `device_authorization_endpoint` when the provider allows
      the device code grant; the default provider in megarepo is shared with other apps, so enable
-     it here rather than changing the shared default.
+     it here rather than changing the shared default. Sugar still asks the signed-in person to
+     confirm the named device on `https://sugar.owo.me/auth/device/confirm` before minting a PAT,
+     and the PAT expires after `SUGAR_DEVICE_TOKEN_DAYS` (default 90) days. Turning the device
+     flow on in this shared-brand Authentik application is tracked in NEPE-33.
    - `allowed_redirect_uris`: `https://sugar.owo.me/auth/callback` (strict).
    - `authentik_policy_binding`: owner-only first (`data.authentik_user.owner`), like inventory and
-     wiki. To let a second person in, add a binding or leave the group binding open and rely on
-     sugar's allowlist (`FIRST_USER_EMAILS` and `/admin/allowed-emails`).
+     wiki. To let a second person in, add one binding per person (a user or a group binding they
+     belong to); do not leave the group binding open and rely on sugar's allowlist alone. Sugar's
+     email allowlist (`FIRST_USER_EMAILS` and `/admin/allowed-emails`) admits an account only on
+     its first sign-in, and identity after that is the OIDC subject. Sugar sets
+     `OIDC_TRUST_EMAILS=1` because Authentik reports `email_verified: false`, so the allowlist is
+     only as trustworthy as Authentik's email addresses: add an Authentik policy that prevents
+     users from changing their own email (or bind by group), otherwise a user who can change their
+     email could change it to an allowlisted address and be admitted as a new account.
 
 ### Populating `secret/app/sugar`
 
@@ -93,27 +103,39 @@ shared `k8s-read` role until step 4's deny block lands.
 | `OIDC_ISSUER` | `https://auth.generalprogramming.org/application/o/sugar/` (trailing slash) | Fixed by the Authentik application slug (step 6) |
 | `OIDC_CLIENT_ID` | `sugar` | Set in the Terraform provider (step 6) |
 | `OIDC_CLIENT_SECRET` | the provider's secret | `bao kv get -field=client_secret secret/infra/authentik-sugar` after the Terraform apply creates it |
-| `OIDC_TRUST_EMAILS` | `1` | Authentik reports `email_verified: false`; people cannot change their own email there |
+| `OIDC_TRUST_EMAILS` | `1` | Authentik reports `email_verified: false`. Sugar trusts the email only to admit a new account on its first sign-in; identity is the OIDC subject. Safe only while Authentik emails are stable: the live Authentik setting lets people change their own email, so add an Authentik policy that prevents it (or bind the app to a group) — a user who can change their email could change it to an allowlisted address and be admitted |
 | `FIRST_USER` | first admin's display name | Chosen by nepeat (like binventory's) |
-| `FIRST_USER_EMAILS` | comma-separated emails; the first becomes admin | Authentik addresses allowed to sign in |
+| `FIRST_USER_EMAILS` | comma-separated emails; the first becomes admin | Authentik addresses allowed to sign in on first sign-in |
 | `SUGAR_TOKEN` | optional legacy household bearer token | `openssl rand -hex 32`; keep so the existing app configuration works, unset after the phone moves to a PAT |
+| `SUGAR_DEVICE_TOKEN_DAYS` | optional; defaults to `90` | Lifetime in days (1–365) of the PAT minted by an app device sign-in; the token always expires |
 
-With a `bao` (or `vault`) login that can write the path:
+With a `bao` (or `vault`) login that can write the path, write the non-secret values first
+(this also creates the path, which `kv patch` needs), then patch each secret in from a pipe so
+no secret value ever appears on a command line (`ps`, shell history) or in the terminal:
 
 ```sh
 bao kv put secret/app/sugar \
   OIDC_ISSUER='https://auth.generalprogramming.org/application/o/sugar/' \
   OIDC_CLIENT_ID='sugar' \
-  OIDC_CLIENT_SECRET="$(bao kv get -field=client_secret secret/infra/authentik-sugar)" \
   OIDC_TRUST_EMAILS='1' \
   FIRST_USER='<first admin name>' \
-  FIRST_USER_EMAILS='<email1>,<email2>' \
-  SUGAR_TOKEN="$(openssl rand -hex 32)"
+  FIRST_USER_EMAILS='<email1>,<email2>'
+
+# KEY=- reads the value from stdin; the secret is piped, never passed as an argument or printed.
+bao kv get -field=client_secret secret/infra/authentik-sugar | bao kv patch secret/app/sugar OIDC_CLIENT_SECRET=-
+openssl rand -hex 32 | bao kv patch secret/app/sugar SUGAR_TOKEN=-
 ```
 
-(`vault kv put secret/app/sugar …` is the same shape.) Check what landed with
-`bao kv get secret/app/sugar`. Do not commit any of these values; `PUBLIC_URL`, `SUGAR_DB`,
-`VM_URL` and `METRICS_PORT` are set in `deployment.yaml` (`PUBLIC_URL` is `https://sugar.owo.me`).
+(`vault kv put …` / `vault kv patch …` are the same shape.)
+
+Check only which keys landed, without printing values:
+
+```sh
+bao kv get -format=json secret/app/sugar | jq -r '.data.data | keys[]'
+```
+
+Do not commit any of these values; `PUBLIC_URL`, `SUGAR_DB`, `VM_URL` and `METRICS_PORT` are set
+in `deployment.yaml` (`PUBLIC_URL` is `https://sugar.owo.me`).
 
 A preflight script for both checks lives at `preflight.sh` in this folder.
 

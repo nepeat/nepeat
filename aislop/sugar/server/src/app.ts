@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -20,6 +20,7 @@ import { metricsExporter, metricsWriter, type Exporter, type MetricsWriter } fro
 import {
   MAX_DATA_VALUE_BYTES,
   type DataDocument,
+  type DeviceSignin,
   type Lease,
   type NewSensor,
   type Reading,
@@ -55,7 +56,14 @@ const MAX_ACCOUNT_ID = 128;
 const MAX_LABEL = 200;
 const MAX_DEVICE_ID = 128;
 const MAX_DEVICE_NAME = 200;
+const MAX_DEVICE_CLIENT = 100;
 const MAX_TOKEN_NAME = 100;
+const DEVICE_CONFIRM_TTL_SECONDS = 5 * 60;
+const DEVICE_START_WINDOW_SECONDS = 60 * 60;
+const DEVICE_START_LIMIT_PER_IP = 10;
+const DEVICE_ACTIVE_LIMIT_PER_IP = 5;
+const DEVICE_PENDING_LIMIT_PER_USER = 5;
+const DEVICE_SIGNIN_TOKEN_PREFIX = 'Device sign-in: ';
 const NAMESPACE_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 
@@ -227,7 +235,7 @@ function parseIntegerParam(value: string, name: string): number {
   return parsed;
 }
 
-type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 412 | 413 | 500 | 502;
+type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 412 | 413 | 429 | 500 | 502;
 type ErrorBody = { error: { code: string; message: string; holder?: Lease; current?: DataDocument | null } };
 
 const fail = (c: Context, status: ErrorStatus, code: string, message: string, extra?: { holder?: Lease; current?: DataDocument | null }) =>
@@ -239,6 +247,20 @@ async function readJson(c: Context): Promise<Record<string, unknown>> {
   let body: unknown;
   try {
     body = await c.req.json();
+  } catch {
+    throw new Invalid('invalid_request', 'request body must be JSON');
+  }
+  if (!isRecord(body)) throw new Invalid('invalid_request', 'request body must be a JSON object');
+  return body;
+}
+
+/** Like readJson, but an empty body (no JSON sent) is an empty object. */
+async function readOptionalJson(c: Context): Promise<Record<string, unknown>> {
+  const raw = await c.req.text();
+  if (raw.trim() === '') return {};
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
   } catch {
     throw new Invalid('invalid_request', 'request body must be JSON');
   }
@@ -314,7 +336,14 @@ export function createApp(options: AppOptions) {
   // personal access token) or a signed-in web session. Route groups below narrow which
   // credential they accept (the data API takes only a bearer token).
 
-  const PUBLIC_PATHS = new Set(['/healthz', '/auth/login', '/auth/callback', '/auth/device/start', '/auth/device/token']);
+  const PUBLIC_PATHS = new Set([
+    '/healthz',
+    '/auth/login',
+    '/auth/callback',
+    '/auth/device/start',
+    '/auth/device/token',
+    '/auth/device/confirm',
+  ]);
   const isPublic = (c: Context) => PUBLIC_PATHS.has(c.req.path) || (c.req.method === 'GET' && c.req.path === '/');
 
   app.use('*', async (c, next) => {
@@ -365,7 +394,7 @@ export function createApp(options: AppOptions) {
 
   const attemptKey = createHash('sha256').update(`sugar:attempt:${options.oidc?.clientSecret ?? ''}`).digest();
   const signAttempt = (payload: string) => `${payload}.${createHmac('sha256', attemptKey).update(payload).digest('base64url')}`;
-  const readAttempt = (raw: string | undefined): { state: string; nonce: string; verifier: string; expiresAt: number } | null => {
+  const readAttempt = (raw: string | undefined): { state: string; nonce: string; verifier: string; expiresAt: number; next?: string } | null => {
     if (!raw) return null;
     const dot = raw.lastIndexOf('.');
     if (dot <= 0) return null;
@@ -374,11 +403,15 @@ export function createApp(options: AppOptions) {
     const supplied = raw.slice(dot + 1);
     if (expected.length !== supplied.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))) return null;
     try {
-      return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { state: string; nonce: string; verifier: string; expiresAt: number };
+      return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { state: string; nonce: string; verifier: string; expiresAt: number; next?: string };
     } catch {
       return null;
     }
   };
+
+  /** Only the device confirmation page may be a post-login destination; anything else goes to `/`. */
+  const safeNext = (raw: string | undefined): string | undefined =>
+    raw !== undefined && raw.startsWith('/auth/device/confirm') && !raw.startsWith('//') ? raw : undefined;
 
   const setSessionCookie = (c: Context, sessionId: string) => {
     setCookie(c, SESSION_COOKIE, sessionId, {
@@ -393,7 +426,10 @@ export function createApp(options: AppOptions) {
   app.get('/auth/login', async (c) => {
     if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
     const attempt = await auth.beginLogin();
-    const payload = Buffer.from(JSON.stringify({ state: attempt.state, nonce: attempt.nonce, verifier: attempt.verifier, expiresAt: attempt.expiresAt })).toString('base64url');
+    const next = safeNext(c.req.query('next'));
+    const payload = Buffer.from(
+      JSON.stringify({ state: attempt.state, nonce: attempt.nonce, verifier: attempt.verifier, expiresAt: attempt.expiresAt, ...(next ? { next } : {}) }),
+    ).toString('base64url');
     setCookie(c, ATTEMPT_COOKIE, signAttempt(payload), {
       httpOnly: true,
       sameSite: 'Lax',
@@ -420,7 +456,7 @@ export function createApp(options: AppOptions) {
       verifier: attempt.verifier,
     });
     setSessionCookie(c, session.sessionId);
-    return c.redirect('/');
+    return c.redirect(safeNext(attempt.next) ?? '/');
   });
 
   app.post('/auth/logout', requireAccount, async (c) => {
@@ -431,12 +467,57 @@ export function createApp(options: AppOptions) {
   });
 
   // OAuth 2.0 device authorization for the iOS app (no browser session on the phone):
-  // the app calls /auth/device/start, shows the user code, polls /auth/device/token, and
-  // receives a freshly minted personal access token once approved in a browser.
+  // the app calls /auth/device/start with its device name, shows the user code, and polls
+  // /auth/device/token. After the provider approves, the server does not mint yet: the signed-in
+  // person must first confirm the named device at /auth/device/confirm on this origin. Only then
+  // does the next poll mint a PAT with a bounded lifetime (never an eternal token).
+
+  const deviceCodeHash = (deviceCode: string) => createHash('sha256').update(`sugar:device:${deviceCode}`).digest('hex');
+  const deviceIp = (c: Context) => c.req.header('x-real-ip')?.trim() || 'unknown';
+  const deviceIpHash = (c: Context) => createHash('sha256').update(`sugar:device-ip:${deviceIp(c)}`).digest('hex');
+  const cleanDeviceName = (raw: string | null | undefined): string | null => {
+    if (raw === null || raw === undefined) return null;
+    const cleaned = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return cleaned === '' ? null : cleaned;
+  };
+  const deviceSigninTokenName = (deviceName: string | null): string =>
+    deviceName === null ? 'Device sign-in' : `${DEVICE_SIGNIN_TOKEN_PREFIX}${deviceName}`.slice(0, MAX_TOKEN_NAME);
+  const pendingConfirmation = (record: DeviceSignin, currentTime: number, user: User | null) => ({
+    status: 'pending_confirmation',
+    confirmId: record.id,
+    confirmUrl: `${auth.publicUrl}/auth/device/confirm?id=${encodeURIComponent(record.id)}`,
+    deviceName: record.deviceName,
+    expiresIn: Math.max(0, record.expiresAt - currentTime),
+    tokenExpiresInDays: auth.deviceTokenDays,
+    ...(user ? { user: publicUser(user) } : {}),
+  });
 
   app.post('/auth/device/start', async (c) => {
     if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
+    const body = await readOptionalJson(c);
+    const deviceName = cleanDeviceName(optionalString(body['deviceName'], 'deviceName', MAX_DEVICE_NAME));
+    const client = cleanDeviceName(optionalString(body['client'], 'client', MAX_DEVICE_CLIENT));
+    const currentTime = now();
+    const ipHash = deviceIpHash(c);
+    if (store.countDeviceSigninsByIp(ipHash, currentTime - DEVICE_START_WINDOW_SECONDS) >= DEVICE_START_LIMIT_PER_IP) {
+      return fail(c, 429, 'rate_limited', 'too many device sign-in attempts from this address; try again later');
+    }
+    if (store.countActiveDeviceSigninsByIp(ipHash, currentTime) >= DEVICE_ACTIVE_LIMIT_PER_IP) {
+      return fail(c, 429, 'too_many_pending', 'too many device sign-ins are already waiting from this address');
+    }
+    // Rows that expired more than a rate window ago are pruned; recent ones still count toward the limit.
+    store.deleteExpiredDeviceSignins(currentTime - DEVICE_START_WINDOW_SECONDS);
     const started = await auth.beginDevice();
+    const record = store.createDeviceSignin({
+      id: `dev_${randomBytes(16).toString('base64url')}`,
+      deviceCodeHash: deviceCodeHash(started.deviceCode),
+      deviceName,
+      client,
+      ipHash,
+      createdAt: currentTime,
+      expiresAt: currentTime + started.expiresIn,
+    });
+    if (!record) return fail(c, 502, 'oidc_unavailable', 'could not record the device sign-in');
     return c.json({
       deviceCode: started.deviceCode,
       userCode: started.userCode,
@@ -451,20 +532,151 @@ export function createApp(options: AppOptions) {
     if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
     const body = await readJson(c);
     const deviceCode = requireString(body, 'deviceCode', 512);
-    const deviceName = optionalString(body['deviceName'], 'deviceName', MAX_TOKEN_NAME) ?? 'Device sign-in';
+    const currentTime = now();
+    const record = store.getDeviceSigninByCodeHash(deviceCodeHash(deviceCode));
+    if (record && record.status === 'consumed') return fail(c, 410, 'expired', 'this sign-in was already completed; start again');
+    if (record && record.status !== 'consumed' && record.expiresAt <= currentTime) {
+      return fail(c, 410, 'expired', 'the sign-in code expired; start again');
+    }
+    if (record?.status === 'denied') return fail(c, 403, 'denied', 'sign-in was denied');
+    if (record?.status === 'pending') {
+      return c.json(pendingConfirmation(record, currentTime, record.userId ? store.getUser(record.userId) : null), 202);
+    }
+    if (record?.status === 'approved') {
+      const user = record.userId ? store.getUser(record.userId) : null;
+      if (!user) return fail(c, 410, 'expired', 'the sign-in code expired; start again');
+      if (!store.consumeDeviceSignin(record.id, currentTime)) return fail(c, 410, 'expired', 'this sign-in was already completed; start again');
+      const minted = mintToken(user.id, deviceSigninTokenName(record.deviceName), auth.deviceTokenDays);
+      return c.json({
+        status: 'ok',
+        token: minted.token,
+        tokenId: minted.meta.id,
+        expiresAt: minted.meta.expiresAt,
+        user: publicUser(user),
+      });
+    }
+
+    // No confirmation record (e.g. the server restarted): still never mint without the browser
+    // confirmation; start a fresh one for the provider-approved user.
     const polled = await auth.pollDevice(deviceCode);
     if (polled.status === 'pending') return c.json({ status: 'pending' }, 202);
     if (polled.status === 'slow_down') return c.json({ status: 'slow_down' }, 202);
     if (polled.status === 'expired') return fail(c, 410, 'expired', 'the sign-in code expired; start again');
     if (polled.status === 'denied') return fail(c, 403, 'denied', polled.error ?? 'sign-in was not allowed');
     if (polled.status === 'error' || !polled.user) return fail(c, 502, 'oidc_unavailable', polled.error ?? 'the sign-in provider failed');
-    const minted = mintToken(polled.user.id, deviceName, null);
-    return c.json({
-      status: 'ok',
-      token: minted.token,
-      tokenId: minted.meta.id,
-      user: publicUser(polled.user),
-    });
+    if (store.countPendingDeviceSigninsForUser(polled.user.id, currentTime) >= DEVICE_PENDING_LIMIT_PER_USER) {
+      return fail(c, 429, 'too_many_pending', 'too many device sign-ins are already waiting for confirmation');
+    }
+    const deviceName = cleanDeviceName(optionalString(body['deviceName'], 'deviceName', MAX_DEVICE_NAME));
+    const confirmExpiresAt = currentTime + DEVICE_CONFIRM_TTL_SECONDS;
+    const pending = record
+      ? store.startDeviceSigninConfirmation(record.id, polled.user.id, deviceName, confirmExpiresAt, currentTime)
+      : store.createDeviceSignin({
+          id: `dev_${randomBytes(16).toString('base64url')}`,
+          deviceCodeHash: deviceCodeHash(deviceCode),
+          deviceName,
+          client: cleanDeviceName(optionalString(body['client'], 'client', MAX_DEVICE_CLIENT)),
+          ipHash: deviceIpHash(c),
+          userId: polled.user.id,
+          status: 'pending',
+          createdAt: currentTime,
+          expiresAt: confirmExpiresAt,
+        });
+    if (!pending) {
+      const raced = record ? store.getDeviceSignin(record.id) : null;
+      if (raced?.status !== 'pending') return fail(c, 410, 'expired', 'the sign-in code expired; start again');
+      return c.json(pendingConfirmation(raced, currentTime, raced.userId ? store.getUser(raced.userId) : null), 202);
+    }
+    return c.json(pendingConfirmation(pending, currentTime, polled.user), 202);
+  });
+
+  // Browser confirmation of a device sign-in: requires a signed-in Sugar session and the CSRF
+  // token (hidden form field, or Origin on PUBLIC_URL). Shows which device is asking first.
+
+  const deviceConfirmPage = (record: { id: string; deviceName: string | null; client: string | null }, csrf: string, user: User): string => {
+    const device = record.deviceName ?? 'Unnamed device';
+    const days = auth.deviceTokenDays;
+    return `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confirm device sign-in — Sugar</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  .device { font-size: 1.25rem; font-weight: 600; word-break: break-word; }
+  button { font: inherit; padding: 0.4rem 1rem; margin-right: 0.5rem; }
+</style>
+<body>
+<h1>Approve sign-in for <span class="device">${escapeHtml(device)}</span>?</h1>
+<p>A device is asking to sign in to Sugar as <strong>${escapeHtml(user.email || user.name || user.id)}</strong>.</p>
+<p>If you approve, it receives a personal access token named <code>${escapeHtml(deviceSigninTokenName(record.deviceName))}</code> that expires in ${days} day${days === 1 ? '' : 's'}. You can revoke it later on the account page.</p>
+${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
+<p>Only approve if you just started this sign-in and recognise the device. Otherwise deny it.</p>
+<form method="post" action="/auth/device/confirm" style="display:inline">
+  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
+  <input type="hidden" name="id" value="${escapeHtml(record.id)}">
+  <input type="hidden" name="decision" value="approve">
+  <button type="submit">Approve</button>
+</form>
+<form method="post" action="/auth/device/confirm" style="display:inline">
+  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
+  <input type="hidden" name="id" value="${escapeHtml(record.id)}">
+  <input type="hidden" name="decision" value="deny">
+  <button type="submit">Deny</button>
+</form>
+</body>
+</html>`;
+  };
+
+  const deviceMessagePage = (title: string, message: string): string =>
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)} — Sugar</title><body style="font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><p><a href="/">Back to Sugar</a></p></body></html>`;
+
+  app.get('/auth/device/confirm', (c) => {
+    if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
+    const session = auth.authenticateSession(getCookie(c, SESSION_COOKIE));
+    const id = c.req.query('id') ?? '';
+    if (!session) {
+      const here = id === '' ? '/auth/device/confirm' : `/auth/device/confirm?id=${encodeURIComponent(id)}`;
+      return c.redirect(`/auth/login?next=${encodeURIComponent(here)}`);
+    }
+    const record = id === '' ? null : store.getDeviceSignin(id);
+    if (!record || record.status !== 'pending' || record.expiresAt <= now()) {
+      return c.html(deviceMessagePage('Sign-in request not found', 'This device sign-in request does not exist, was already decided, or has expired. Start again from the app.'), 404);
+    }
+    if (record.userId !== session.user.id) {
+      return c.html(deviceMessagePage('Not your request', 'This device sign-in was approved by a different account. Only that account can confirm it.'), 403);
+    }
+    return c.html(deviceConfirmPage(record, session.csrf, session.user));
+  });
+
+  app.post('/auth/device/confirm', async (c) => {
+    if (!auth.oidcEnabled) return fail(c, 404, 'oidc_disabled', 'OIDC sign-in is not configured');
+    const session = auth.authenticateSession(getCookie(c, SESSION_COOKIE));
+    if (!session) return fail(c, 401, 'unauthorized', 'sign in to Sugar before confirming a device');
+    const form = await c.req.parseBody();
+    const origin = c.req.header('origin');
+    const sameOrigin = origin !== undefined && auth.publicUrl !== '' && origin === new URL(auth.publicUrl).origin;
+    const supplied = typeof form['csrf'] === 'string' ? form['csrf'] : '';
+    const csrfOk = supplied !== '' && safeEqual(supplied, session.csrf);
+    if (!csrfOk && !sameOrigin) return fail(c, 403, 'forbidden', 'missing CSRF token');
+    const id = typeof form['id'] === 'string' ? form['id'] : '';
+    const decision = typeof form['decision'] === 'string' ? form['decision'] : '';
+    if (id === '' || (decision !== 'approve' && decision !== 'deny')) {
+      return fail(c, 400, 'invalid_request', 'id and decision ("approve" or "deny") are required');
+    }
+    const record = store.getDeviceSignin(id);
+    if (!record || record.userId !== session.user.id) return fail(c, 404, 'not_found', 'no such device sign-in request');
+    const decided = store.decideDeviceSignin(id, decision === 'approve' ? 'approved' : 'denied', now());
+    if (!decided) {
+      return c.html(
+        deviceMessagePage('Sign-in request expired', 'This device sign-in request was already decided or has expired. Start again from the app.'),
+        410,
+      );
+    }
+    if (decided.status === 'denied') {
+      return c.html(deviceMessagePage('Sign-in denied', 'The device was not signed in. You can close this page.'), 200);
+    }
+    return c.html(deviceMessagePage('Device approved', 'You can return to the app now. It will finish signing in on its next check.'), 200);
   });
 
   function mintToken(userId: string, name: string, expiresInDays: number | null): { token: string; meta: { id: string; name: string; createdAt: number; expiresAt: number | null } } {

@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
 import { createApp, VERSION } from './app.js';
-import { Auth, type OidcSettings } from './auth.js';
+import { Auth, DEVICE_TOKEN_DAYS_MAX, type OidcSettings } from './auth.js';
 import { createMetricsApp, metricsExporter, metricsWriter } from './metrics.js';
 import { BOOTSTRAP_USER_ID, Store } from './store.js';
 
@@ -33,7 +33,18 @@ function readOidc(): OidcSettings | undefined {
     trustEmails: env['OIDC_TRUST_EMAILS'] === '1' || env['OIDC_TRUST_EMAILS'] === 'true',
     allowedEmails,
     firstUserName: env['FIRST_USER']?.trim() || undefined,
+    deviceTokenDays: readDeviceTokenDays(env['SUGAR_DEVICE_TOKEN_DAYS']),
   };
+}
+
+function readDeviceTokenDays(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const days = Number(raw);
+  if (!/^\d+$/.test(raw.trim()) || !Number.isInteger(days) || days < 1 || days > DEVICE_TOKEN_DAYS_MAX) {
+    console.error(`SUGAR_DEVICE_TOKEN_DAYS must be an integer between 1 and ${DEVICE_TOKEN_DAYS_MAX}, got ${JSON.stringify(raw)}`);
+    process.exit(1);
+  }
+  return days;
 }
 
 if (!token) {

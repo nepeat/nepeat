@@ -46,7 +46,10 @@ spec:
               value: http://vminsert-sea1-victoriametrics.victoriametrics.svc.cluster.local:8480/insert/0/prometheus
             - name: METRICS_PORT
               value: "9090"
-            # Authentik marks every email unverified; people cannot change their own address there.
+            # Authentik marks every email unverified. Sugar trusts the email only to admit a new
+            # account on first sign-in (identity is the OIDC subject), which is safe only while
+            # Authentik emails are stable: the live setting lets users change their own email, so
+            # prevent that in Authentik or bind the app to a group. See README.md.
             - name: OIDC_TRUST_EMAILS
               value: "1"
           envFrom:

@@ -9,6 +9,8 @@ export const ATTEMPT_COOKIE = 'sugar_oidc_attempt';
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const ATTEMPT_TTL_SECONDS = 10 * 60;
 export const TOKEN_MAX_TTL_DAYS = 365;
+export const DEVICE_TOKEN_DAYS_DEFAULT = 90;
+export const DEVICE_TOKEN_DAYS_MAX = 365;
 
 export interface OidcSettings {
   issuer: string;
@@ -21,6 +23,8 @@ export interface OidcSettings {
   allowedEmails: string[];
   /** Display name of the first admin (like binventory's FIRST_USER). Defaults to the email's local part. */
   firstUserName?: string;
+  /** Lifetime in days of the PAT minted by a device sign-in (default 90, capped at 365). */
+  deviceTokenDays?: number;
 }
 
 export interface AuthOptions {
@@ -231,11 +235,13 @@ export class Auth {
     return { user, sessionId, csrf };
   }
 
-  /**
-   * Starts an OAuth 2.0 device authorization for the iOS app. The app polls
-   * `pollDevice` until the person approves in their browser, then receives a
-   * freshly minted personal access token (the app's bearer credential).
-   */
+  /** Lifetime in days of the PAT minted by a device sign-in: bounded, env-tunable, never null. */
+  get deviceTokenDays(): number {
+    const configured = this.oidc?.deviceTokenDays;
+    if (configured === undefined || !Number.isFinite(configured) || configured < 1) return DEVICE_TOKEN_DAYS_DEFAULT;
+    return Math.min(DEVICE_TOKEN_DAYS_MAX, Math.floor(configured));
+  }
+
   private async configurationOrFail(): Promise<oidc.Configuration> {
     try {
       return await this.configure();
@@ -246,6 +252,11 @@ export class Auth {
     }
   }
 
+  /**
+   * Starts an OAuth 2.0 device authorization for the iOS app. The app polls `pollDevice` until
+   * the person approves in their browser; the server then asks that person to confirm the named
+   * device on the Sugar origin before a freshly minted PAT (the app's bearer credential) is issued.
+   */
   async beginDevice(): Promise<{
     deviceCode: string;
     userCode: string;
