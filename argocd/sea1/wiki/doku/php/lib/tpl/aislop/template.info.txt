@@ -1,0 +1,6 @@
+base     aislop
+author   nepeat
+date     2027-01-01
+name     Wiki
+desc     A server-rendered DokuWiki template for the aislop apps.
+url      https://github.com/nepeat/nepeat

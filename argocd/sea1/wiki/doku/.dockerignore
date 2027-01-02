@@ -6,3 +6,6 @@
 !nginx.conf
 !fpm.conf
 !start.sh
+!theme/
+theme/node_modules/
+theme/dist/

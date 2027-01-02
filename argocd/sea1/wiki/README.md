@@ -3,7 +3,7 @@
 https://wiki.tail285d8f.ts.net is a tailnet-only Tailscale Ingress. Argo CD
 application `nepeat-wiki` tracks this directory in namespace `nepeat-wiki`.
 The `formatting` page shows the [local extensions](doku/rich/README.md).
-**Recent changes** in the header and on the home page opens the root feed
+**Recent changes** in the sidebar or phone bar and on the home page opens the root feed
 for pages and media across all namespaces, with the most recent editor
 per item. Open an item's history for earlier edits.
 No registration, public pages, runtime extension installation or Git sync.
@@ -59,6 +59,16 @@ Policy changes are not instantaneous; to fence everyone immediately apply
 a temporary Cilium `ingressDeny` from `all` selecting `app: wiki-gate`.
 
 ## Deploy and update
+
+The `aislop` PHP template uses DokuWiki's action menus, index and content
+renderer. `doku/build.sh` passes `aislop/frontend` as a named Docker build
+context. The `template` stage uses the npm lock, Tailwind and Rsbuild to
+bundle shared styles, folding-phone support and local fonts. The final
+image contains the output, not Node or the build inputs. Run the build
+from a checkout of this repository, not an isolated copy of `doku/`.
+To roll back the look, restore the previous PHP image digest, or set
+`template` in `doku/php/conf/local.php` to `dokuwiki` and rebuild. The
+stock template and recent links remain installed. No data conversion.
 
 1. In megarepo apply the targeted `module.authentik_app_wiki` plan, check
    the dedicated VSO role from `infrastructure/vault/setup.sh` and run

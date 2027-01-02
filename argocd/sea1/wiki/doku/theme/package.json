@@ -1,0 +1,15 @@
+{
+  "name": "wiki-template",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rsbuild build"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-semi-condensed": "6.0.3",
+    "@fontsource/libre-franklin": "6.0.3",
+    "@rsbuild/core": "2.4.0",
+    "@tailwindcss/postcss": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

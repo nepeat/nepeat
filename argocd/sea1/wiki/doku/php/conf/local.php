@@ -1,5 +1,6 @@
 <?php
 $conf['title'] = 'Wiki';
+$conf['template'] = 'aislop';
 $conf['savedir'] = '/data';
 $conf['basedir'] = '/';
 $conf['useheading'] = 1;

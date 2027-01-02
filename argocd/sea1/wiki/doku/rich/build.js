@@ -39,6 +39,10 @@ for (const name of engines) {
 ${css}
 <style>
 body { margin: 0; background: white; color: #17253a; }
+@media (prefers-color-scheme: dark) {
+    body { background: #1b2123; color: #edf1f1; }
+    img, canvas { filter: invert(1) hue-rotate(180deg); }
+}
 main { padding: 12px; overflow: auto; }
 img { display: block; margin: auto; max-width: 100%; max-height: 600px; }
 canvas { max-height: 340px; }
