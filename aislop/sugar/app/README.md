@@ -39,6 +39,7 @@ The optional BLE reader is off by default. Turn on **Read sensor over Bluetooth*
 ### The held link
 
 - `SugarDelegate` starts the reader at every launch. `CoreBluetoothCentral` is the app's one central manager, with the restoration identifier `com.nepeat.sugar.sensor-link`. iOS relaunches the app for a message from the sensor or a completed connect, also behind a locked screen; such a launch has no window, so nothing may depend on SwiftUI.
+- `Info.plist` declares the background mode `bluetooth-central`; a build setting does not put it into the app, and without it iOS wakes the app for nothing.
 - The sensor's message each minute is the only wake-up. Nothing relies on a timer firing while the app is suspended; what is due is checked when a message arrives.
 - After a drop the connect request has no time limit and stays with iOS. Scanning happens only while the app is open. After three failed setups iOS is asked to start the next connect a minute later, after ten failures 5 minutes later, and 5 minutes later after three refusals of the key.
 - The link's own keys and the last outgoing sequence number are kept in the Keychain while the link is up (`LinkSessionStore`), so a relaunched app reads on without a handshake. If they do not fit, the app drops the link and runs the cached reconnect.
