@@ -56,7 +56,10 @@ afterAll(async () => {
 describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
   it('connects', async () => {
     await button('Simulate').click();
-    await button('Disconnect').waitFor();
+    await page.getByRole('heading', { name: 'Cradle', exact: true }).waitFor();
+    // The cradle has next to no settings of its own.
+    await bench(page).getByRole('button', { name: 'From documents' }).click();
+    await page.getByText('SIM-DOCS').first().waitFor();
   });
 
   it('reads, changes, saves and applies settings', async () => {
@@ -160,85 +163,71 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
     expect(await lamp()).toBe('off');
   });
 
-  it('has no photo mode on the DS2278; on the camera model a hold aims and letting go takes the picture', async () => {
-    await go('#imager/camera');
-    await button('Photo').click();
-    await page.getByRole('alert').filter({ hasText: 'sends no pictures' }).waitFor();
-
-    await bench(page).getByRole('button', { name: 'Camera model' }).click();
-    await page.getByText('SIM-CAM').waitFor();
-    await button('Photo').click();
-    const ready = () => page.getByText('Hold the trigger to aim').waitFor();
-    const aiming = () => page.getByRole('img', { name: 'View finder' }).waitFor();
+  it('takes a picture at each press of the scanner in image mode, and reads barcodes again after it', async () => {
+    await page.goto(`${SITE}/?simulate#imager/camera`);
+    const ready = () => page.getByText('Ready. Press the button').waitFor();
     const thumbnails = page.locator('main ul img');
+    const trigger = bench(page).getByRole('button', { name: 'Pull the trigger' });
     const take = button('Take picture');
+    await button('Image').waitFor();
+    expect(await button('Video').count()).toBe(0);
+    expect(await take.isDisabled()).toBe(true);
 
-    for (const held of [bench(page).getByRole('button', { name: 'Pull the trigger' }), take]) {
-      await ready();
-      await held.hover();
-      await page.mouse.down();
-      await aiming();
-      await page.mouse.up();
-      await page.getByText('Hold still').or(page.getByText('Picture arriving')).waitFor();
-    }
+    await button('Image').click();
     await ready();
-    await expect.poll(() => thumbnails.count()).toBe(2);
+    await trigger.click();
     const shown = page.getByRole('img', { name: /^Picture from/ });
-    await expect.poll(() => shown.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(1280);
-
-    await ready();
-    await take.hover();
-    await page.mouse.down();
-    await aiming();
-    await page.mouse.move(5, 5);
-    await page.mouse.up();
-    await ready();
-    await take.focus();
-    await page.keyboard.down(' ');
-    await aiming();
-    await page.keyboard.press('Escape');
-    await page.keyboard.up(' ');
-    await ready();
-    await page.waitForTimeout(700);
-    expect(await thumbnails.count()).toBe(2);
-
-    await page.keyboard.down('Enter');
-    await aiming();
-    await page.keyboard.up('Enter');
-    await thumbnails.nth(2).waitFor();
+    await expect.poll(() => shown.evaluate(node => (node as HTMLImageElement).naturalWidth).catch(() => 0)).toBe(640);
+    for (const [count, press] of [[2, trigger], [3, take], [4, bench(page).getByRole('button', { name: 'EAN-13' })]] as const) {
+      await ready();
+      // The scanner follows its cradle a moment later.
+      await page.waitForTimeout(200);
+      await press.click();
+      await expect.poll(() => thumbnails.count()).toBe(count);
+    }
 
     await button('Trace').click();
     const dialog = page.getByRole('dialog', { name: 'Trace' });
     const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Download' }).click()]);
     const { trace } = JSON.parse(readFileSync(await download.path(), 'utf8')) as { trace: { way: string; id?: string; data?: string; note?: string }[] };
     const notes = trace.flatMap(line => line.way === 'note' ? line.note! : []);
-    for (const what of [/^Photo pull 1: held by hand/, /^Photo pull 1: let go, seen by notice 10/, /^Photo pull 1: jpeg, \d+ bytes/, /^Photo pull 3: cancelled/]) {
-      expect(notes).toContainEqual(expect.stringMatching(what));
-    }
+    for (const what of [/^Image mode: on/, /^Picture: \d+ bytes/]) expect(notes).toContainEqual(expect.stringMatching(what));
     const bulk = trace.filter(line => line.way === 'bulk');
-    expect(new Set(bulk.map(line => line.id))).toEqual(new Set(['0x02', '0x03']));
+    expect(new Set(bulk.map(line => line.id))).toEqual(new Set(['0x02']));
     expect(Math.max(...bulk.map(line => line.data!.length))).toBe(80);
     await dialog.getByRole('button', { name: 'Close' }).click();
 
-    await ready();
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
-      document.dispatchEvent(new Event('visibilitychange'));
-      Reflect.deleteProperty(document, 'hidden');
-    });
-    await page.getByRole('button', { name: 'Barcode', exact: true, pressed: true }).waitFor();
-    await button('Photo').click();
-    await ready();
-
-    await go('#scanner');
-    await expect.poll(() => bench(page).locator('[data-aim]').getAttribute('data-aim')).toBe('false');
+    await button('Barcode').click();
+    await page.getByText('Ready. Press the button').waitFor({ state: 'detached' });
+    await page.waitForTimeout(200);
     await bench(page).getByRole('button', { name: 'EAN-13' }).click();
+    await go('#scanner');
     await page.getByRole('article').filter({ hasText: '4006381333931' }).first().waitFor();
+    await go('#imager/camera');
+    expect(await thumbnails.count()).toBe(4);
+
+    await button('Image').click();
+    await ready();
+    await go('#scanner');
+    await page.waitForTimeout(200);
+    await bench(page).getByRole('button', { name: 'Code 128' }).click();
+    await page.getByRole('article').filter({ hasText: 'STRIPES-0042' }).first().waitFor();
+  });
+
+  it('films with the model from documents', async () => {
+    await go('#imager/camera');
+    await bench(page).getByRole('button', { name: 'From documents' }).click();
+    await page.getByText('SIM-DOCS').first().waitFor();
+    await button('Video').click();
+    await bench(page).getByRole('button', { name: 'Pull the trigger' }).hover();
+    await page.mouse.down();
+    await page.getByRole('img', { name: 'View finder' }).waitFor();
+    await page.mouse.up();
+    await bench(page).getByRole('button', { name: 'From documents' }).click();
   });
 
   it('talks to a cradle that answers for itself', async () => {
     await page.goto(`${SITE}/?simulate#scanner`);
-    await bench(page).getByRole('button', { name: 'Cradle answers' }).click();
     await page.getByRole('heading', { name: 'Cradle', exact: true }).waitFor();
     await page.getByRole('button', { name: 'No sound?' }).click();
     await expect.poll(() => page.getByRole('button', { name: 'In use' }).count()).toBe(1);
@@ -247,12 +236,13 @@ describe('the app with a simulated scanner', { timeout: 60_000 }, () => {
     await page.getByRole('button', { name: 'Enable Signature Capture' }).waitFor();
     await page.evaluate(() => { location.hash = 'imager/camera'; });
     await bench(page).getByRole('button', { name: 'Asleep' }).click();
-    await button('Photo').click();
-    await page.getByRole('alert').filter({ hasText: 'does not answer through the cradle' }).waitFor();
+    await button('Image').click();
+    await page.getByText('Waiting for the scanner').waitFor();
     await bench(page).getByRole('button', { name: 'Asleep' }).click();
+    await page.getByText('Ready. Press the button').waitFor();
     await page.evaluate(() => { location.hash = 'imager/box'; });
     await page.getByRole('button', { name: 'Enable Signature Capture' }).waitFor();
-    await bench(page).getByRole('button', { name: 'Cradle answers' }).click();
+    await bench(page).getByRole('button', { name: 'From documents' }).click();
     await page.getByRole('button', { name: 'Enable Signature Capture' }).waitFor({ state: 'detached' });
   });
 

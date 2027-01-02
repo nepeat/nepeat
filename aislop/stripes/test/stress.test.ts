@@ -14,6 +14,8 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const value = async (scanner: SnapiScanner, id: number) => (await scanner.getAttributes([id])).get(id)?.value;
 
 async function connected(patience = 100) {
+  // It has all attributes and refuses what it does not take.
+  sim.personality = 'documents';
   sim.restart();
   sim.fault({ answer: undefined, late: undefined, scan: undefined, refuse: undefined, statusLast: false });
   const { hid, bulk } = simulatedLinks();
@@ -52,7 +54,7 @@ test('a late answer is not taken for the next one', async () => {
   for (const [first, second] of [[534, 533], [533, 534]]) {
     sim.fault({ late: 300 });
     await silent(value(scanner, first!));
-    expect(await after(value(scanner, second!))).toBe(second === 533 ? 'DS2278' : 'SIM0000000001');
+    expect(await after(value(scanner, second!))).toBe(second === 533 ? 'SIM-DOCS' : 'SIM0000000001');
   }
   sim.fault({ late: 300 });
   await silent(scanner.setAttribute({ id: 140, type: 'B', value: 1 }, false));
@@ -94,14 +96,14 @@ test('unplugging and closing end every call at once', async () => {
   }
   sim.fault({ late: undefined });
   const { scanner } = await connected();
-  expect(await value(scanner, 533)).toBe('DS2278');
+  expect(await value(scanner, 533)).toBe('SIM-DOCS');
   await scanner.close();
 });
 
 test('two callers at once get their own answers', async () => {
   const { scanner } = await connected(500);
   const [a, b, ids] = await Promise.all([value(scanner, 533), value(scanner, 534), scanner.listAttributes(), scanner.aim(false)]);
-  expect([a, b, ids.length > 100]).toEqual(['DS2278', 'SIM0000000001', true]);
+  expect([a, b, ids.length > 100]).toEqual(['SIM-DOCS', 'SIM0000000001', true]);
   await scanner.close();
 });
 
@@ -128,7 +130,7 @@ test('an answer for another attribute is not taken', async () => {
   const { scanner } = await connected();
   sim.fault({ answer: answer => answer.map((byte, at) => at === 5 ? byte + 1 : byte) });
   await expect(value(scanner, 533)).rejects.toThrow('did not answer');
-  expect(await value(scanner, 533)).toBe('DS2278');
+  expect(await value(scanner, 533)).toBe('SIM-DOCS');
   await scanner.close();
 });
 
@@ -166,7 +168,7 @@ test('empty, short and over-long reports are reported or ignored', async () => {
   sim.report(In.scan, [1, 0, 1, 3, 0, 65, 0, 0, 0]);
   const reading = value(scanner, 533);
   sim.report(In.manage, [0, 40, 1, 2]);
-  expect(await reading).toBe('DS2278');
+  expect(await reading).toBe('SIM-DOCS');
   expect(faults).toContain('Broken scan report');
   expect(scans.map(scan => scan.text)).toEqual(['A']);
   await scanner.close();
@@ -192,7 +194,7 @@ test('asleep, a call is silent; awake, the next one works, also after a restart 
   await expect(value(scanner, 533)).rejects.toThrow('did not answer');
   await expect(value(scanner, 533)).rejects.toThrow('did not answer');
   sim.asleep(false);
-  expect(await value(scanner, 533)).toBe('DS2278');
+  expect(await value(scanner, 533)).toBe('SIM-DOCS');
   await scanner.close();
 });
 

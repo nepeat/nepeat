@@ -1,4 +1,4 @@
-/** The pictures of the model with a camera: a label with a barcode on a table, drawn when asked for. */
+/** What the simulated scanner takes: a label with a barcode on a table, drawn when asked for. */
 import { encode128, widths128 } from '../barcode/code128.js';
 
 export interface View {
@@ -8,9 +8,10 @@ export interface View {
   /** The illumination is on. */
   light: boolean;
   aim: boolean;
+  grey?: boolean;
 }
 
-export async function photograph({ width, height, subject, light, aim }: View): Promise<Uint8Array> {
+export async function photograph({ width, height, subject, light, aim, grey = false }: View): Promise<Uint8Array> {
   const canvas = new OffscreenCanvas(width, height);
   const draw = canvas.getContext('2d', { willReadFrequently: true })!;
   const unit = width / 320;
@@ -45,6 +46,7 @@ export async function photograph({ width, height, subject, light, aim }: View): 
     const noise = (Math.random() - 0.5) * (light ? 18 : 34);
     for (let channel = 0; channel < 3; channel++) image.data[at + channel] = image.data[at + channel]! * bright + noise;
   }
+  if (grey) for (let at = 0; at < image.data.length; at += 4) image.data.fill((image.data[at]! + image.data[at + 1]! + image.data[at + 2]!) / 3, at, at + 3);
   draw.putImageData(image, 0, 0);
 
   if (aim) {

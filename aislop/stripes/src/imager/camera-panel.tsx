@@ -29,36 +29,32 @@ function useFrameRate(scanner: Scanner | undefined, running: boolean): number {
   return rate;
 }
 
-function words({ way, aiming, taking, receiving }: PhotoState): string {
+function words({ ready, taking, receiving }: PhotoState): string {
   if (receiving) return `Picture arriving… ${Math.round(receiving.got / receiving.of * 100)}%`;
+  if (!ready) return 'Waiting for the scanner. Press its button to wake it.';
   if (taking) return 'Hold still…';
-  if (aiming) return 'Let go to take the picture';
-  return way === 'image' ? 'Pull the trigger to take a picture' : 'Hold the trigger to aim, let go to take the picture';
+  return 'Ready. Press the button on the scanner.';
 }
 
-/** `film` is told when there is something to see of a hold in photo mode. */
-export function CameraPanel({ film }: { film: (on: boolean) => void }) {
+export function CameraPanel() {
   const { scanner, attributes, pictures, askPictures } = useLab();
   const [, refresh] = useState(0);
   const camera = useMemo(() => {
     const { trace } = session();
-    return scanner && new Camera(scanner, { changed: () => refresh(count => count + 1), note: line => trace.note(line) });
+    return scanner && new Camera(scanner, { behindCradle: cradle, changed: () => refresh(count => count + 1), note: line => trace.note(line) });
   }, [scanner]);
   const [chosen, setChosen] = useState<Mode>('barcode');
   const [aim, setAim] = useState(false);
-  const [held, setHeld] = useState<'trigger' | 'picture'>();
+  const [held, setHeld] = useState(false);
   const [problem, setProblem] = useState<string>();
   const holding = useRef(false);
-  const pressing = useRef(false);
-  const entered = useRef(Promise.resolve());
   const photo = camera?.photo.snapshot();
-  const mode = photo?.way ? 'photo' : chosen;
+  const mode = photo?.on ? 'image' : chosen;
   const rate = useFrameRate(scanner, mode === 'video');
   const control = !!scanner?.can.control;
   const manage = !!scanner?.can.manage;
   const lit = LIGHTS.some(id => attributes.get(id)?.value === 1);
   const frame = mode === 'video' ? pictures.find(picture => picture.mode === 'video') : undefined;
-  const seeing = !!photo?.seeing;
   const alert = problem ?? photo?.message;
 
   const report = (error: unknown) => { if (lab().scanner === scanner) fail(error); };
@@ -66,31 +62,22 @@ export function CameraPanel({ film }: { film: (on: boolean) => void }) {
   useEffect(() => {
     setChosen('barcode');
     setAim(false);
-    setHeld(undefined);
+    setHeld(false);
     setProblem(undefined);
     holding.current = false;
-    pressing.current = false;
     if (!scanner || !camera) return;
     if (scanner.can.manage) scanner.getAttributes(LIGHTS).then(found => remember(found.values()), report);
     const stop = scanner.on('notice', ({ notice }) => {
       if (notice === 'barcode-mode') setChosen('barcode');
     });
     const leave = () => void camera.release().catch(report);
-    const hide = () => { if (document.hidden) void camera.photo.leave().catch(report); };
     addEventListener('pagehide', leave);
-    document.addEventListener('visibilitychange', hide);
     return () => {
       stop();
       removeEventListener('pagehide', leave);
-      document.removeEventListener('visibilitychange', hide);
       leave();
     };
   }, [scanner, camera]);
-
-  useEffect(() => {
-    film(seeing);
-    return () => film(false);
-  }, [seeing]);
 
   /** A step that failed has already put the scanner back. */
   async function act(step: () => Promise<unknown>): Promise<void> {
@@ -112,8 +99,11 @@ export function CameraPanel({ film }: { film: (on: boolean) => void }) {
     setChosen(next);
   });
 
-  const photoMode = () => act(async () => {
+  const imageMode = () => act(async () => {
     if (camera!.photo.active) return;
+    // First, as Chrome asks only right after a click.
+    if (scanner!.protocol === 'snapi' && !scanner!.can.pictures) await connectPictures();
+    if (scanner!.protocol === 'snapi' && !scanner!.can.pictures) return setProblem('The picture interface is closed');
     if (chosen === 'video') await camera!.mode('barcode');
     if (aim) await camera!.aim(false);
     setChosen('barcode');
@@ -124,28 +114,9 @@ export function CameraPanel({ film }: { film: (on: boolean) => void }) {
   function press(on: boolean): void {
     if (holding.current === on || !camera) return;
     holding.current = on;
-    setHeld(on ? 'trigger' : undefined);
+    setHeld(on);
     void act(() => camera.trigger(on));
   }
-
-  function down(): void {
-    if (pressing.current || !camera || camera.photo.taking) return;
-    pressing.current = true;
-    setHeld('picture');
-    entered.current = photoMode().then(() => pressing.current ? camera.photo.hold() : undefined);
-  }
-
-  function up(take: boolean): void {
-    if (!pressing.current || !camera) return;
-    pressing.current = false;
-    setHeld(undefined);
-    void entered.current.then(() => camera.photo.letGo(take));
-  }
-
-  const inside = ({ clientX, clientY, currentTarget }: { clientX: number; clientY: number; currentTarget: Element }) => {
-    const { left, right, top, bottom } = currentTarget.getBoundingClientRect();
-    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
-  };
 
   return <Panel>
     <Actions>
@@ -156,37 +127,26 @@ export function CameraPanel({ film }: { film: (on: boolean) => void }) {
       {askPictures && scanner && !scanner.can.pictures && <small>{ASKS_AGAIN}</small>}
     </Actions>
     <Actions role="group" aria-label="Mode">
-      <button aria-pressed={mode === 'barcode'} disabled={!control || !!held} onClick={() => void choose('barcode')}>Barcode</button>
-      <button aria-pressed={mode === 'photo'} disabled={!control || !!held} onClick={() => void photoMode()}>Photo</button>
-      <button aria-pressed={mode === 'video'} disabled={!control || !!held} onClick={() => void choose('video')}>Video</button>
+      <button aria-pressed={mode === 'barcode'} disabled={!control || held} onClick={() => void choose('barcode')}>Barcode</button>
+      <button aria-pressed={mode === 'image'} disabled={!control || held} onClick={() => void imageMode()}>Image</button>
+      {!cradle() && <button aria-pressed={mode === 'video'} disabled={!control || held} onClick={() => void choose('video')}>Video</button>}
     </Actions>
     <Actions>
-      <button aria-pressed={aim} disabled={!control || !!held || mode === 'photo'} onClick={() => void act(async () => { await camera!.aim(!aim); setAim(!aim); })}>Aim</button>
-      <button aria-pressed={lit} disabled={!manage || !!held}
-        onClick={() => void act(async () => { await camera!.light(!lit); remember((await scanner!.getAttributes(LIGHTS)).values()); })}>Light</button>
-      <button class="touch-none select-none [-webkit-touch-callout:none]" aria-pressed={held === 'trigger'} disabled={!control || held === 'picture' || mode === 'photo'}
+      <button aria-pressed={aim} disabled={!control || held || mode === 'image'} onClick={() => void act(async () => { await camera!.aim(!aim); setAim(!aim); })}>Aim</button>
+      {!cradle() && <button aria-pressed={lit} disabled={!manage || held}
+        onClick={() => void act(async () => { await camera!.light(!lit); remember((await scanner!.getAttributes(LIGHTS)).values()); })}>Light</button>}
+      <button class="touch-none select-none [-webkit-touch-callout:none]" aria-pressed={held} disabled={!control || mode === 'image'}
         onPointerDown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); press(true); } }}
         onPointerUp={() => press(false)} onPointerCancel={() => press(false)} onLostPointerCapture={() => press(false)}
         onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); if (!event.repeat) press(true); } }}
         onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') press(false); }}
         onBlur={() => press(false)} onContextMenu={event => event.preventDefault()}>Hold trigger</button>
-      <button class="main touch-none select-none [-webkit-touch-callout:none]" aria-pressed={held === 'picture'} disabled={!control || held === 'trigger'}
-        onPointerDown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); down(); } }}
-        onPointerUp={event => up(inside(event))} onPointerCancel={() => up(false)} onLostPointerCapture={() => up(false)}
-        onKeyDown={event => {
-          if (event.key === 'Escape') up(false);
-          if (event.key !== ' ' && event.key !== 'Enter') return;
-          event.preventDefault();
-          if (!event.repeat) down();
-        }}
-        onKeyUp={event => { if (event.key === ' ' || event.key === 'Enter') up(true); }}
-        onBlur={() => up(false)} onContextMenu={event => event.preventDefault()}>Take picture</button>
+      <button class="main" disabled={!photo?.ready || photo.taking} onClick={() => void camera!.photo.take()}>Take picture</button>
     </Actions>
     {/* Below the buttons, so that none of them moves away from under a finger that holds it. */}
-    {alert && <p class="font-semibold text-warn" role="alert">{alert}{!photo?.way && <>. Use the <a href="#imager/box">capture box</a>.</>}</p>}
-    {photo?.way && <p role="status" class="font-semibold">{words(photo)}</p>}
-    {photo?.way && !scanner?.can.pictures && scanner?.protocol === 'snapi' && <p class="text-warn">The picture interface is closed</p>}
-    {photo?.way && !photo.noticed && cradle() && <p class="text-warn">Only the cradle has answered so far</p>}
+    {alert && <p class="font-semibold text-warn" role="alert">{alert}</p>}
+    {photo?.on && <p role="status" class="font-semibold">{words(photo)}</p>}
+    {photo?.on && !scanner?.can.pictures && scanner?.protocol === 'snapi' && <p class="text-warn">The picture interface is closed</p>}
     {mode === 'video' && <figure class={large}>
       <div class={stage}>{frame && <PictureView picture={frame} label="View finder" />}</div>
       <figcaption><span>{rate.toFixed(rate < 10 ? 1 : 0)} fps</span></figcaption>

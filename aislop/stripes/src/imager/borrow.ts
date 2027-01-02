@@ -71,11 +71,11 @@ export async function every(steps: (() => Promise<unknown>)[]): Promise<void> {
   if (failure) throw failure;
 }
 
-/** Trigger and aim off, barcodes, and these borrowed settings as they were. */
+/** Barcodes first, as a page that is closed gets no further than the first command; trigger and aim off, and these borrowed settings as they were. */
 export const backToBarcodes = (scanner: Scanner, settings: number[]) => every([
+  () => scanner.mode('barcode'),
   () => scanner.trigger(false),
   () => scanner.aim(false),
-  () => scanner.mode('barcode'),
   () => borrowed(scanner).restore(settings),
 ]);
 

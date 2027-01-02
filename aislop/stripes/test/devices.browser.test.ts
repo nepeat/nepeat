@@ -54,24 +54,20 @@ async function walk() {
 }
 
 async function takePicture() {
-  await button('Take picture').hover();
-  await page.mouse.down();
-  await page.getByRole('img', { name: 'View finder' }).waitFor();
-  await page.mouse.up();
+  if (!await button('Take picture').isEnabled()) await button('Image').click();
+  await button('Take picture').click();
   await page.getByRole('img', { name: /^Picture from/ }).first().waitFor();
 }
 
 describe('devices', { timeout: 60_000 }, () => {
   it('opens HID and pictures once for all pages, and again by itself after unplugging and after a reload', async () => {
-    await page.evaluate(() => window.fake.camera());
+    await page.evaluate(() => window.fake.documents());
     await button('Connect').first().click();
     await button('Disconnect').waitFor();
 
     await go('imager/camera');
     await page.getByText('Chrome asks once more').waitFor();
-    await button('Photo').click();
-    await page.getByText('The picture interface is closed').waitFor();
-    await button('Open picture interface').click();
+    await button('Image').click();
     await button('Picture interface open').waitFor();
     expect(await page.getByText('Chrome asks once more').count()).toBe(0);
     await takePicture();

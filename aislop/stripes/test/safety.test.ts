@@ -14,6 +14,7 @@ const profile = (values: Record<number, number>, model = ''): Profile => ({
 
 /** A scanner of its own, so that no test sees what another wrote. */
 async function fresh(device = new Device()) {
+  device.personality = 'documents';
   const scanner = new SnapiScanner(device.hid());
   await scanner.begin();
   return scanner;

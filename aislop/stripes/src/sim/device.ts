@@ -1,6 +1,6 @@
 /**
- * A cradle with a DS2278 behind it, as far as the reports of PROTOCOL.md show it.
- * It gets output reports and answers with input reports and bulk transfers.
+ * A CR2278 cradle with a DS2278 behind it, as the recording in test/recorded.ts shows them, or a model that is known from
+ * documents only. It gets output reports and answers with input reports and bulk transfers.
  */
 import { be16, join, readBe16 } from '../protocol/bytes.js';
 import { SIGNATURE } from '../protocol/code-types.js';
@@ -9,12 +9,12 @@ import { IMAGE_ENDPOINT, VIDEO_ENDPOINT } from '../protocol/pictures.js';
 import { Command, END, SIZES as BYTES } from '../protocol/rsm.js';
 import { In, Out, SNAPI_PRODUCT, VENDOR } from '../protocol/snapi.js';
 import type { BeepWay, BulkLink, HidLink, Led, Mode } from '../protocol/types.js';
-import { BATTERY_FULL, BEEPER_AND_LIGHTS, CAMERA_MODEL, CRADLE_IDS, CRADLE_MODEL, CHARGING, factory, IN_CRADLE, MODEL, PLAIN_MODEL, RESTART, type Known } from './attributes.js';
+import { BATTERY_FULL, BEEPER_AND_LIGHTS, CHARGING, CRADLE_IDS, CRADLE_MODEL, DOCUMENTS_MODEL, factory, FEATURES, IN_CRADLE, MODEL, RESTART, type Known } from './attributes.js';
 import { DECODE, ERROR, POWER_UP, SOUNDS, type Tone } from './beeps.js';
 import { photograph } from './pictures.js';
 
-/** Behind `cradle`, the cradle answers for itself, as the real CR2278 does. */
-export type Personality = 'ds2278' | 'camera' | 'cradle';
+/** `cradle` is the recorded pair, where the cradle answers for itself. `documents` answers for the scanner and also films; no real one was tried. */
+export type Personality = 'cradle' | 'documents';
 
 export interface SimState {
   leds: Record<Led, boolean>;
@@ -47,16 +47,8 @@ export interface Faults {
   drip?: number;
   /** The next image mode ends by itself after this many milliseconds. */
   timeout?: number;
-  /** The notice after the next picture comes ahead of it. */
-  noticeFirst?: boolean;
-  /** The next picture comes as a scan, like a captured box. */
-  viaScan?: boolean;
-  /** No notice of a change of mode. Stays. */
-  noNotices?: boolean;
-  /** Refuses video mode. Stays. */
-  noVideo?: boolean;
-  /** Stays in its mode when the connection ends. Stays. */
-  keepMode?: boolean;
+  /** Refuses image and video mode. Stays. */
+  noPictures?: boolean;
 }
 
 export interface SimEvents {
@@ -74,18 +66,30 @@ const LONG_CHUNK = 24;
 const MANAGE_CHUNK = 28;
 const TRANSFER = 16384;
 const SIZES: Record<number, number> = { [Out.ack]: 3, [Out.aim]: 1, [Out.mode]: 1, [Out.beep]: 1, [Out.enable]: 1, [Out.trigger]: 1, [Out.manage]: 31 };
-/** How long image mode waits for a pull, as the DS8178 has it from the factory. */
+/** How long image mode waits for a pull. */
 const IMAGE_LIMIT = 30_000;
+/** From the cradle to the scanner and back. */
+const RADIO = 40;
+/** From the pull to the first byte of the picture, and from its last byte to the notices. */
+const EXPOSURE = 670;
+const AFTER = 45;
 const MODE_NOTICES = [0x10, 0x11, 0x12];
 const MODE_NAMES: Mode[] = ['barcode', 'image', 'video'];
 /** The values of attribute 6000 that switch a light on and off again. */
 const LEDS: [Led, number, number][] = [['green', 43, 42], ['yellow', 45, 46], ['red', 47, 48]];
 
-/** A picture with the header that the bulk endpoints put ahead of it. */
-function framed(picture: Uint8Array): Uint8Array {
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/** What the bulk endpoints put ahead of a picture: length, width, height, two bytes that stay the same, a counter. */
+function headerOf(picture: Uint8Array, width: number, height: number, count: number): Uint8Array {
   const header = new Uint8Array(32);
-  new DataView(header.buffer).setUint32(0, picture.length, true);
-  return join([header, picture]);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, picture.length, true);
+  view.setUint16(4, width, true);
+  view.setUint16(6, height, true);
+  header.set([0x31, 0x02], 8);
+  view.setUint16(10, count, true);
+  return header;
 }
 
 function parts(data: Uint8Array, size: number): Uint8Array[] {
@@ -130,7 +134,12 @@ export class Device {
   private cradled = true;
   private reading = true;
   private mode: Mode = 'barcode';
-  private kind: Personality = 'ds2278';
+  /** The mode as the cradle has it. The scanner follows when it hears of it. */
+  private cradleMode: Mode = 'barcode';
+  /** Counts up when what is on its way to the scanner is lost. */
+  private relays = 0;
+  private taken = 1;
+  private kind: Personality = 'cradle';
   private subject = '';
   private filming = 0;
   private flashTimer?: ReturnType<typeof setTimeout>;
@@ -163,7 +172,7 @@ export class Device {
         if (data.length !== SIZES[id]) throw new DOMException('Invalid report.', 'NotAllowedError');
         this.output(line, id, data.slice());
       },
-      feature: async () => new Uint8Array(),
+      feature: async id => new TextEncoder().encode(FEATURES[id] ?? ''),
       onReport: listener => {
         line.inputs.add(listener);
         return () => void line.inputs.delete(listener);
@@ -219,10 +228,13 @@ export class Device {
       if (at >= 0) clearTimeout(line.unacknowledged.splice(at, 1)[0]!.timer);
       return;
     }
-    if (!this.reachable) return;
+    const relayed = this.kind === 'cradle';
+    if (!this.reachable && !relayed) return;
     const status = (code: number) => this.input(line, In.status, [id, code, 0]);
     const on = data[0] === 1;
     if ((id === Out.aim || id === Out.enable || id === Out.trigger) && data[0]! > 1) return status(2);
+    // The cradle says yes before it has heard from the scanner, and also when it never will.
+    if (!this.reachable && id !== Out.mode && id !== Out.manage) return status(1);
     switch (id) {
       case Out.aim:
         this.aiming = on;
@@ -236,8 +248,9 @@ export class Device {
         return;
       case Out.mode: {
         const mode = MODE_NAMES[data[0]!];
-        if (!mode || mode !== 'barcode' && (this.kind !== 'camera' || mode === 'video' && this.faults.noVideo)) return status(3);
+        if (!mode || mode !== 'barcode' && this.faults.noPictures) return status(3);
         status(1);
+        if (relayed) return this.relay(mode);
         this.setMode(mode);
         this.notice(data[0]!);
         return;
@@ -257,7 +270,7 @@ export class Device {
   }
 
   private notice(index: number): void {
-    if (!this.faults.noNotices) for (const line of this.lines) this.input(line, In.notice, [MODE_NOTICES[index]!]);
+    for (const line of this.lines) this.input(line, In.notice, [MODE_NOTICES[index]!]);
   }
 
   private manage(line: Line, data: Uint8Array, status: (code: number) => void): void {
@@ -289,7 +302,7 @@ export class Device {
     if (answer) whole = answer(whole);
     line.due = Math.max(line.due, Date.now() + late);
     setTimeout(() => {
-      if (!this.reachable) return;
+      if (!this.reachable && this.kind !== 'cradle') return;
       for (let at = 0; at < whole.length; at += MANAGE_CHUNK) {
         const part = whole.slice(at, at + MANAGE_CHUNK);
         const report = new Uint8Array(MANAGE_CHUNK + 2);
@@ -306,7 +319,7 @@ export class Device {
     const length = command === Command.packetSize || command === Command.list ? 2 : command === Command.getOffset ? 4 : undefined;
     if (length !== undefined && payload.length !== length || command === Command.get && (!payload.length || payload.length % 2)) return { status: 1, payload: [] };
     switch (command) {
-      case Command.packetSize: return { status: 0, payload: be16(PACKET) };
+      case Command.packetSize: return { status: 0, payload: [...be16(PACKET), ...be16(PACKET)] };
       case Command.list: {
         const from = readBe16(payload, 0);
         const rest = [...this.live.keys()].filter(id => id >= from && this.has(id));
@@ -434,17 +447,19 @@ export class Device {
     if (this.mode === 'image' && on && this.reading && !this.busy) void this.still();
     if (this.mode !== 'video' || this.pulled === was) return;
     if (!on) this.leaveMode();
-    else if (this.reading) void this.film(++this.filming);
+    else if (this.reading && this.kind !== 'cradle') void this.film(++this.filming);
   }
 
   private leaveMode(): void {
     this.setMode('barcode');
     this.notice(0);
+    if (this.kind !== 'cradle') return;
+    this.cradleMode = 'barcode';
+    this.notice(0);
   }
 
   private hostGone(): void {
     this.held.host = false;
-    if (!this.faults.keepMode) this.setMode('barcode');
   }
 
   scan(text: string, codeType: number): void {
@@ -504,22 +519,39 @@ export class Device {
   private async still(): Promise<void> {
     this.busy = true;
     clearTimeout(this.limit);
-    const { drip, viaScan, noticeFirst } = this.faults;
-    for (const fault of ['drip', 'viaScan', 'noticeFirst'] as const) delete this.faults[fault];
+    const { drip } = this.faults;
+    delete this.faults.drip;
+    const relayed = this.kind === 'cradle';
+    const [width, height] = relayed ? [640, 480] : [1280, 960];
     try {
-      const picture = await photograph({ width: 1280, height: 960, subject: this.subject, light: true, aim: false });
+      const [picture] = await Promise.all([
+        photograph({ width, height, subject: this.subject, light: true, aim: false, grey: relayed }),
+        sleep(EXPOSURE),
+      ]);
       if (!this.reachable || this.mode !== 'image') return;
-      this.beep(DECODE);
-      if (noticeFirst) this.leaveMode();
-      if (viaScan) this.deliverBox(picture);
-      else for (const part of parts(framed(picture), drip ?? Infinity)) {
+      this.transfer(IMAGE_ENDPOINT, headerOf(picture, width, height, ++this.taken));
+      for (const part of parts(picture, drip ?? Infinity)) {
         this.transfer(IMAGE_ENDPOINT, part);
-        if (drip) await new Promise(resolve => setTimeout(resolve, 5));
+        if (drip) await sleep(5);
       }
-      if (!noticeFirst && this.mode === 'image') this.leaveMode();
+      await sleep(AFTER);
+      if (this.mode === 'image') this.leaveMode();
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The cradle tells of a change at once, and the scanner when it has followed. */
+  private relay(mode: Mode): void {
+    if (mode === this.cradleMode) return;
+    this.cradleMode = mode;
+    this.notice(MODE_NAMES.indexOf(mode));
+    const run = this.relays;
+    setTimeout(() => {
+      if (!this.reachable || run !== this.relays) return;
+      this.setMode(mode);
+      this.notice(MODE_NAMES.indexOf(mode));
+    }, RADIO);
   }
 
   private async film(run: number): Promise<void> {
@@ -527,8 +559,8 @@ export class Device {
       const { light, aim } = this.state();
       const picture = await photograph({ width: 320, height: 240, subject: this.subject, light, aim });
       if (run !== this.filming) return;
-      this.transfer(VIDEO_ENDPOINT, framed(picture));
-      await new Promise(resolve => setTimeout(resolve, 100));
+      this.transfer(VIDEO_ENDPOINT, join([headerOf(picture, 320, 240, ++this.taken), picture]));
+      await sleep(100);
     }
   }
 
@@ -545,6 +577,9 @@ export class Device {
       for (const { fail } of pipe.waiting.values()) fail(new DOMException('The device was disconnected.', 'NetworkError'));
     }
     this.hostGone();
+    this.setMode('barcode');
+    this.cradleMode = 'barcode';
+    this.relays++;
   }
 
   /** An input report as it is given, whole or broken. */
@@ -579,7 +614,7 @@ export class Device {
     if (mode === this.mode) return;
     this.mode = mode;
     const run = ++this.filming;
-    if (mode === 'video' && this.pulled && this.reading) void this.film(run);
+    if (mode === 'video' && this.pulled && this.reading && this.kind !== 'cradle') void this.film(run);
     this.changed();
   }
 
@@ -596,9 +631,11 @@ export class Device {
 
   set personality(kind: Personality) {
     this.kind = kind;
-    const model = kind === 'camera' ? CAMERA_MODEL : kind === 'cradle' ? CRADLE_MODEL : PLAIN_MODEL;
+    const model = kind === 'cradle' ? CRADLE_MODEL : DOCUMENTS_MODEL;
     for (const table of [this.live, this.stored]) table.set(MODEL, { ...table.get(MODEL)!, value: model });
-    if (kind !== 'camera') this.setMode('barcode');
+    this.setMode('barcode');
+    this.cradleMode = 'barcode';
+    this.relays++;
     this.changed();
   }
 

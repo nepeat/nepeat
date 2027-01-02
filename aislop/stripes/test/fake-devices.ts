@@ -120,7 +120,7 @@ const tell = (bus: EventTarget, type: string, device: unknown) => bus.dispatchEv
 
 const fake = {
   counts,
-  camera: () => { sim.personality = 'camera'; },
+  documents: () => { sim.personality = 'documents'; },
   serialMode: () => { mode = 'serial'; },
   unplug() {
     plugged = false;
