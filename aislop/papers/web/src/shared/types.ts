@@ -41,6 +41,8 @@ export interface Card {
   date: Day | null;
   /** The day it was uploaded, only without a `date`. */
   added?: Day;
+  /** The day its email was sent, only without a `date`. It goes before `added`. */
+  emailed?: Day;
   due?: Day;
   ends?: Day;
   amount?: Money;

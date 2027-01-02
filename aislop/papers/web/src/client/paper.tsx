@@ -12,7 +12,7 @@ import { Icon } from './icons.js';
 import { Inventory } from './inventory.js';
 import { Sheet } from './pages.js';
 import { Paystub } from './paystub.js';
-import { isReceipt, label, long, pageCount, shelves, short, shown } from './rules.js';
+import { dated, isReceipt, label, long, pageCount, shelves, short, shown } from './rules.js';
 import { queries, useServer } from './server.js';
 import type { Open, ShowLink } from './ui.js';
 import { Viewer } from './viewer.js';
@@ -32,18 +32,19 @@ function Facts({ doc, decisions }: { doc: Paper; decisions: Decisions }) {
   const { hide, match } = useRedaction();
   const { active, toggle, escape } = useFieldEditor<Field>(doc, decisions);
   const fields: Field[] = ['sender', 'number', 'recipient', 'message', 'tracking', 'event', 'date', 'kind', 'maker', 'model', 'due', 'ends'];
-  const dates = (['date', 'due', 'ends'] as const).filter(key => !doc[key] && !doc.fields[key]?.unsure && active !== key);
+  const dates = (['date', 'due', 'ends'] as const).filter(key => !doc[key] && !doc.fields[key]?.unsure && active !== key && !(key === 'date' && doc.emailed));
   if (doc.kind !== 'Paystub') fields.push('gross', 'amount');
   return <>
     <dl class="facts border-t border-line">{fields.map(field => {
       const value = doc.fields[field];
-      const writable = field === 'number' && isReceipt(doc) || doc.kind === 'Postcard' && ['sender', 'recipient', 'message'].includes(field);
+      const emailed = field === 'date' && !doc.date && doc.emailed;
+      const writable = emailed || field === 'number' && isReceipt(doc) || doc.kind === 'Postcard' && ['sender', 'recipient', 'message'].includes(field);
       if (active !== field && ((!value?.value && !value?.unsure && !writable && field !== 'kind') || (field === 'amount' && doc.lines?.length))) return null;
       return <div key={field} class={`grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-3 border-b border-line ${active === field ? 'pb-3' : ''}`}>
-        <dt class="text-quiet">{label(field)}</dt>
-        <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-label={field === 'number' && !value?.value ? 'Add receipt number' : undefined} {...toggle(field)}>
+        <dt class="text-quiet">{emailed ? 'Emailed' : label(field)}</dt>
+        <dd class="min-w-0"><button class="value min-h-touch w-full justify-start rounded-none bg-transparent px-0 py-1 text-left wrap-anywhere [font:inherit] [&>.icon]:ml-auto [&>.icon]:size-4 [&>.icon]:text-quiet" aria-label={field === 'number' && !value?.value ? 'Add receipt number' : emailed ? `Emailed ${hide(long(emailed), true)}, add date` : undefined} {...toggle(field)}>
           {field === 'kind' && doc.kind === 'Payment' && !match?.(doc.kind).length && <span class="text-quiet [&>.icon]:size-4"><Icon name="swap" /></span>}
-          <span class="min-w-0 whitespace-pre-wrap">{value?.value ? hide(shown(field, value.value)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
+          <span class="min-w-0 whitespace-pre-wrap">{value?.value ? hide(shown(field, value.value)) : emailed ? hide(long(emailed)) : value?.unsure ? 'Unknown' : field === 'kind' ? hide(doc.kind) : 'Add'}</span>
           {value?.unsure && unsure}<Icon name="edit" />
         </button></dd>
         {active === field && <dd class={`${choices} col-span-full min-w-0 py-2`} onKeyDown={escape}><Correction edit={editor(doc, field, decisions)} /></dd>}
@@ -146,9 +147,9 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {amountFirst && <>
       {editing === 'title' && correction}
       <Price doc={doc} />
-      {(doc.sender || doc.date || doc.due) && <div class="bill-details mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-condensed text-lg leading-tight font-medium">
+      {(doc.sender || doc.date || doc.emailed || doc.due) && <div class="bill-details mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-condensed text-lg leading-tight font-medium">
         {doc.sender && <span class="basis-full">{hide(doc.sender)}{doc.fields.sender?.unsure && unsure}</span>}
-        {doc.date && <span class="text-quiet">{hide(long(doc.date))}{doc.fields.date?.unsure && unsure}</span>}
+        {(doc.date || doc.emailed) && <span class="text-quiet">{hide(dated(doc, long))}{doc.fields.date?.unsure && unsure}</span>}
         {doc.due && <b>Due {hide(long(doc.due))}{doc.fields.due?.unsure && unsure}</b>}
       </div>}
     </>}
@@ -197,7 +198,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {(!amountFirst || editing !== 'title') && correction}
     <Description doc={doc} decisions={decisions} />
     {doc.kind !== 'Paystub' && <Bill doc={doc} decisions={decisions} />}
-    {!unreadable && <Facts doc={doc} decisions={decisions} />}
+    {!unreadable ? <Facts doc={doc} decisions={decisions} /> : doc.emailed && <p class="text-quiet">{hide(dated(doc, long))}</p>}
     {digitalActions}
     {inventory && !edition && <Inventory doc={doc} busy={decisions.busy} />}
     {!edition && !!source?.chapters?.length && <><h2 class={heading}>Contents</h2><ul class="rows">{source.chapters.map(({ name, page }) =>

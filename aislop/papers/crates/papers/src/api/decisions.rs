@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, types::Json as DbJson};
 
 mod batch;
+pub(super) mod emailed;
 
 pub(super) const STALE: Failure = Failure(StatusCode::CONFLICT, "This paper has changed");
 
@@ -105,6 +106,10 @@ pub(crate) async fn correct(args: &[&str]) -> anyhow::Result<()> {
         out.write_all(&image)?;
         out.flush()?;
         return Ok(());
+    }
+    if matches!(args.first(), Some(&"--emailed" | &"--undo-emailed")) {
+        let pool = sqlx::PgPool::connect(&crate::setting("DATABASE_URL")?).await?;
+        return emailed::run(&Home::with_pool(pool).await?, args).await;
     }
     if matches!(args.first(), Some(&"--batch" | &"--undo-batch" | &"--inspect-batch")) {
         let pool = sqlx::PgPool::connect(&crate::setting("DATABASE_URL")?).await?;

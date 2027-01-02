@@ -92,6 +92,19 @@ async fn files_from_another_archive_come_one_by_one_and_each_once() {
     ];
     let error = send(&bad).await.unwrap_err().to_string();
     assert_eq!(error, "2 of 3 files are not in or cannot be read");
+    let days = [
+        "--emailed".to_owned(),
+        "2026-05-02T03:00:00Z".into(),
+        good[0].clone(),
+        good[1].clone(),
+    ];
+    send(&days).await.unwrap();
+    let emailed: Vec<(i64, String)> = sqlx::query_as("SELECT filing_id,day::text FROM email_days")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(emailed, [(1, "2026-05-02".to_owned())]);
+    assert!(send(&days[..2]).await.is_err());
     sqlx::raw_sql("INSERT INTO all_sent DEFAULT VALUES")
         .execute(&pool)
         .await

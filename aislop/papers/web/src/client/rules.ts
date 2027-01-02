@@ -9,9 +9,9 @@ export const periodName = (key: string) => key.length === 4 ? key : `${monthName
 export const short = (day: Day) => day.length < 10 ? periodName(day) : `${monthName(day.slice(0, 7)).slice(0, 3)} ${Number(day.slice(8))}`;
 export const long = (day: Day) => day.length < 10 ? periodName(day) : `${short(day)}, ${day.slice(0, 4)}`;
 /** Where it stands among the others. */
-export const placed = (doc: Card) => doc.date ?? doc.added;
-/** The upload day never looks like the date of the paper. */
-export const dated = (doc: Card, format: (day: Day) => string) => doc.date ? format(doc.date) : doc.added && `Added ${format(doc.added)}`;
+export const placed = (doc: Card) => doc.date ?? doc.emailed ?? doc.added;
+/** The day of the email or the upload never looks like the date of the paper. */
+export const dated = (doc: Card, format: (day: Day) => string) => doc.date ? format(doc.date) : doc.emailed ? `Emailed ${format(doc.emailed)}` : doc.added && `Added ${format(doc.added)}`;
 export function lastDay(date: string) {
   if (date.length === 4) return `${date}-12-31`;
   if (date.length === 10) return date;

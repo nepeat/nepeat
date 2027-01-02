@@ -508,9 +508,9 @@ pub(super) fn payroll(paper: &Paper, stub: &mut crate::wire::Paystub) -> Option<
     day
 }
 
-/// The date the paper was written.
-pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
-    let mut scored: Vec<(f32, Candidate)> = candidates(paper)
+/// Each date that is not to come, and how much speaks for it as the day the paper was written. Below zero it is another day.
+fn scored(paper: &Paper) -> Vec<(f32, Candidate)> {
+    candidates(paper)
         .into_iter()
         .filter(|c| c.date.first <= paper.arrived && !FOR_PAYING.is_match(&c.before))
         .map(|c| {
@@ -543,7 +543,17 @@ pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
             score -= if c.in_a_sentence { 1.2 } else { 0.0 };
             (score, c)
         })
-        .collect();
+        .collect()
+}
+
+pub(super) fn possible(paper: &Paper) -> Vec<Date> {
+    let found = scored(paper).into_iter().filter(|(score, _)| *score >= 0.0);
+    found.map(|(_, c)| c.date).collect()
+}
+
+/// The date the paper was written.
+pub(super) fn written(paper: &Paper) -> Option<(Date, f32, Place)> {
+    let mut scored = scored(paper);
     let precision = scored
         .iter()
         .filter(|(score, _)| *score >= 0.0)

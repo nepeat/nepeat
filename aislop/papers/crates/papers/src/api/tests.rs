@@ -1,6 +1,7 @@
 mod bills;
 mod descriptions;
 mod door;
+mod emailed;
 mod file_in;
 mod long_pages;
 mod removals;

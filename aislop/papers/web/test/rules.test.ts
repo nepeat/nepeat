@@ -54,6 +54,13 @@ test('an upload day places a paper in the timeline and is never written like a d
   expect(dated(later, long)).toBe('2023');
 });
 
+test('the day of the email goes before the upload day and after a date, and says what it is', () => {
+  const receipt = paper('receipt', null, { added: '2027-01-01', emailed: '2026-12-03' });
+  expect([...timeline({ ...home, papers: [receipt] }).months.keys()]).toEqual(['2026-12']);
+  expect(dated(receipt, long)).toBe('Emailed Dec 3, 2026');
+  expect(dated({ ...receipt, date: '2026-11' }, long)).toBe('November 2026');
+});
+
 test('dated manuals and datasheets stay on their shelves and on the timeline', () => {
   const thing = { name: 'Pump', tag: '#ef', path: [] };
   const manual = paper('Guide', '2023-04', { thing });
