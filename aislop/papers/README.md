@@ -154,7 +154,8 @@ each affected line or the reason for skipping the bill. Check the history and re
 To say when the emails of papers that are already here were sent, pipe `[{"sha256":"…","emailed":"2026-12-03"}]` into
 `papers correct --emailed`. The preview lists only papers that would look different and counts the rest. A paper that has
 such a day keeps it, and the command stops if any date would change. Save it with `--apply PREVIEW`.
-`papers correct --undo-emailed PREVIEW` takes those days out again, except where the file has come again since with its day.
+It prints what `papers correct --undo-emailed BATCH` needs to take those days out again. A day that an upload of the same file
+has brought stays.
 
 **Payment** covers paying off a credit card and moving money between your own accounts, including a brokerage.
 Completed wires and bank loan payment notices retain their existing treatment. A payment to a vendor is a

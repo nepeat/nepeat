@@ -1,6 +1,6 @@
 use super::{GONE, Home, INVALID, Result, bills, place, rates};
 use crate::date::Date;
-use crate::wire::{Field, Place, SURE, parse_money};
+use crate::wire::{Field, Place, SURE, ToTag, parse_money};
 use axum::{
     Json,
     extract::{Path, State},
@@ -8,9 +8,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
+use page_reader::Page;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use std::collections::HashMap;
 
 #[derive(FromRow)]
@@ -31,6 +32,9 @@ struct Row {
     lines: Vec<bills::Line>,
     #[sqlx(skip)]
     came: Option<Came>,
+    /// Days that the second reading of the digital version has for a date that the first did not find.
+    #[sqlx(skip)]
+    offered: Vec<String>,
     #[sqlx(skip)]
     digital: Option<(i64, i32)>,
 }
@@ -230,12 +234,14 @@ pub(super) async fn came(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>
     let days: Vec<(i64, NaiveDate, Option<NaiveDate>)> = sqlx::query_as(
         "WITH own AS MATERIALIZED (
             SELECT e.filing_id,e.day FROM email_days e JOIN home_papers h ON h.id=e.filing_id WHERE h.home=$1
+         ), filed AS MATERIALIZED (
+            SELECT filing_id AS id,day FROM own
+            UNION ALL SELECT p.filing_id,day FROM paper_pages p JOIN own ON own.filing_id=p.source_id
+                WHERE p.source_id<>p.filing_id
          ), emailed AS MATERIALIZED (
             SELECT id,min(day) AS day FROM (
-                SELECT filing_id AS id,day FROM own
-                UNION ALL SELECT p.filing_id,day FROM paper_pages p JOIN own ON own.filing_id=p.source_id
-                    WHERE p.source_id<>p.filing_id
-                UNION ALL SELECT v.scan,day FROM receipt_versions v JOIN own ON own.filing_id=v.digital
+                SELECT id,day FROM filed
+                UNION ALL SELECT v.scan,day FROM receipt_versions v JOIN filed ON filed.id=v.digital
             ) sent GROUP BY id
          )
          SELECT h.id, (coalesce(f.arrived_at, (
@@ -256,31 +262,65 @@ pub(super) async fn came(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>
 
 /// The day of the email answers whether there is a date, unless the paper or its second reading has another day to offer.
 async fn settle(db: &mut PgConnection, rows: &mut [Row]) -> Result<()> {
-    'papers: for row in rows.iter_mut().filter(|row| row.ready > 0) {
-        let Some(emailed) = row.came.and_then(|came| came.emailed).map(Date::from) else {
+    let mut open = vec![];
+    for row in rows.iter_mut() {
+        let (id, digital) = (row.id, row.digital.map(|(id, _)| id));
+        let Some((added, emailed)) = row.came.and_then(|came| Some((came.added, Date::from(came.emailed?)))) else {
             continue;
         };
         let mut fields = row.fields.iter_mut();
         let Some(date) = fields.find(|f| f.field == Field::Date && f.value.is_none() && f.unsure()) else {
             continue;
         };
-        if date
-            .alternative
-            .as_ref()
-            .is_some_and(|other| other.parse() != Ok(emailed))
-        {
-            continue;
+        let mut offered = date.alternative.iter().chain(&row.offered);
+        if offered.all(|other| other.parse() == Ok(emailed)) {
+            open.push(((id, digital), added, emailed, date));
         }
-        for id in std::iter::once(row.id).chain(row.digital.map(|(id, _)| id)) {
-            let currency = crate::home_currency().map_err(|_| super::UNAVAILABLE)?;
-            let paper = crate::records::arranged::input(db, id, currency).await?;
-            if crate::tagger::possible_dates(&paper).iter().any(|day| *day != emailed) {
-                continue 'papers;
-            }
+    }
+    if open.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<i64> = open
+        .iter()
+        .flat_map(|((id, digital), ..)| [Some(*id), *digital])
+        .flatten()
+        .collect();
+    let pages: Vec<(i64, i32, DbJson<Page>, Option<String>)> = sqlx::query_as(
+        "SELECT v.id,v.number,p.layout,r.text FROM visible_pages v
+         JOIN pages p ON p.reading_id=v.reading AND p.number=v.source_page
+         LEFT JOIN reread_text r ON r.filing_id=v.id AND r.number=v.number
+         WHERE v.id=ANY($1) ORDER BY v.id,v.number",
+    )
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    let mut texts = HashMap::<i64, Vec<Page>>::new();
+    for (id, number, DbJson(mut page), repaired) in pages {
+        page.number = number as u32;
+        let text = texts.entry(id).or_default();
+        text.push(page);
+        text.extend(repaired.map(|text| crate::tagger::plain_page(number as u32, &text)));
+    }
+    let home_currency = crate::home_currency().map_err(|_| super::UNAVAILABLE)?;
+    for ((id, digital), added, emailed, date) in open {
+        let only = [Some(id), digital].into_iter().flatten().all(|id| {
+            let pages = texts.remove(&id).unwrap_or_default();
+            let paper = ToTag {
+                known: vec![],
+                total: pages.len() as u32,
+                pages,
+                arrived: added,
+                home_currency: home_currency.clone(),
+                again: false,
+                images: vec![],
+            };
+            crate::tagger::possible_dates(&paper).iter().all(|day| *day == emailed)
+        });
+        if only {
+            date.state = "none".into();
+            date.sure = SURE;
+            date.alternative = None;
         }
-        date.state = "none".into();
-        date.sure = SURE;
-        date.alternative = None;
     }
     Ok(())
 }
@@ -390,6 +430,9 @@ async fn paired_rows(db: &mut PgConnection, home: &Home, ids: Option<&[i64]>) ->
                 "number" | "date" | "sender" | "amount" | "kind" | "title"
             ) {
                 continue;
+            }
+            if field.field == Field::Date && field.value.is_none() && !field.corrected {
+                row.offered.extend(field.alternative.take());
             }
             let existing = row.fields.iter_mut().find(|f| f.field == field.field);
             if existing

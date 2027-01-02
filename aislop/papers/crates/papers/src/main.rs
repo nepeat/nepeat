@@ -44,7 +44,7 @@ Commands with the settings of the api:
   correct --batch [--apply PREVIEW]  correct fields or reverse refund lines together (JSON on stdin)
   correct --undo-batch PREVIEW       undo those corrections together
   correct --emailed [--apply PREVIEW]  fill in when emails were sent (JSON on stdin)
-  correct --undo-emailed PREVIEW     take those days out again
+  correct --undo-emailed BATCH       take those days out again
   file-in [--emailed WHEN] FILE...  sends files one by one, each when the one before is read and tagged
                            (WHEN is a day or a time with its zone, for the one file behind it)
   delete SHA256... [--apply PREVIEW]  preview or move selected single-upload papers to Deleted

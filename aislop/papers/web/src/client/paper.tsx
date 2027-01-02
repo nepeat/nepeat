@@ -198,7 +198,7 @@ export function PaperView({ doc, papers, wide, passage, close, open, showLink, d
     {(!amountFirst || editing !== 'title') && correction}
     <Description doc={doc} decisions={decisions} />
     {doc.kind !== 'Paystub' && <Bill doc={doc} decisions={decisions} />}
-    {!unreadable && <Facts doc={doc} decisions={decisions} />}
+    {!unreadable ? <Facts doc={doc} decisions={decisions} /> : doc.emailed && <p class="text-quiet">{hide(dated(doc, long))}</p>}
     {digitalActions}
     {inventory && !edition && <Inventory doc={doc} busy={decisions.busy} />}
     {!edition && !!source?.chapters?.length && <><h2 class={heading}>Contents</h2><ul class="rows">{source.chapters.map(({ name, page }) =>

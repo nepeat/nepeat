@@ -3,7 +3,7 @@
 
 use super::{
     super::{Failure, GONE, Home, INVALID, MAX_UPLOAD_BYTES, Result, UNAVAILABLE, photos},
-    File, Sender, Stored, enter, note_email, photo_error,
+    File, Sender, Stored, enter, note_email, photo_error, wait_with,
 };
 use crate::{
     files::{Files, sha256},
@@ -129,13 +129,7 @@ impl Form {
                 .await?
             }
         };
-        if emailed.is_some() {
-            sqlx::query("INSERT INTO upload_emails VALUES($1,$2) ON CONFLICT(job) DO UPDATE SET day=excluded.day")
-                .bind(&job)
-                .bind(emailed)
-                .execute(&mut *tx)
-                .await?;
-        }
+        wait_with(&mut tx, &job, emailed).await?;
         let earlier: Vec<(i32, String, i64)> =
             sqlx::query_as("SELECT number,sha256,bytes FROM upload_photos WHERE job=$1 ORDER BY number")
                 .bind(&job)

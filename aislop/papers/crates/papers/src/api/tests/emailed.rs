@@ -124,6 +124,12 @@ async fn a_joined_paper_has_the_first_of_its_emails_and_a_scan_that_of_its_digit
         .await;
     assert_eq!(joined["papers"][0]["emailed"], "2024-09-10");
     assert_eq!(hands.get("papers/3").await["emailed"], "2024-05-01");
+    // The digital version can be a part of what came in the email.
+    sqlx::raw_sql("DELETE FROM email_days WHERE filing_id=4; UPDATE paper_pages SET source_id=1 WHERE filing_id=4")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hands.get("papers/3").await["emailed"], "2024-09-13");
 }
 
 #[tokio::test]
@@ -174,6 +180,37 @@ async fn the_email_settles_a_question_only_when_nothing_offers_another_day() {
         "2019-12-02"
     );
     assert_eq!(hands.get("papers/1").await["fields"]["date"]["state"], "none");
+
+    // A page that the tagger never saw, a repaired text, and the second reading of a digital version count as well.
+    let mut long: Vec<_> = (1..=6).map(|n| page(n, "Payment")).collect();
+    long.push(page(7, "Invoice date: 2019-11-02"));
+    seed(&pool, "long", &long, &open_question("missing")).await;
+    for name in ["repaired", "scan", "digital"] {
+        seed(&pool, name, &[page(1, "Payment")], &open_question("missing")).await;
+    }
+    for id in 8..=11 {
+        email(&pool, id, "2019-11-30").await;
+    }
+    for id in [8, 9, 10] {
+        let asked = hands.get(&format!("papers/{id}")).await["unsure"].clone();
+        assert_eq!(asked, if id == 8 { json!(["date"]) } else { json!([]) }, "{id}");
+    }
+    sqlx::raw_sql(
+        "INSERT INTO reread_text VALUES(9,1,'Invoice date: 2019-11-02');
+         INSERT INTO receipt_versions VALUES(10,11);
+         INSERT INTO second_readings(filing_id,tagging_id,request_id,answer)
+             SELECT 11,tagging,'a','{\"date\":\"2019-12-02\"}' FROM visible_papers WHERE id=11",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for id in [9, 10] {
+        assert_eq!(
+            hands.get(&format!("papers/{id}")).await["unsure"],
+            json!(["date"]),
+            "{id}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -233,7 +270,8 @@ async fn days_are_filled_in_after_a_preview_and_taken_out_again() {
     let token = shown[2].rsplit(' ').next().unwrap();
     let error = fill(&home, &given[..1], Some(token)).await.unwrap_err();
     assert_eq!(error.to_string(), "Selection changed. Preview again.");
-    fill(&home, &given, Some(token)).await.unwrap();
+    let saved = fill(&home, &given, Some(token)).await.unwrap();
+    let batch = saved[2].rsplit(' ').next().unwrap();
     assert!(fill(&home, &given, Some(token)).await.is_err());
     let day = |id, day: &str, batch| (id, day.to_owned(), batch);
     let filled = [
@@ -244,10 +282,24 @@ async fn days_are_filled_in_after_a_preview_and_taken_out_again() {
     assert_eq!(days(&pool).await, filled);
     assert_eq!(revisions().await, before.1);
 
-    assert!(undo(&home_of(&pool, "other"), token).await.is_err());
-    undo(&home, token).await.unwrap();
+    assert!(undo(&home_of(&pool, "other"), batch).await.is_err());
+    undo(&home, batch).await.unwrap();
     assert_eq!(days(&pool).await, before.0);
-    assert!(undo(&home, token).await.is_err());
+    assert!(undo(&home, batch).await.is_err());
+
+    // Saved again, it is another batch, and a day that an upload brought meanwhile outlives it.
+    let again = fill(&home, &given, Some(token)).await.unwrap();
+    assert!(undo(&home, batch).await.is_err());
+    sqlx::raw_sql(
+        "INSERT INTO uploads(job,home) VALUES('later','test');
+         INSERT INTO upload_parts(job,position,filing_id) VALUES('later',0,1);
+         INSERT INTO upload_emails VALUES('later','2022-08-01')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    undo(&home, again[2].rsplit(' ').next().unwrap()).await.unwrap();
+    assert_eq!(days(&pool).await, [day(1, "2022-08-01", false), before.0[0].clone()]);
 
     for wrong in [
         "2022-7-19",
@@ -306,6 +358,12 @@ async fn an_upload_brings_the_day_of_its_email() {
         send(Some(when), 202).await;
         assert_eq!(days(&pool).await, [(1, kept.to_owned(), false)], "{when}");
     }
+
+    let said: Vec<String> = sqlx::query_scalar("SELECT day::text FROM upload_emails ORDER BY day")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(said, ["2026-03-31", "2026-04-01", "2026-05-01"]);
 
     let photo = || Part::bytes(include_bytes!("../../../tests/papers/vet-bill.jpg").as_slice()).file_name("a.jpg");
     let form = Form::new()

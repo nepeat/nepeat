@@ -23,7 +23,7 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
         ["--emailed"] => None,
         ["--emailed", "--apply", token] => Some(*token),
         ["--undo-emailed", token] => return undo(home, token).await,
-        _ => bail!("Usage: papers correct --emailed [--apply PREVIEW] or --undo-emailed PREVIEW"),
+        _ => bail!("Usage: papers correct --emailed [--apply PREVIEW] or --undo-emailed BATCH"),
     };
     let entries: Vec<Entry> = serde_json::from_reader(std::io::stdin().lock()).context("Need a JSON array")?;
     for line in fill(home, &entries, apply).await? {
@@ -68,6 +68,10 @@ pub(in crate::api) async fn fill(home: &Home, entries: &[Entry], apply: Option<&
         .unzip();
     let same = found.iter().filter(|(_, day, old)| *old == Some(*day)).count();
     let before = cards(&mut tx, home).await?;
+    // The same selection can be saved again after an undo, so what it is undone by is its own each time.
+    let batch: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
+        .fetch_one(&mut *tx)
+        .await?;
     let token = format!(
         "{}-{}",
         ids.len(),
@@ -77,7 +81,7 @@ pub(in crate::api) async fn fill(home: &Home, entries: &[Entry], apply: Option<&
         sqlx::query("INSERT INTO email_days(filing_id,day,batch) SELECT *,$3 FROM unnest($1::bigint[],$2::date[])")
             .bind(&ids)
             .bind(&new)
-            .bind(&token)
+            .bind(&batch)
             .execute(&mut *tx)
             .await?;
     ensure!(
@@ -115,20 +119,36 @@ pub(in crate::api) async fn fill(home: &Home, entries: &[Entry], apply: Option<&
         Some(shown) => {
             ensure!(shown == token && !ids.is_empty(), "Selection changed. Preview again.");
             tx.commit().await?;
-            lines.push(format!("Saved. Undo: papers correct --undo-emailed {token}"));
+            lines.push(format!("Saved. Undo: papers correct --undo-emailed {batch}"));
         }
     }
     Ok(lines)
 }
 
-pub(in crate::api) async fn undo(home: &Home, token: &str) -> Result<()> {
-    let gone =
-        sqlx::query("DELETE FROM email_days e USING home_papers h WHERE h.id=e.filing_id AND h.home=$1 AND e.batch=$2")
-            .bind(&home.name)
-            .bind(token)
-            .execute(&home.pool)
-            .await?;
-    ensure!(gone.rows_affected() > 0, "Unknown batch");
-    println!("Undone: {} days.", gone.rows_affected());
+/// An upload can have brought a later day meanwhile, which comes back.
+pub(in crate::api) async fn undo(home: &Home, batch: &str) -> Result<()> {
+    let mut tx = home.pool.begin().await?;
+    let gone: Vec<i64> = sqlx::query_scalar(
+        "DELETE FROM email_days e USING home_papers h WHERE h.id=e.filing_id AND h.home=$1 AND e.batch=$2
+         RETURNING e.filing_id",
+    )
+    .bind(&home.name)
+    .bind(batch)
+    .fetch_all(&mut *tx)
+    .await?;
+    ensure!(!gone.is_empty(), "Unknown batch");
+    let back = sqlx::query(
+        "INSERT INTO email_days(filing_id,day) SELECT p.filing_id,min(u.day) FROM upload_parts p JOIN upload_emails u USING(job)
+         WHERE p.filing_id=ANY($1) GROUP BY p.filing_id",
+    )
+    .bind(&gone)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    println!(
+        "Undone: {} days. {} came back from an upload.",
+        gone.len(),
+        back.rows_affected()
+    );
     Ok(())
 }

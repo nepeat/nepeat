@@ -20,6 +20,7 @@ impl Hints {
         came: &HashMap<i64, Came>,
     ) -> sqlx::Result<HashMap<i64, f64>> {
         let mut tx = super::search_transaction(home).await?;
+        let links = crate::api::versions::links(&mut tx, &home.name).await?;
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT p.id, f.field, f.value FROM visible_papers p JOIN effective_fields f ON f.filing_id=p.id
              WHERE p.home=$1 AND f.field IN ('date','sender','kind') AND f.value IS NOT NULL",
@@ -30,10 +31,12 @@ impl Hints {
         tx.commit().await?;
         let mut boosts = HashMap::new();
         let mut undated = came.clone();
+        // A scan has the date of its digital version.
+        for (id, ..) in rows.iter().filter(|(_, field, _)| field == "date") {
+            undated.remove(id);
+            undated.remove(links.get(id).unwrap_or(id));
+        }
         for (id, field, value) in rows.into_iter().filter(|(id, ..)| matches.contains_key(id)) {
-            if field == "date" {
-                undated.remove(&id);
-            }
             let matched = match field.as_str() {
                 "kind" => self.kinds.contains(&value),
                 "sender" => self

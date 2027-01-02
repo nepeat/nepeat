@@ -233,6 +233,19 @@ async fn note_email(db: &mut PgConnection, filing: i64, day: Option<NaiveDate>) 
     .map(drop)
 }
 
+/// What an upload said about its email stays with it, also when the paper has the day from elsewhere or the photos come later.
+async fn wait_with(db: &mut PgConnection, job: &str, day: Option<NaiveDate>) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO upload_emails SELECT $1,$2 WHERE $2 IS NOT NULL
+         ON CONFLICT(job) DO UPDATE SET day=least(upload_emails.day,excluded.day)",
+    )
+    .bind(job)
+    .bind(day)
+    .execute(db)
+    .await
+    .map(drop)
+}
+
 /// Keeps what is in the form and returns the number of the upload.
 pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> Result<String> {
     let mut files: Vec<Input> = vec![];
@@ -368,6 +381,7 @@ pub(super) async fn take(home: &Home, mut form: Multipart, sender: &Sender) -> R
             .execute(&mut *tx)
             .await?;
     }
+    wait_with(&mut tx, &job, emailed).await?;
     let origin = match sender {
         Sender::Program(..) => "Assistant",
         Sender::FileIn => "File-in",
