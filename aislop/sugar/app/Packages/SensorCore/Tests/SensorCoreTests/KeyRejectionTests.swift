@@ -12,9 +12,9 @@ final class KeyRejectionTests: XCTestCase {
   private let pin = Data([0xde, 0xad, 0xbe, 0xef])
 
   private func handshake(
-    key: Data, pin: Data, dropAt: RefusingSensor.Step? = nil
+    key: Data, pin: Data, failAt: RefusingSensor.Step? = nil
   ) async -> (Error?, [UInt8]) {
-    let sensor = RefusingSensor(key: self.key, pin: self.pin, dropAt: dropAt)
+    let sensor = RefusingSensor(key: self.key, pin: self.pin, failAt: failAt)
     do {
       _ = try await CachedReconnectStrategy().handshake(
         transport: sensor,
@@ -47,28 +47,28 @@ final class KeyRejectionTests: XCTestCase {
   }
 
   func testDropBeforeTheChallengeIsNotARejection() async throws {
-    let (error, _) = await handshake(key: key, pin: pin, dropAt: .startAuthorization)
+    let (error, _) = await handshake(key: key, pin: pin, failAt: .startAuthorization)
     let failure = try XCTUnwrap(error)
     XCTAssertFalse(KeyRejection.matches(failure))
     let detail = ReaderErrorText.detail(failure)
     XCTAssertTrue(detail.contains("interrupted at challenge"), detail)
   }
 
-  func testSilenceAfterPhase5IsNotARejection() {
-    let evidence = AuthEvidence(
-      lastCommandSent: 0x08, lastBytesReceived: nil, elapsed: 10, underlying: "notifyTimeout")
-    XCTAssertFalse(
-      KeyRejection.matches(
-        PairingFlowError.authenticationInterrupted(phase: .phase6, evidence: evidence)))
+  func testSilenceAfterPhase5IsNotARejection() async throws {
+    let (error, _) = await handshake(key: key, pin: pin, failAt: .silentPhase6)
+    let failure = try XCTUnwrap(error)
+    XCTAssertFalse(KeyRejection.matches(failure))
+    let detail = ReaderErrorText.detail(failure)
+    XCTAssertTrue(detail.contains("interrupted at phase6"), detail)
   }
 }
 
 private actor RefusingSensor: CommandPairingTransport {
-  enum Step { case startAuthorization }
+  enum Step { case startAuthorization, silentPhase6 }
 
   private let key: Data
   private let pin: Data
-  private let dropAt: Step?
+  private let failAt: Step?
   private let r1 = Data((0x10..<0x20).map(UInt8.init))
   private let nonce = Data([0x21, 0x04, 0x00, 0x00, 0x8f, 0x8c, 0x4b])
   private let phase6Nonce = Data([0x22, 0x04, 0x00, 0x00, 0x7f, 0x43, 0x8e])
@@ -76,10 +76,10 @@ private actor RefusingSensor: CommandPairingTransport {
   private var phase6: Data?
   private(set) var commands: [UInt8] = []
 
-  init(key: Data, pin: Data, dropAt: Step?) {
+  init(key: Data, pin: Data, failAt: Step?) {
     self.key = key
     self.pin = pin
-    self.dropAt = dropAt
+    self.failAt = failAt
   }
 
   private var dropped: Error {
@@ -88,7 +88,7 @@ private actor RefusingSensor: CommandPairingTransport {
 
   func writeCommand(_ command: UInt8) async throws {
     commands.append(command)
-    if command == 0x11, dropAt == .startAuthorization { throw dropped }
+    if command == 0x11, failAt == .startAuthorization { throw dropped }
     guard command == 0x08 else { return }
     let aes = AESCCM.commonCryptoBlockEncrypt(key: key)
     let wire = phase5 ?? Data()
@@ -110,6 +110,9 @@ private actor RefusingSensor: CommandPairingTransport {
   func write(_ message: Data, to characteristic: BleCharRef) async throws { phase5 = message }
 
   func awaitNotify(on characteristic: BleCharRef, exactly n: Int) async throws -> Data {
-    phase6 ?? (r1 + nonce)
+    if phase6 != nil, failAt == .silentPhase6 {
+      throw SensorSessionTransportError.notifyTimeout(characteristic: "test", seconds: 10)
+    }
+    return phase6 ?? (r1 + nonce)
   }
 }
