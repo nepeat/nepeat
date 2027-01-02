@@ -9,6 +9,8 @@ export interface IdpOptions {
   clientSecret: string;
   redirectUri: string;
   accounts: { email: string; verified: boolean }[];
+  /** Tells the address only there. */
+  userinfo?: boolean;
 }
 
 interface Grant {
@@ -18,13 +20,14 @@ interface Grant {
   verified: boolean;
 }
 
-export async function createTestIdp({ issuer, clientId, clientSecret, redirectUri, accounts }: IdpOptions) {
+export async function createTestIdp({ issuer, clientId, clientSecret, redirectUri, accounts, userinfo }: IdpOptions) {
   const makeKey = async (kid: string) => {
     const { publicKey, privateKey } = await generateKeyPair('RS256');
     return { privateKey, jwk: { ...(await exportJWK(publicKey)), kid, alg: 'RS256', use: 'sig' } };
   };
   let current = await makeKey('test');
   const grants = new Map<string, Grant>();
+  const people = new Map<string, JWTPayload>();
   const tampering: { claims?: JWTPayload; key?: CryptoKey } = {};
 
   const address = issuer.replace(/\/$/, '');
@@ -36,6 +39,7 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
       authorization_endpoint: `${address}/authorize`,
       token_endpoint: `${address}/token`,
       jwks_uri: `${address}/jwks`,
+      ...(userinfo && { userinfo_endpoint: `${address}/userinfo` }),
       response_types_supported: ['code'],
       subject_types_supported: ['public'],
       id_token_signing_alg_values_supported: ['RS256'],
@@ -110,10 +114,21 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
       email_verified: grant.verified,
       ...tampering.claims,
     };
+    const access = randomUUID();
+    if (userinfo) {
+      people.set(`Bearer ${access}`, { sub: claims.sub!, email: claims['email'], email_verified: claims['email_verified'] });
+      delete claims['email'];
+      delete claims['email_verified'];
+    }
     const token = await new SignJWT(claims)
       .setProtectedHeader({ alg: 'RS256', kid: current.jwk.kid })
       .sign(tampering.key ?? current.privateKey);
-    return c.json({ access_token: randomUUID(), token_type: 'Bearer', expires_in: 300, id_token: token });
+    return c.json({ access_token: access, token_type: 'Bearer', expires_in: 300, id_token: token });
+  });
+
+  app.get('/userinfo', (c) => {
+    const person = people.get(c.req.header('authorization') ?? '');
+    return person ? c.json(person) : c.json({ error: 'invalid_token' }, 401);
   });
 
   /** Throws the key away and uses a new one. */

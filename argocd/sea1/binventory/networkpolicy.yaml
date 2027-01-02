@@ -59,12 +59,11 @@ spec:
         - ports:
             - port: "6443"
               protocol: TCP
-    # Google and Authentik sign-in, Claude and the public product catalogs.
+    # Google sign-in, Claude and the public product catalogs.
     - toFQDNs:
         - matchName: accounts.google.com
         - matchName: oauth2.googleapis.com
         - matchName: www.googleapis.com
-        - matchName: auth.generalprogramming.org
         - matchName: api.anthropic.com
         - matchName: api.upcitemdb.com
         - matchName: openlibrary.org
@@ -75,3 +74,12 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # Authentik sign-in. Grafana, Argo CD and others have the same addresses at Cloudflare, so the name in the TLS
+    # handshake counts too.
+    - toFQDNs:
+        - matchName: auth.generalprogramming.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+          serverNames: [auth.generalprogramming.org]

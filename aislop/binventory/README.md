@@ -1085,6 +1085,7 @@ PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 | `OIDC_NAME` | Optional name for that provider on the account page. Google is recognised. |
 | `TRUST_TRAEFIK` | Set to `1` only behind a trusted Traefik that replaces `X-Real-IP` and is the only way to reach the app. Otherwise the invite check uses the connecting address. |
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Name of the first user and the addresses approved for them, separated by commas. Read only while the database has no users. |
+| `OIDC_TRUST_EMAILS` | `1` counts the provider’s addresses as verified whatever it says, see [Users and logins](#users-and-logins) |
 | `OIDC_PROVIDERS` | Optional extra providers, see [Users and logins](#users-and-logins) |
 | `DATABASE_URL` | PostgreSQL 17 or newer, see [Database](#database). SQLite is used if it is not set. |
 | `BUCKET_HOST`, `BUCKET_PORT`, `BUCKET_NAME` | S3 bucket for photos, receipts and backups. Port 443 uses HTTPS, any other port HTTP. |
@@ -1231,9 +1232,9 @@ so changing or reusing the address does not matter.
 To add another account, open **Account**, choose **Add a login** and sign in with
 it. Adding and removing ask for a new sign-in first if the last one is more than ten
 minutes ago. Google may show only its account list for that and not ask for a password.
-An extra provider has to ask again and say when it did (`max_age`, `auth_time`).
-Removing a login signs it out everywhere. Assistants that were connected with it stay,
-because they belong to the person. The last login cannot be removed.
+Every other provider is told to ask again and to say when it did (`max_age`, `auth_time`).
+Removing a login signs it out everywhere and ends the assistants that were connected while
+signed in with it, which the question names first. The last login cannot be removed.
 
 The server log records sign-ins, login changes, invites, household removals,
 opening a factory login, and changes to station access. These lines identify
@@ -1446,11 +1447,19 @@ An extra provider needs a short lowercase ID in `OIDC_PROVIDERS`, such as
 URI is `<PUBLIC_URL>/auth/callback/authentik`. Without extra providers, signing in goes
 straight to the only one.
 
-`OIDC_` stays the first provider: the keys of the invites come from its secret, and only
-its addresses can be approved. People may be able to choose their address at an extra
-provider, so nobody gets into an account there by an address. They sign in as before, open
-**Account** and add the login. Somebody new there is refused like an unknown Google
-account, unless they have an invite. Each provider’s addresses and keys are found through its
+Any OpenID Connect provider can be the first or the only one. Google has no special place,
+but the keys of the invites come from the first provider’s secret. An account is never
+found by an address, except once by one that `FIRST_USER_EMAILS` or `approve` names for
+that provider, and only if the provider says that it has verified it. To use a second
+provider for an existing account, sign in as before, open **Account** and add the login.
+Somebody new there is refused, unless they have an invite.
+
+Authentik calls every address unverified. Where it is the only provider, the first sign-in
+and invites need `OIDC_TRUST_EMAILS=1` (`OIDC_AUTHENTIK_TRUST_EMAILS=1` for an extra one).
+Set it only if people cannot change their own address there. Use its issuer with the slash at
+the end, `https://<host>/application/o/<slug>/`, and give the provider a signing key.
+
+Each provider’s addresses and keys are found through its
 `/.well-known/openid-configuration`, asked for again after an hour, and the known ones
 stay in use while it does not answer.
 

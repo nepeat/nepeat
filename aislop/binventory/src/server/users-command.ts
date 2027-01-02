@@ -27,8 +27,6 @@ async function list() {
 async function approve(user: string, email: string, id = 'main') {
   const provider = providers.find((candidate) => candidate.id === id);
   if (!provider) throw new Error(`Unknown provider ${id}. Known: ${providers.map((known) => known.id).join(', ')}`);
-  // At an extra provider, people may be able to choose their address.
-  if (provider !== providers[0]) throw new Error(`An address cannot be approved for ${provider.name}. Add that login on the account page.`);
   if (!email.includes('@')) throw new Error(`${email} is not an email address`);
   await approveEmail(db, user, email, provider.key);
 }

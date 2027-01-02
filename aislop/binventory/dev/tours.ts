@@ -294,21 +294,24 @@ export const tours: Record<string, Step[]> = {
       name, path: '/cat', prepare: withCat(name), do: (p) => p.locator('.cat-window').waitFor(), sizes: ['closed'], crop: '.cat-window',
     })),
   ],
-  logins: [{
-    name: 'two', path: '/account',
+  logins: ['two', 'remove'].map((name): Step => ({
+    name, path: '/account',
     async prepare(page) {
       await page.route('**/api/account', async (route) => {
         const account = await (await route.fetch()).json() as OwnAccount;
         const [login] = account.logins;
-        await route.fulfill({ json: { ...account, logins: [login, { ...login!, id: login!.id + 1, provider: 'Authentik', email: 'demo@example.org' }] } });
+        await route.fulfill({ json: { ...account, logins: [login, { ...login!, id: login!.id + 1, provider: 'Authentik', email: 'demo@example.org', assistants: ['Workbench'] }] } });
       });
     },
     async do(page) {
-      const button = page.getByRole('button', { name: 'Remove' }).first();
+      const button = page.getByRole('button', { name: 'Remove' }).last();
       await button.waitFor();
       await button.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      if (name === 'two') return;
+      await button.click();
+      await page.locator('dialog[open]').waitFor();
     },
-  }],
+  })),
   splash: [
     { name: 'login', path: '/auth/sign-in', prepare: placeCats, do: async (p) => {
       await p.getByRole('button', { name: 'Login with Authentik' }).waitFor();

@@ -14,7 +14,7 @@ import { requestAddress, visitor } from './request-address.js';
 import { logFailure } from './request-failure.js';
 import { securityEvent } from './security-events.js';
 import { COOKIE, endSession, hash, isRecent, readSession, startSession, type ActiveSession } from './sessions.js';
-import { isLoopback, type Provider, type SignInSettings } from './settings.js';
+import { GOOGLE, isLoopback, type Provider, type SignInSettings } from './settings.js';
 import type { Notice, Splash } from './splash.js';
 import { DatabaseUnavailable, type Database } from './storage.js';
 import { addLogin, resolveSignIn, type Identity } from './users.js';
@@ -74,7 +74,7 @@ interface Begin {
   returnTo: string;
   addToSession?: string;
   invite?: Attempt['invite'];
-  /** An extra service asks for the password again, also when it still knows the browser. */
+  /** The service asks for the password again, also when it still knows the browser. Google has no such question. */
   again?: boolean;
 }
 
@@ -152,7 +152,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       code_challenge: await oidc.calculatePKCECodeChallenge(attempt.verifier),
       code_challenge_method: 'S256',
       prompt: 'select_account',
-      ...(again && provider !== providers[0] && { max_age: '60' }),
+      ...(again && provider.key !== GOOGLE && { max_age: '60' }),
     });
     forgetOldAttempts(c);
     await setSignedCookie(c, attemptCookie(attempt.state), encode(attempt), cookieKey, { ...COOKIE, maxAge: ATTEMPT_SECONDS });
@@ -161,8 +161,9 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
 
   const verify = async (c: Context, provider: Provider, attempt: Attempt): Promise<Identity & { signedInAt?: number }> => {
     if (attempt.provider !== provider.id) throw new Error('the answer came from another provider');
+    const configuration = await configure(provider);
     const tokens = await oidc.authorizationCodeGrant(
-      await configure(provider),
+      configuration,
       new URL(settings.publicUrl + provider.callback + new URL(c.req.url).search),
       {
         pkceCodeVerifier: attempt.verifier,
@@ -172,11 +173,14 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       },
     );
     const claims = tokens.claims()!;
-    const email = typeof claims['email'] === 'string' ? claims['email'] : '';
+    // Some services tell the address only when they are asked for it.
+    const about = claims['email'] === undefined && configuration.serverMetadata().userinfo_endpoint
+      ? await oidc.fetchUserInfo(configuration, tokens.access_token, claims.sub) : claims;
+    const email = typeof about['email'] === 'string' ? about['email'] : '';
     return {
-      subject: claims.sub, email, verified: claims['email_verified'] === true && email !== '',
-      // An extra service that still knew the browser did not ask for anything, so that is no fresh sign-in.
-      ...(provider !== providers[0] && typeof claims.auth_time === 'number' && { signedInAt: Math.min(Date.now(), claims.auth_time * 1000) }),
+      subject: claims.sub, email, verified: (provider.trustEmails === true || about['email_verified'] === true) && email !== '',
+      // A service that still knew the browser did not ask for anything, so that is no fresh sign-in.
+      ...(typeof claims.auth_time === 'number' && { signedInAt: Math.min(Date.now(), claims.auth_time * 1000) }),
     };
   };
 

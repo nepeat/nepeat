@@ -1,6 +1,8 @@
 import type { JWTPayload } from 'jose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSession } from '../src/server/sessions.js';
+import { GOOGLE, readSignInSettings } from '../src/server/settings.js';
+import { approveEmail } from '../src/server/users.js';
 import type { AppOptions } from '../src/server/app.js';
 import type { NewInvite, OwnAccount } from '../src/shared/types.js';
 import { openBrowser, PAGE, SECOND, STRANGER } from './browser.js';
@@ -205,30 +207,35 @@ describe('removing a login', () => {
     expect(await providersOf(browser)).toEqual(['Other']);
   });
 
-  it('asks the first service as before', async () => {
-    const browser = await open();
-    const authorize = await browser.begin(`${withMain}&again=1`);
-    expect(authorize.searchParams.has('max_age')).toBe(false);
+  it('does not ask Google for what it does not know, and no service at an ordinary sign-in', async () => {
+    const google = { ...MAIN, issuer: GOOGLE, key: GOOGLE };
+    const browser = await openBrowser(running, [google, OTHER]);
+    expect((await browser.begin(`${withMain}&again=1`)).searchParams.has('max_age')).toBe(false);
     expect((await browser.begin(withOther)).searchParams.has('max_age')).toBe(false);
   });
 
-  it('ends its sessions, and neither the others nor the assistants', async () => {
+  it('ends its sessions and the assistants connected with it, and not the others', async () => {
     const browser = await linked();
     const phone = await open();
     phone.other.tampering.claims = UNVERIFIED;
     await phone.signIn(SECOND, withOther);
     const { logins } = await accountOf(browser);
     await running.db.run("INSERT INTO assistant_clients (id, name, redirects, auth_method, registered_by, created_at) VALUES ('c', 'Workbench', '[]', 'none', 'x', 1)");
-    const assistant = (await running.db.first<{ id: number }>(
+    const connect = async (login: number, name: string, until = Date.now() + HOUR) => (await running.db.first<{ id: number }>(
       `INSERT INTO assistant_tokens (login_id, token_hash, name, access, created_at, expires_at, client_id, resource, household_id)
-       VALUES (?, 'hash', 'Workbench', 'change', 1, ?, 'c', ?, 1) RETURNING id`,
-      logins[1]!.id, Date.now() + HOUR, `${SETTINGS.publicUrl}/mcp`,
+       VALUES (?, ?, ?, 'change', 1, ?, 'c', ?, 1) RETURNING id`,
+      login, name, name, until, `${SETTINGS.publicUrl}/mcp`,
     ))!.id;
+    const kept = await connect(logins[0]!.id, 'Kept');
+    const ended = await connect(logins[1]!.id, 'Ended');
+    await connect(logins[1]!.id, 'Long gone', 1);
+    expect((await accountOf(browser)).logins.map(({ assistants }) => assistants)).toEqual([['Kept'], ['Ended']]);
+    const log = vi.spyOn(console, 'info').mockClear();
     expect((await remove(browser, logins[1]!.id)).status).toBe(204);
     expect((await phone.visit('/api/session')).status).toBe(401);
     expect((await browser.visit('/api/session')).status).toBe(200);
-    expect(await running.db.first('SELECT login_id, revoked_at FROM assistant_tokens WHERE id = ?', assistant))
-      .toEqual({ login_id: logins[0]!.id, revoked_at: null });
+    expect(log.mock.calls).toEqual([[`security event=assistant-revoked person=1 assistant=${ended}`], ['security event=login-removed person=1']]);
+    expect(await running.db.all('SELECT id, revoked_at FROM assistant_tokens')).toEqual([{ id: kept, revoked_at: null }]);
     expect((await remove(browser, logins[0]!.id)).status).toBe(409);
   });
 });
@@ -342,5 +349,54 @@ describe('an invite', () => {
     await browser.call('POST', '/auth/sign-out');
     expect((await accept(browser, invite.code, SECOND)).status).toBe(302);
     expect(await running.db.all('SELECT household_id AS home FROM members WHERE user_id = 1 ORDER BY household_id')).toEqual([{ home: 1 }, { home: 2 }]);
+  });
+});
+
+describe('another service than Google as the only one', () => {
+  const settings = {
+    PUBLIC_URL: SETTINGS.publicUrl, OIDC_ISSUER: OTHER.issuer, OIDC_NAME: 'Workshop', OIDC_CLIENT_ID: 'id', OIDC_CLIENT_SECRET: 'secret',
+  };
+  const read = (more: Record<string, string> = {}) => {
+    const result = readSignInSettings({ ...settings, ...more });
+    if ('problems' in result) throw new Error(result.problems.join());
+    return [...result.settings.providers];
+  };
+
+  it.each<Record<string, string>>([{}, { OIDC_TRUST_EMAILS: '1' }])('takes the first user, an invited one and a way for assistants with %j', async (more) => {
+    const providers = read(more);
+    const browser = await openBrowser(running, providers);
+    // Without that setting, the service itself has to say that it has verified the address.
+    browser.tampering.claims = 'OIDC_TRUST_EMAILS' in more ? UNVERIFIED : {};
+    await approveEmail(running.db, 'demo', SECOND, providers[0]!.key);
+    await running.db.run('DELETE FROM sessions');
+
+    const asked = await browser.visit('/oauth/authorize?client_id=c');
+    expect(landed(asked)).toBe('/auth/sign-in?to=%2Foauth%2Fauthorize%3Fclient_id%3Dc');
+    expect(landed(await browser.signIn(SECOND, landed(asked)!))).toBe('/oauth/authorize?client_id=c');
+    expect(await accountOf(browser)).toMatchObject({ name: 'demo', admin: true });
+
+    const { code } = (await (await browser.call('POST', '/api/household/invites')).json()) as NewInvite;
+    const guest = await openBrowser(running, providers);
+    guest.tampering.claims = browser.tampering.claims;
+    expect(await (await guest.call('POST', '/auth/invite', { code })).text()).toContain('Login with Workshop');
+    const begun = await guest.call('POST', '/auth/invite', { code, join: '1' });
+    expect((await guest.visit(await guest.approve(new URL(landed(begun)!), STRANGER))).status).toBe(302);
+    expect(await providersOf(guest)).toEqual(['Workshop']);
+  });
+
+  it('refuses an approved address that is not verified and not trusted', async () => {
+    const providers = read();
+    await approveEmail(running.db, 'demo', SECOND, providers[0]!.key);
+    const browser = await openBrowser(running, providers);
+    browser.tampering.claims = UNVERIFIED;
+    expect((await browser.signIn(SECOND)).status).toBe(403);
+  });
+
+  it('may tell the address only when it is asked for it', async () => {
+    const providers = read();
+    await approveEmail(running.db, 'demo', SECOND, providers[0]!.key);
+    const browser = await openBrowser(running, providers, false, true);
+    expect((await browser.signIn(SECOND)).status).toBe(302);
+    expect((await accountOf(browser)).logins.map(({ email }) => email)).toEqual([EMAIL, SECOND]);
   });
 });

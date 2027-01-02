@@ -32,7 +32,8 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
   const add = (provider: string) => run(async () => location.assign((await api.addLogin(provider)).location));
   const remove = async (login: OwnAccount['logins'][number]) => {
     const isCurrent = login.id === account.currentLogin;
-    const note = isCurrent ? 'You will be signed out here.' : 'It will be signed out everywhere.';
+    const assistants = new Intl.ListFormat('en').format(login.assistants);
+    const note = `${isCurrent ? 'You will be signed out here.' : 'It will be signed out everywhere.'}${assistants && ` This also disconnects ${assistants}.`}`;
     if (!(await ask({ question: `Remove ${login.email} from your account?`, note, yes: 'Remove' }))) return;
     void run(async () => {
       if (isCurrent) return leaveAfter(() => api.removeLogin(login.id));

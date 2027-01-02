@@ -44,8 +44,16 @@ it('removes a login of the second service after a fresh sign-in, for the one in 
   expect(asked).toEqual(Array(2).fill('?to=%2Faccount%3Flogin%3Dconfirmed&with=main&again=1'));
   expect(await logins()).toHaveLength(2);
 
+  await app.running.db.run("INSERT INTO assistant_clients (id, name, redirects, auth_method, registered_by, created_at) VALUES ('c', 'Workbench', '[]', 'none', 'x', 1)");
+  await app.running.db.run(
+    `INSERT INTO assistant_tokens (login_id, token_hash, name, access, created_at, expires_at, client_id, resource, household_id)
+     SELECT id, 'hash', 'Workbench', 'look', 1, ?, 'c', 'r', 1 FROM logins WHERE email = ?`, Date.now() + 1e6, home,
+  );
   await app.running.db.run('UPDATE sessions SET signed_in_at = ?', Date.now());
-  await remove(home);
+  await page.reload();
+  await row(home).getByRole('button', { name: 'Remove' }).click();
+  await page.getByText('It will be signed out everywhere. This also disconnects Workbench.').waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
   await row(home).waitFor({ state: 'detached' });
   expect(await logins()).toEqual([{ email: EMAIL }]);
   expect(await page.getByRole('button', { name: 'Remove' }).count()).toBe(0);
