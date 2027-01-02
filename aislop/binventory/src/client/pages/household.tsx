@@ -226,7 +226,7 @@ function HouseholdLink({ data }: { data: Household }) {
 export function HouseholdSection() {
   const { data, error } = useOwn(queries.household);
   if (!data) return <Problem text={error} />;
-  if (data.role === 'member') return <HouseholdLink data={data} />;
+  if (data.role !== 'owner') return <HouseholdLink data={data} />;
   return <Invites data={data} shortcut />;
 }
 

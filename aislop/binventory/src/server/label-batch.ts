@@ -12,7 +12,6 @@ import { getThing } from './things.js';
 
 export async function prepareBatch(actor: Actor, font: Buffer | null, publicUrl: string, batch: CustomBatch | PrintBatch) {
   const { db, now } = actor;
-  if ('custom' in batch) requireWriter();
   const printer = await getPrinter(db, batch.printerId);
   const dpi = printer.kind === 'zebra' ? printer.dpi : undefined;
   const draw = async (row: PrintedLabel | CustomBatch) => {
@@ -21,6 +20,7 @@ export async function prepareBatch(actor: Actor, font: Buffer | null, publicUrl:
     const length = dpi ? SMALL_LENGTH : savedLabelLength(row.length);
     const size = { length, ...(dpi && { dpi }) };
     if (!('id' in row) || row.custom) {
+      requireWriter();
       const custom = row.custom!;
       const canvas = await customPicture(font, custom, publicUrl, length, dpi);
       return { canvas, length, subject: { custom } };

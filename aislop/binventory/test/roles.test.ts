@@ -114,6 +114,13 @@ it('shows a member no secret on any page, and a writer all of them', async () =>
   expect(await detail(writer, owner.asset)).toMatchObject({ hasFactoryLogin: true, attributes: [{}, { value: owner.pairing }] });
   expect(await see<Order>(member, `/api/orders/${owner.order}`)).toMatchObject({ billingAddress: null, files: [], seller: 'Example Surplus' });
   expect(await see<Order>(writer, `/api/orders/${owner.order}`)).toMatchObject({ billingAddress: `${marker} street`, files: [{ id: owner.orderFile }] });
+  const versions = async () => {
+    const { version, deleteVersion } = await see<Order>(member, `/api/orders/${owner.order}`);
+    return { version, deleteVersion };
+  };
+  const before = await versions();
+  await app.db.run("UPDATE orders SET billing_address = 'Another street' WHERE id = ?", owner.order);
+  expect(await versions()).toEqual(before);
   expect(await see<Overview>(member, '/api/overview')).not.toHaveProperty('suggestions');
   await app.db.run("UPDATE things SET description = '' WHERE id = ?", owner.lent);
 });
@@ -241,6 +248,12 @@ it('lets a member print what exists and decide about their own labels', async ()
   expect(await refusal(call(member, 'POST', '/api/print/fold', custom))).toEqual(writersOnly);
   expect(await refusal(call(member, 'POST', '/api/print/batch', { ...custom, digest: 'a'.repeat(64) }))).toEqual(writersOnly);
   expect(await refusal(send(member, `prn-${owner.printer}`))).toEqual(writersOnly);
+  const own = (await app.db.first<{ id: number }>(`INSERT INTO print_jobs (request, custom_label, length, picture, sent_by, created_at, asked_at, changed_at, state)
+    SELECT 'custom-by-writer', ?, length, picture, ?, created_at, asked_at, changed_at, 'printed' FROM print_jobs WHERE id = ? RETURNING id`,
+  JSON.stringify(custom.custom), writer.userId, mine.id))!;
+  const again = (who: Person) => call(who, 'POST', '/api/print/batch', { reprint: [own.id], printerId: 1 });
+  expect(await refusal(again(member))).toEqual(writersOnly);
+  expect((await again(writer)).ok).toBe(true);
 });
 
 describe('who is what', () => {
