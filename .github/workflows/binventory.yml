@@ -79,7 +79,7 @@ jobs:
     needs: [changes, plan]
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
     name: Test (${{ matrix.database }}${{ matrix.part && format(', {0}', matrix.part) }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -161,7 +161,7 @@ jobs:
     needs: [changes, plan]
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
     name: Lint and typecheck
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -184,7 +184,7 @@ jobs:
     needs: [changes, plan]
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' && needs.plan.outputs.browser != 'none' }}
     name: Test in a browser (${{ matrix.database }}, ${{ matrix.slice }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -221,7 +221,7 @@ jobs:
     needs: [changes, plan]
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' && needs.plan.outputs.image != 'false' }}
     name: Build and test the image
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -335,7 +335,7 @@ jobs:
       ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' &&
       needs.image.result == 'success' && needs.test.result == 'success' &&
       needs.browser.result == 'success' && needs.lint.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read

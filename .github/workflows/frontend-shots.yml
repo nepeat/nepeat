@@ -24,7 +24,7 @@ jobs:
       contents: read
     env:
       SHARD: ${{ github.event.action == 'edited' && '1/1' || '1/2' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     defaults: &app
       run:
@@ -80,7 +80,7 @@ jobs:
       contents: read
     env:
       SHARD: 2/2
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     defaults: *app
     steps:
@@ -102,7 +102,7 @@ jobs:
     name: ${{ inputs.app }} pictures (draw)
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - if: needs.compare.result != 'success'
@@ -141,7 +141,7 @@ jobs:
     if: >-
       ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action == 'closed' || needs.draw.result != 'skipped') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: write

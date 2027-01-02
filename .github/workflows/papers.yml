@@ -43,7 +43,7 @@ defaults:
 jobs:
   workspace:
     name: Lint and test the workspace
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env: &test_env
       TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:17432/postgres
@@ -94,7 +94,7 @@ jobs:
 
   reader:
     name: Test long receipts and reading
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env: *test_env
     steps:
@@ -130,7 +130,7 @@ jobs:
 
   parts:
     name: Build and test the image with each part off
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 50
     steps:
       - *checkout
@@ -192,7 +192,7 @@ jobs:
     name: Publish the tested image
     needs: [test, parts]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       packages: write

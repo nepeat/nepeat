@@ -45,7 +45,7 @@ jobs:
     name: Lint, typecheck and test
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -72,7 +72,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tests != 'false' }}
     name: Build and test the image
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -148,7 +148,7 @@ jobs:
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' &&
       needs.image.result == 'success' && needs.check.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
