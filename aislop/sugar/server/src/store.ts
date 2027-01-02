@@ -11,6 +11,7 @@ export interface User {
   email: string;
   name: string;
   role: UserRole;
+  accountId: string | null;
   issuer: string | null;
   subject: string | null;
   bootstrap: boolean;
@@ -208,6 +209,7 @@ export interface SugarStorage {
   createUser(input: NewUser, now: number): User | null;
   claimBootstrapUser(issuer: string, subject: string, email: string, name: string, now: number): User | null;
   touchUser(id: string, now: number): void;
+  setUserAccountId(id: string, accountId: string | null): User | null;
 
   createToken(input: { id: string; userId: string; name: string; hash: string; createdAt: number; expiresAt: number | null }): ApiToken | null;
   findTokenByHash(hash: string, now: number): { token: ApiToken; user: User } | null;
@@ -387,6 +389,9 @@ const MIGRATIONS = [
   CREATE INDEX device_signins_by_user ON device_signins (user_id, status, expires_at);
   CREATE INDEX device_signins_by_expiry ON device_signins (expires_at);
   `,
+  `
+  ALTER TABLE users ADD COLUMN account_id TEXT;
+  `,
 ];
 
 type Row = Record<string, unknown>;
@@ -432,6 +437,7 @@ const toUser = (row: Row): User => ({
   email: row['email'] as string,
   name: row['name'] as string,
   role: row['role'] as UserRole,
+  accountId: (row['account_id'] as string | null) ?? null,
   issuer: (row['issuer'] as string | null) ?? null,
   subject: (row['subject'] as string | null) ?? null,
   bootstrap: Number(row['bootstrap']) === 1,
@@ -586,6 +592,12 @@ export class Store implements SugarStorage {
 
   touchUser(id: string, now: number): void {
     this.db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(now, id);
+  }
+
+  setUserAccountId(id: string, accountId: string | null): User | null {
+    const result = this.db.prepare('UPDATE users SET account_id = ? WHERE id = ?').run(accountId, id);
+    if (result.changes === 0) return null;
+    return this.getUser(id);
   }
 
   // Personal access tokens
