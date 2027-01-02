@@ -19,7 +19,7 @@
 let
   debian = import ../linux-alpine/debian-arm64.nix { inherit pkgs; };
   ver = kernel.modDirVersion;
-  debVersion = "${ver}-3+dmc12";
+  debVersion = "${ver}-1+dmc12";
   arch = "arm64";
   maintainer = "nepeat <nepeat@gmail.com>";
   muslCc = pkgs.pkgsCross.aarch64-multiplatform-musl.stdenv.cc;

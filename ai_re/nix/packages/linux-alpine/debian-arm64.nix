@@ -1,24 +1,26 @@
-# Debian sid arm64 7.3.9-1, from the signed Packages index (2026-12-20).
+# Debian sid arm64 7.3.11-1, from signed Packages and Sources (2027-01-01).
 # linux-base contains both the upstream .config and the module inventories.
 # Keep the snapshot fallback when the rolling archive drops this ABI.
 { pkgs }:
 let
-  abi = "7.3.9+deb14-arm64";
+  version = "7.3.11";
+  revision = "${version}-1";
+  abi = "${version}+deb14-arm64";
   base = pkgs.fetchurl {
-    name = "debian-arm64-base-7.3.9.deb";
+    name = "debian-arm64-base-${version}.deb";
     urls = [
-      "https://deb.debian.org/debian/pool/main/l/linux/linux-base-${abi}_7.3.9-1_arm64.deb"
-      "https://snapshot.debian.org/file/98967b91329e48cf4965c35614a10642f1d94541"
+      "https://deb.debian.org/debian/pool/main/l/linux/linux-base-${abi}_${revision}_arm64.deb"
+      "https://snapshot.debian.org/file/fc7af7688416d739195f85946212a85a48421d17"
     ];
-    hash = "sha256-a8OdWu1j06sv45fgsA/v7Gl1ddlx9M5W4Njqjsdbhzk=";
+    hash = "sha256-c0fnxqxzvV4NgY/emp4eD+eFCEzyKB/d6Uoeqri2cQ8=";
   };
   packaging = pkgs.fetchurl {
-    name = "linux_7.3.9-1.debian.tar.xz";
+    name = "linux_${revision}.debian.tar.xz";
     urls = [
-      "https://deb.debian.org/debian/pool/main/l/linux/linux_7.3.9-1.debian.tar.xz"
-      "https://snapshot.debian.org/file/b65641184a4493fc3615811e0b6f2bf027549888"
+      "https://deb.debian.org/debian/pool/main/l/linux/linux_${revision}.debian.tar.xz"
+      "https://snapshot.debian.org/file/067fb06ca4a0791dd6e7f110d0916f28f28304fb"
     ];
-    hash = "sha256-7SM5QxdK5f9+LfgAR3eyXkzdA5Gd5oBkckCIE2UJYig=";
+    hash = "sha256-69nV22wg10gXOslu/kavJrszI70g7jx/IEGv/rMK6+o=";
   };
   binderPatch = name: {
     inherit name;
@@ -27,6 +29,11 @@ let
     '';
   };
 in {
+  inherit version;
+  src = pkgs.fetchurl {
+    url = "mirror://kernel/linux/kernel/v7.x/linux-${version}.tar.xz";
+    hash = "sha256-gROyLUDzuXEoPhNOXGZrOtfzh02cHpu8A1bKP/bPxl4=";
+  };
   # Debian bug #901492. Mainline only supports built-in Binder.
   patches = map binderPatch [
     "export-symbols-needed-by-binder"

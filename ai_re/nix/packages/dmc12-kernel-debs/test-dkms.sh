@@ -2,7 +2,7 @@
 # Run as root inside a disposable arm64 trixie container. This installs the
 # image before the headers so the image hook cannot mask a missing header hook.
 set -euo pipefail
-[[ ${container:-} == systemd-nspawn || -e /run/systemd/container || -e /.dockerenv ]] || {
+[[ ${container:-} == systemd-nspawn || -e /run/systemd/container || -e /.dockerenv || -e /run/.containerenv ]] || {
     echo "Run only inside a disposable test container" >&2
     exit 1
 }

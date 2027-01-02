@@ -1,0 +1,5 @@
+ARG BASE=docker.io/library/debian:trixie-slim
+FROM ${BASE}
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    ca-certificates dkms build-essential linux-base kmod initramfs-tools gzip zstd xz-utils \
+    i2c-tools kexec-tools util-linux iputils-ping iproute2 systemd

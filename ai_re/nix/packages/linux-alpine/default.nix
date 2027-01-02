@@ -50,7 +50,7 @@ let
   # features are modules (Debian loads them on demand).
   # Bump on incompatible same-upstream-version rebuilds to preserve the
   # known-good image, initrd and modules as a separate serial menu entry.
-  hostSuffix = "-dmc12.3";
+  hostSuffix = "-dmc12.1";
   debian = import ./debian-arm64.nix { pkgs = pkgs.buildPackages; };
   hostConfig = with lib.kernel; {
     LOCALVERSION = freeform hostSuffix;
@@ -467,7 +467,8 @@ let
       !(key in seen)' "$overrides" ${debian.reference}/config > "$out"
     cat "$overrides" >> "$out"
   '';
-  boardKernel = pkgs.linux_latest.override ({
+  kernelBase = if variant == "host" then pkgs.linuxKernel.kernels.linux_7_3 else pkgs.linux_latest;
+  boardKernel = kernelBase.override ({
     # Preserve Debian's modular choices. The strict overrides below still own
     # the console, storage, watchdog, Rust drivers and board-specific settings.
     defconfig = if variant == "host"
@@ -481,9 +482,12 @@ let
     features = { efiBootStub = false; ia32Emulation = false; };
     structuredExtraConfig = requiredConfig;
   } // lib.optionalAttrs (variant == "host") {
-    argsOverride.modDirVersion = pkgs.linux_latest.modDirVersion + hostSuffix;
+    argsOverride = {
+      inherit (debian) version src;
+      modDirVersion = debian.version + hostSuffix;
+    };
   } // lib.optionalAttrs (rustNet || variant == "host") {
-    kernelPatches = pkgs.linux_latest.kernelPatches
+    kernelPatches = kernelBase.kernelPatches
       ++ lib.optionals (variant == "host") debian.patches
       ++ lib.optionals rustNet [{
         name = "rust-net-bindings-and-helpers";

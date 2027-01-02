@@ -8,11 +8,13 @@ and headers packages and two metapackages under `tracking/`. The optional
 On Debian with dpkg-dev installed, run
 `bash ai_re/nix/packages/dmc12-kernel-debs/test-apt.sh result` to simulate
 an upgrade with a temporary package index and dpkg database.
+For release checks, signing, publication and rollback see the
+[archive procedure](apt/README.md).
 
 ## Checking Debian module coverage
 
 The host uses the [Debian arm64 baseline](../linux-alpine/debian-arm64.nix)
-for Linux 7.3.9-1 (sid, the same upstream version as the Nix kernel).
+for Linux 7.3.11-1 (sid, the same upstream version as the host kernel).
 This uses the Debian config and two Binder patches at build time only.
 The board stays on trixie. No sid APT source belongs on the board.
 

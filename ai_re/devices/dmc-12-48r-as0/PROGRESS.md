@@ -181,6 +181,35 @@ Phase 1
 
 ## Log (newest first)
 
+### 2027-01-01: Debian host kernel 7.3.11
+
+- Recovered the published `7.3.9-dmc12.3-3+dmc12` source in `a6f05aa8`.
+  The native derivation matched the previous build log and all four archived
+  kernel debs matched the signed archive. The x86 cross rebuild had identical
+  tracking debs, file inventory, hooks and module code sections. Compiler
+  names and embedded source paths differ across builders.
+- The [host-only update](../../nix/packages/linux-alpine/debian-arm64.nix)
+  uses sid `7.3.11-1` as a build reference, not a runtime source. Both Binder
+  patches and all 4,487 module paths checked against signed Debian indexes.
+  No lock bump: minimal, lean, trimmed, u01, AS7760 and AZ3048UP kernel
+  derivations and AS5114/AS7772 system derivations stayed identical.
+- [7.3.10](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.10)
+  changes arm64 fixmap barriers and module veneers, ext4 recovery and
+  write errors, IPv6 fragment reassembly and NFQUEUE cleanup.
+  [7.3.11](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.11)
+  disables br_netfilter in user namespaces and fixes tunnel offloads.
+  ENA is not al_eth; the PCI, USB serial, JMicron AHCI and watchdog fixes
+  did not target Alpine, CP210x or SP805. No hardware validation.
+- `7.3.11-dmc12.1-1+dmc12`: eight slow tests, APT simulation and all
+  4,287 Debian modular settings passed. Debian 12/13 and Ubuntu 24.04
+  arm64 installed and reinstalled image and headers. Each DKMS probe
+  loaded and unloaded in Cortex-A57 QEMU with trixie UFW IPv6 rules.
+  Module signatures remain unenforced. No board has booted this build.
+- Two [signed trixie upgrade tests](../../nix/packages/dmc12-kernel-debs/apt/README.md)
+  from the published .3 preserved the previous image, initrd, boot script,
+  DTB and both menu entries. The unpinned menu selected 7.3.11; the pinned
+  menu kept .3. These were disposable containers, not board upgrades.
+
 ### 2026-12-26: trial boots check the desktop at 10.60.2.209
 
 - sea420-desktop moved from 10.60.2.208, so `system.trialBoot.verify.hosts` follows. Not deployed here yet.
