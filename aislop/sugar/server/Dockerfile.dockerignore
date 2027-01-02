@@ -1,0 +1,8 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!frontend/package.json
+!sugar/server/package.json
+!sugar/server/tsconfig.json
+!sugar/server/src

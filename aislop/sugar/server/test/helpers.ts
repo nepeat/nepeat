@@ -1,8 +1,9 @@
 import { createApp } from '../src/app.js';
-import type { MetricsWriter } from '../src/metrics.js';
+import { metricsExporter, type MetricsWriter } from '../src/metrics.js';
 import { Store } from '../src/store.js';
 
 export const TOKEN = 'test-token';
+export const NOW = 1_800_000_000;
 
 export interface TestApp {
   app: ReturnType<typeof createApp>;
@@ -13,16 +14,18 @@ export interface TestApp {
   json<T = unknown>(path: string, init?: RequestInit & { auth?: string | null }): Promise<T>;
 }
 
-export function testApp(options: { metrics?: MetricsWriter } = {}): TestApp {
+export function testApp(options: { metrics?: MetricsWriter; now?: number } = {}): TestApp {
   const store = new Store(':memory:');
   const sent: string[] = [];
-  let now = 1_800_000_000;
-  const metrics = options.metrics ?? {
+  let now = options.now ?? NOW;
+  const writer: MetricsWriter = options.metrics ?? {
     write: async (readings) => {
-      for (const reading of readings) sent.push(`${reading.sensorSerial}:${reading.measuredAt}:${reading.valueMgdl}`);
+      for (const reading of readings) sent.push(`${reading.sensorSerial}:${reading.measuredAt}:${reading.valueMgdl}:${reading.kind}`);
+      return true;
     },
   };
-  const app = createApp({ store, token: TOKEN, metrics, now: () => now });
+  const exporter = metricsExporter(store, writer);
+  const app = createApp({ store, token: TOKEN, metrics: writer, exporter, now: () => now });
   const request = (path: string, init: RequestInit & { auth?: string | null } = {}) => {
     const { auth, headers, ...rest } = init;
     const merged = new Headers(headers);
@@ -48,7 +51,7 @@ export function testApp(options: { metrics?: MetricsWriter } = {}): TestApp {
 
 export const SENSOR = {
   serial: 'SERIAL-001',
-  lingoId: 'a421xyz',
+  accountId: 'a421xyz',
   kAuth: '00112233445566778899aabbccddeeff',
   blePin: '01020304',
   activationTime: 1_700_000_000,

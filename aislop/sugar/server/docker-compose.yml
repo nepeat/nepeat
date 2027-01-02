@@ -20,8 +20,7 @@ services:
       - -retentionPeriod=10y
     volumes:
       - victoriametrics-data:/victoria-metrics-data
-    ports:
-      - "8428:8428"
+    # Not published: Grafana and the sugar server reach it over the compose network.
     restart: unless-stopped
 
 volumes:

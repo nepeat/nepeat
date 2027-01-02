@@ -7,7 +7,7 @@ export type ReadingKind = 'realtime' | 'historic' | 'clinical';
 
 export interface Sensor {
   serial: string;
-  lingoId: string;
+  accountId: string;
   receiverId: number;
   kAuth: string;
   blePin: string;
@@ -36,18 +36,9 @@ export interface Reading {
   quality: number | null;
 }
 
-export interface ReadingInput {
-  sensorSerial: string;
-  valueMgdl: number;
-  measuredAt?: number | null;
-  kind: ReadingKind;
-  lifeCount: number;
-  quality?: number | null;
-}
-
 export interface NewSensor {
   serial: string;
-  lingoId: string;
+  accountId: string;
   receiverId: number;
   kAuth: string;
   blePin: string;
@@ -72,7 +63,7 @@ export interface ReadingsQuery {
 export interface SummaryQuery {
   sensor: string;
   from: number;
-  to: number;
+  kind?: ReadingKind;
 }
 
 export interface Summary {
@@ -89,7 +80,7 @@ const MIGRATIONS = [
   `
   CREATE TABLE sensors (
     serial TEXT PRIMARY KEY,
-    lingo_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
     receiver_id INTEGER NOT NULL,
     k_auth TEXT NOT NULL,
     ble_pin TEXT NOT NULL,
@@ -117,9 +108,11 @@ const MIGRATIONS = [
     measured_at INTEGER NOT NULL,
     quality INTEGER,
     received_at INTEGER NOT NULL,
+    exported INTEGER NOT NULL DEFAULT 0 CHECK (exported IN (0, 1)),
     PRIMARY KEY (sensor_serial, life_count, kind)
   );
   CREATE INDEX readings_by_time ON readings (sensor_serial, measured_at);
+  CREATE INDEX readings_pending_export ON readings (exported) WHERE exported = 0;
   `,
 ];
 
@@ -127,7 +120,7 @@ type Row = Record<string, unknown>;
 
 const toSensor = (row: Row): Sensor => ({
   serial: row['serial'] as string,
-  lingoId: row['lingo_id'] as string,
+  accountId: row['account_id'] as string,
   receiverId: Number(row['receiver_id']),
   kAuth: row['k_auth'] as string,
   blePin: row['ble_pin'] as string,
@@ -208,11 +201,11 @@ export class Store {
   createSensor(input: NewSensor): Sensor | null {
     const result = this.db
       .prepare(
-        `INSERT INTO sensors (serial, lingo_id, receiver_id, k_auth, ble_pin, activation_time, label)
+        `INSERT INTO sensors (serial, account_id, receiver_id, k_auth, ble_pin, activation_time, label)
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (serial) DO NOTHING`,
       )
-      .run(input.serial, input.lingoId, input.receiverId, input.kAuth, input.blePin, input.activationTime, input.label);
+      .run(input.serial, input.accountId, input.receiverId, input.kAuth, input.blePin, input.activationTime, input.label);
     if (result.changes === 0) return null;
     return this.getSensor(input.serial);
   }
@@ -232,21 +225,29 @@ export class Store {
     return this.getSensor(serial);
   }
 
+  /** Soft-deletes the sensor and drops any lease it held. */
   endSensor(serial: string): boolean {
-    const result = this.db.prepare("UPDATE sensors SET state = 'ended' WHERE serial = ?").run(serial);
-    return result.changes > 0;
+    return this.transaction(() => {
+      const result = this.db.prepare("UPDATE sensors SET state = 'ended' WHERE serial = ?").run(serial);
+      if (result.changes === 0) return false;
+      this.db.prepare('DELETE FROM leases WHERE sensor_serial = ?').run(serial);
+      return true;
+    });
   }
 
-  getLease(serial: string): Lease | null {
+  /** The active lease, or null when there is none or it has expired. */
+  getLease(serial: string, now: number): Lease | null {
     const row = this.db.prepare('SELECT * FROM leases WHERE sensor_serial = ?').get(serial) as Row | undefined;
-    return row ? toLease(row) : null;
+    if (!row) return null;
+    const lease = toLease(row);
+    return lease.expiresAt > now ? lease : null;
   }
 
   /** Grants when free, expired, or already held by the same device. Returns the holder otherwise. */
   acquireLease(serial: string, deviceId: string, deviceName: string | null, ttlSeconds: number, now: number): Lease {
     return this.transaction(() => {
-      const current = this.getLease(serial);
-      if (current && current.expiresAt > now && current.deviceId !== deviceId) return current;
+      const current = this.getLease(serial, now);
+      if (current && current.deviceId !== deviceId) return current;
       const grantedAt = now;
       const expiresAt = now + ttlSeconds;
       this.db
@@ -304,6 +305,24 @@ export class Store {
     });
   }
 
+  /** Readings that have not been confirmed written to the metrics store, oldest first. */
+  pendingExport(limit: number): Reading[] {
+    const rows = this.db
+      .prepare('SELECT * FROM readings WHERE exported = 0 ORDER BY measured_at ASC, life_count ASC, kind ASC LIMIT ?')
+      .all(limit) as Row[];
+    return rows.map(toReading);
+  }
+
+  markExported(readings: Reading[]): void {
+    if (readings.length === 0) return;
+    this.transaction(() => {
+      const mark = this.db.prepare(
+        'UPDATE readings SET exported = 1 WHERE sensor_serial = ? AND life_count = ? AND kind = ?',
+      );
+      for (const reading of readings) mark.run(reading.sensorSerial, reading.lifeCount, reading.kind);
+    });
+  }
+
   queryReadings(query: ReadingsQuery): Reading[] {
     const clauses: string[] = [];
     const values: (string | number)[] = [];
@@ -326,6 +345,13 @@ export class Store {
     return rows.map(toReading);
   }
 
+  latestMeasuredAt(sensorSerial: string): number | null {
+    const row = this.db
+      .prepare('SELECT MAX(measured_at) AS latest FROM readings WHERE sensor_serial = ?')
+      .get(sensorSerial) as Row | undefined;
+    return row?.['latest'] === null || row?.['latest'] === undefined ? null : Number(row['latest']);
+  }
+
   latestRealtime(sensorSerial: string): Reading | null {
     const row = this.db
       .prepare(
@@ -337,12 +363,15 @@ export class Store {
   }
 
   summary(query: SummaryQuery): Summary {
+    const clauses = ['sensor_serial = ?', 'measured_at >= ?'];
+    const values: (string | number)[] = [query.sensor, query.from];
+    if (query.kind !== undefined) {
+      clauses.push('kind = ?');
+      values.push(query.kind);
+    }
     const rows = this.db
-      .prepare(
-        `SELECT * FROM readings WHERE sensor_serial = ? AND measured_at >= ? AND measured_at <= ?
-         ORDER BY measured_at ASC, life_count ASC, kind ASC`,
-      )
-      .all(query.sensor, query.from, query.to) as Row[];
+      .prepare(`SELECT * FROM readings WHERE ${clauses.join(' AND ')} ORDER BY measured_at ASC, life_count ASC, kind ASC`)
+      .all(...values) as Row[];
     const readings = rows.map(toReading);
     if (readings.length === 0) {
       return { min: null, max: null, avg: null, count: 0, firstAt: null, lastAt: null, readings };

@@ -1,14 +1,38 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
-import { metricsWriter, type MetricsWriter } from './metrics.js';
-import type { Lease, NewSensor, Reading, ReadingInput, ReadingKind, Sensor, SensorPatch, SensorState, Store } from './store.js';
+import { bodyLimit } from 'hono/body-limit';
+import { metricsExporter, metricsWriter, type Exporter, type MetricsWriter } from './metrics.js';
+import type { Lease, NewSensor, Reading, ReadingKind, Sensor, SensorPatch, SensorState, Store } from './store.js';
+
+interface ReadingInput {
+  sensorSerial: string;
+  valueMgdl: number;
+  kind: ReadingKind;
+  lifeCount: number;
+  measuredAt: number | null;
+  quality: number | null;
+}
 
 export const VERSION = '0.1.0';
+
+export const MAX_BODY_BYTES = 2 * 1024 * 1024;
+export const MAX_LIFE_COUNT = 1_000_000;
+export const MIN_TIMESTAMP = 946_684_800;
+export const MAX_TIMESTAMP = 4_102_444_800;
+export const MIN_VALUE_MGDL = 1;
+export const MAX_VALUE_MGDL = 2000;
+export const MAX_QUALITY = 65_535;
+const MAX_SERIAL = 128;
+const MAX_ACCOUNT_ID = 128;
+const MAX_LABEL = 200;
+const MAX_DEVICE_ID = 128;
+const MAX_DEVICE_NAME = 200;
 
 export interface AppOptions {
   store: Store;
   token: string;
   metrics?: MetricsWriter;
+  exporter?: Exporter;
   now?: () => number;
   version?: string;
 }
@@ -30,14 +54,14 @@ const MAX_LEASE_TTL_SECONDS = 3600;
 const DEFAULT_LIMIT = 2000;
 const MAX_LIMIT = 10000;
 
-/** First 4 ASCII bytes of the user's ID read big-endian as uint32. */
-export function deriveReceiverId(lingoId: string): number | null {
-  if (lingoId.length < 4) return null;
+/** First 4 ASCII bytes of the user's account ID read big-endian as uint32. */
+export function deriveReceiverId(accountId: string): number | null {
+  if (accountId.length < 4) return null;
   for (let i = 0; i < 4; i += 1) {
-    const code = lingoId.charCodeAt(i);
+    const code = accountId.charCodeAt(i);
     if (code > 0x7f) return null;
   }
-  return lingoId.charCodeAt(0) * 0x1000000 + lingoId.charCodeAt(1) * 0x10000 + lingoId.charCodeAt(2) * 0x100 + lingoId.charCodeAt(3);
+  return accountId.charCodeAt(0) * 0x1000000 + accountId.charCodeAt(1) * 0x10000 + accountId.charCodeAt(2) * 0x100 + accountId.charCodeAt(3);
 }
 
 class Invalid extends Error {
@@ -54,38 +78,54 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isInt = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value);
 
-function requireString(body: Record<string, unknown>, field: string): string {
+function requireString(body: Record<string, unknown>, field: string, maxLength: number): string {
   const value = body[field];
   if (typeof value !== 'string' || value.length === 0) throw new Invalid('invalid_request', `${field} must be a non-empty string`);
+  if (value.length > maxLength) throw new Invalid('invalid_request', `${field} must be at most ${maxLength} characters`);
   return value;
 }
 
-function optionalLabel(value: unknown): string | null | undefined {
+function optionalString(value: unknown, field: string, maxLength: number): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
-  if (typeof value !== 'string') throw new Invalid('invalid_request', 'label must be a string or null');
+  if (typeof value !== 'string') throw new Invalid('invalid_request', `${field} must be a string or null`);
+  if (value.length > maxLength) throw new Invalid('invalid_request', `${field} must be at most ${maxLength} characters`);
+  return value;
+}
+
+function timestamp(value: unknown, field: string): number {
+  if (!isInt(value) || value < MIN_TIMESTAMP || value > MAX_TIMESTAMP) {
+    throw new Invalid('invalid_request', `${field} must be an integer between ${MIN_TIMESTAMP} and ${MAX_TIMESTAMP}`);
+  }
   return value;
 }
 
 function parseNewSensor(body: Record<string, unknown>): NewSensor {
-  const serial = requireString(body, 'serial');
+  const serial = requireString(body, 'serial', MAX_SERIAL);
   if (serial.trim().length === 0) throw new Invalid('invalid_request', 'serial must be non-empty');
-  const lingoId = requireString(body, 'lingoId');
-  const receiverId = deriveReceiverId(lingoId);
-  if (receiverId === null) throw new Invalid('invalid_request', 'lingoId must be at least 4 ASCII characters');
-  const kAuth = requireString(body, 'kAuth');
+  const accountId = requireString(body, 'accountId', MAX_ACCOUNT_ID);
+  const receiverId = deriveReceiverId(accountId);
+  if (receiverId === null) throw new Invalid('invalid_request', 'accountId must be at least 4 ASCII characters');
+  const kAuth = requireString(body, 'kAuth', 32);
   if (!HEX32.test(kAuth)) throw new Invalid('invalid_request', 'kAuth must be 32 hex characters');
-  const blePin = requireString(body, 'blePin');
+  const blePin = requireString(body, 'blePin', 8);
   if (!HEX8.test(blePin)) throw new Invalid('invalid_request', 'blePin must be 8 hex characters');
-  const activationTime = body['activationTime'];
-  if (!isInt(activationTime) || activationTime < 0) throw new Invalid('invalid_request', 'activationTime must be a non-negative integer');
-  const label = optionalLabel(body['label']);
-  return { serial, lingoId, receiverId, kAuth, blePin, activationTime, label: label ?? null };
+  const activationTime = timestamp(body['activationTime'], 'activationTime');
+  const label = optionalString(body['label'], 'label', MAX_LABEL);
+  return {
+    serial,
+    accountId,
+    receiverId,
+    kAuth: kAuth.toLowerCase(),
+    blePin: blePin.toLowerCase(),
+    activationTime,
+    label: label ?? null,
+  };
 }
 
 function parseSensorPatch(body: Record<string, unknown>): SensorPatch {
   const patch: SensorPatch = {};
-  const label = optionalLabel(body['label']);
+  const label = optionalString(body['label'], 'label', MAX_LABEL);
   if (label !== undefined) patch.label = label;
   const state = body['state'];
   if (state !== undefined) {
@@ -97,12 +137,12 @@ function parseSensorPatch(body: Record<string, unknown>): SensorPatch {
   const kAuth = body['kAuth'];
   if (kAuth !== undefined) {
     if (typeof kAuth !== 'string' || !HEX32.test(kAuth)) throw new Invalid('invalid_request', 'kAuth must be 32 hex characters');
-    patch.kAuth = kAuth;
+    patch.kAuth = kAuth.toLowerCase();
   }
   const blePin = body['blePin'];
   if (blePin !== undefined) {
     if (typeof blePin !== 'string' || !HEX8.test(blePin)) throw new Invalid('invalid_request', 'blePin must be 8 hex characters');
-    patch.blePin = blePin;
+    patch.blePin = blePin.toLowerCase();
   }
   if (Object.keys(patch).length === 0) throw new Invalid('invalid_request', 'nothing to change');
   return patch;
@@ -112,26 +152,26 @@ function parseReading(raw: unknown, index: number): ReadingInput {
   const at = `readings[${index}]`;
   if (!isRecord(raw)) throw new Invalid('invalid_request', `${at} must be an object`);
   const sensorSerial = raw['sensorSerial'];
-  if (typeof sensorSerial !== 'string' || sensorSerial.length === 0) {
-    throw new Invalid('invalid_request', `${at}.sensorSerial must be a non-empty string`);
+  if (typeof sensorSerial !== 'string' || sensorSerial.length === 0 || sensorSerial.length > MAX_SERIAL) {
+    throw new Invalid('invalid_request', `${at}.sensorSerial must be a non-empty string of at most ${MAX_SERIAL} characters`);
   }
   const valueMgdl = raw['valueMgdl'];
-  if (typeof valueMgdl !== 'number' || !Number.isFinite(valueMgdl) || valueMgdl <= 0) {
-    throw new Invalid('invalid_request', `${at}.valueMgdl must be a positive number`);
+  if (typeof valueMgdl !== 'number' || !Number.isFinite(valueMgdl) || valueMgdl < MIN_VALUE_MGDL || valueMgdl > MAX_VALUE_MGDL) {
+    throw new Invalid('invalid_request', `${at}.valueMgdl must be a number between ${MIN_VALUE_MGDL} and ${MAX_VALUE_MGDL}`);
   }
   const kind = raw['kind'];
   if (typeof kind !== 'string' || !READING_KINDS.includes(kind as ReadingKind)) {
     throw new Invalid('invalid_request', `${at}.kind must be one of ${READING_KINDS.join(', ')}`);
   }
   const lifeCount = raw['lifeCount'];
-  if (!isInt(lifeCount) || lifeCount < 0) throw new Invalid('invalid_request', `${at}.lifeCount must be a non-negative integer`);
-  const measuredAt = raw['measuredAt'];
-  if (measuredAt !== undefined && measuredAt !== null && (!isInt(measuredAt) || measuredAt < 0)) {
-    throw new Invalid('invalid_request', `${at}.measuredAt must be a non-negative integer`);
+  if (!isInt(lifeCount) || lifeCount < 0 || lifeCount > MAX_LIFE_COUNT) {
+    throw new Invalid('invalid_request', `${at}.lifeCount must be an integer between 0 and ${MAX_LIFE_COUNT}`);
   }
+  const measuredAt = raw['measuredAt'];
+  if (measuredAt !== undefined && measuredAt !== null) timestamp(measuredAt, `${at}.measuredAt`);
   const quality = raw['quality'];
-  if (quality !== undefined && quality !== null && !isInt(quality)) {
-    throw new Invalid('invalid_request', `${at}.quality must be an integer`);
+  if (quality !== undefined && quality !== null && (!isInt(quality) || quality < 0 || quality > MAX_QUALITY)) {
+    throw new Invalid('invalid_request', `${at}.quality must be an integer between 0 and ${MAX_QUALITY}`);
   }
   return {
     sensorSerial,
@@ -150,17 +190,19 @@ function parseIntegerParam(value: string, name: string): number {
   return parsed;
 }
 
+type ErrorStatus = 400 | 401 | 404 | 409 | 413 | 500;
 type ErrorBody = { error: { code: string; message: string; holder?: Lease } };
 
-const fail = (c: Context, status: 400 | 401 | 404 | 409 | 500, code: string, message: string, extra?: { holder: Lease }) =>
+const fail = (c: Context, status: ErrorStatus, code: string, message: string, extra?: { holder: Lease }) =>
   c.json({ error: { code, message, ...extra } } satisfies ErrorBody, status);
 
+const digest = (value: string) => createHash('sha256').update(value).digest();
+
 function bearerMatches(header: string | undefined, token: string): boolean {
-  if (!header?.startsWith('Bearer ')) return false;
-  const given = Buffer.from(header.slice('Bearer '.length));
-  const expected = Buffer.from(token);
-  if (given.length !== expected.length) return false;
-  return timingSafeEqual(given, expected);
+  if (!header) return false;
+  const match = /^bearer[ \t]+(.+)$/i.exec(header.trim());
+  if (!match) return false;
+  return timingSafeEqual(digest(match[1]!), digest(token));
 }
 
 async function readJson(c: Context): Promise<Record<string, unknown>> {
@@ -177,6 +219,7 @@ async function readJson(c: Context): Promise<Record<string, unknown>> {
 export function createApp(options: AppOptions) {
   const { store, token } = options;
   const metrics = options.metrics ?? metricsWriter({ url: process.env['VM_URL'] });
+  const exporter = options.exporter ?? metricsExporter(store, metrics);
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   const version = options.version ?? VERSION;
   const app = new Hono();
@@ -194,6 +237,16 @@ export function createApp(options: AppOptions) {
     }
     return next();
   });
+
+  app.use(
+    '*',
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) => fail(c, 413, 'payload_too_large', `request body must be at most ${MAX_BODY_BYTES} bytes`),
+    }),
+  );
+
+  app.notFound((c) => fail(c, 404, 'not_found', 'no such endpoint'));
 
   app.get('/healthz', (c) => c.json({ ok: true, version }));
 
@@ -228,17 +281,22 @@ export function createApp(options: AppOptions) {
   app.get('/sensors/:serial/lease', (c) => {
     const serial = c.req.param('serial');
     if (!store.getSensor(serial)) return fail(c, 404, 'not_found', 'sensor not found');
-    return c.json({ lease: store.getLease(serial) });
+    return c.json({ lease: store.getLease(serial, now()) });
   });
 
   app.post('/sensors/:serial/lease', async (c) => {
     const serial = c.req.param('serial');
-    if (!store.getSensor(serial)) return fail(c, 404, 'not_found', 'sensor not found');
+    const sensor = store.getSensor(serial);
+    if (!sensor) return fail(c, 404, 'not_found', 'sensor not found');
+    if (sensor.state === 'ended') return fail(c, 409, 'ended', 'sensor has ended');
     const body = await readJson(c);
-    const deviceId = requireString(body, 'deviceId');
+    const deviceId = requireString(body, 'deviceId', MAX_DEVICE_ID);
     const rawName = body['deviceName'];
     if (rawName !== undefined && rawName !== null && typeof rawName !== 'string') {
       throw new Invalid('invalid_request', 'deviceName must be a string');
+    }
+    if (typeof rawName === 'string' && rawName.length > MAX_DEVICE_NAME) {
+      throw new Invalid('invalid_request', `deviceName must be at most ${MAX_DEVICE_NAME} characters`);
     }
     const deviceName = typeof rawName === 'string' ? rawName : null;
     const rawTtl = body['ttlSeconds'];
@@ -261,7 +319,7 @@ export function createApp(options: AppOptions) {
     const serial = c.req.param('serial');
     if (!store.getSensor(serial)) return fail(c, 404, 'not_found', 'sensor not found');
     const body = await readJson(c);
-    const deviceId = requireString(body, 'deviceId');
+    const deviceId = requireString(body, 'deviceId', MAX_DEVICE_ID);
     store.releaseLease(serial, deviceId);
     return c.body(null, 204);
   });
@@ -278,7 +336,12 @@ export function createApp(options: AppOptions) {
       if (!sensors.has(input.sensorSerial)) sensors.set(input.sensorSerial, store.getSensor(input.sensorSerial));
       const sensor = sensors.get(input.sensorSerial);
       if (!sensor) throw new Invalid('unknown_sensor', `unknown sensor ${input.sensorSerial}`);
-      const measuredAt = input.measuredAt ?? sensor.activationTime + 60 * input.lifeCount;
+      if (sensor.state === 'ended') return fail(c, 409, 'ended', 'sensor has ended');
+      const measuredAt = sensor.activationTime + 60 * input.lifeCount;
+      if (measuredAt > MAX_TIMESTAMP) throw new Invalid('invalid_request', 'reading time is out of range');
+      if (input.measuredAt !== null && input.measuredAt !== measuredAt) {
+        throw new Invalid('invalid_request', 'measuredAt must equal activationTime + 60 * lifeCount');
+      }
       readings.push({
         sensorSerial: input.sensorSerial,
         valueMgdl: input.valueMgdl,
@@ -289,7 +352,7 @@ export function createApp(options: AppOptions) {
       });
     }
     const inserted = store.ingest(readings, now());
-    await metrics.write(inserted);
+    await exporter.drain();
     return c.json({ accepted: inserted.length, duplicates: readings.length - inserted.length });
   });
 
@@ -320,8 +383,14 @@ export function createApp(options: AppOptions) {
     const windowName = c.req.query('window') ?? DEFAULT_WINDOW;
     const seconds = WINDOWS[windowName];
     if (seconds === undefined) throw new Invalid('invalid_request', `window must be one of ${Object.keys(WINDOWS).join(', ')}`);
-    const to = now();
-    return c.json(store.summary({ sensor, from: to - seconds, to }));
+    const kind = c.req.query('kind');
+    if (kind !== undefined && !READING_KINDS.includes(kind as ReadingKind)) {
+      throw new Invalid('invalid_request', `kind must be one of ${READING_KINDS.join(', ')}`);
+    }
+    // The window ends at the newer of the server clock and the sensor's newest reading.
+    const latest = store.latestMeasuredAt(sensor);
+    const end = Math.max(now(), latest ?? 0);
+    return c.json(store.summary({ sensor, from: end - seconds, kind: kind as ReadingKind | undefined }));
   });
 
   return app;
