@@ -230,7 +230,7 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
   func testStatusTellsWhatToDo() {
     let status = SyncStatus.make(
       phase: .keyRejected(retryIn: 300), since: Date(), snapshot: ReaderSnapshot(), sync: SyncStats())
-    XCTAssertEqual(status.title, "Sensor refuses the connection")
+    XCTAssertEqual(status.title, "Sensor won't connect")
     XCTAssertEqual(status.tone, .warning)
     XCTAssertNotNil(status.nextAt)
   }
