@@ -215,7 +215,7 @@ public actor HeldLink {
         await log.append(.warning, "no message from the sensor for too long; reconnecting")
         await drop()
       }
-    } else if poweredOn, session == nil, !refused {
+    } else if poweredOn, session == nil, !settingUp, !refused {
       failures = 0
       if deniedUntil != nil { leaseAsked = false }
       if let peripheralID { await central.cancel(peripheralID) }
@@ -224,6 +224,9 @@ public actor HeldLink {
     uploadIfDue(force: true)
   }
 
+  /// A link is up and about to get its session; asking for a new one now would
+  /// end it.
+  private var settingUp = false
   private var isRunning: Bool { running }
 
   private var finished: Bool { status.phase == .ended }
@@ -402,6 +405,8 @@ public actor HeldLink {
   }
 
   private func setUp(_ id: UUID) async {
+    settingUp = true
+    defer { settingUp = false }
     scanTask?.cancel()
     await central.stopScan()
     if deniedUntil != nil {

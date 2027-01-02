@@ -188,7 +188,8 @@ private final class ScriptedCentral: LinkCentral, @unchecked Sendable {
   }
   func cancelAndWait(_ id: UUID) async { await cancel(id) }
   func startScan() async { scans += 1 }
-  func stopScan() async {}
+  var stopScanGate: (() async -> Void)?
+  func stopScan() async { await stopScanGate?() }
   func session(for id: UUID) async -> (any LinkSession)? { session }
 
   func sensorAccepts() {
@@ -688,6 +689,28 @@ final class HeldLinkTests: XCTestCase {
 
     central.send([sensor.status(patchState: 6)])
     try await until("ended") { self.host.ended == 1 }
+  }
+
+  func testOpeningTheAppWhileTheLinkComesUpKeepsTheLink() async throws {
+    let link = try await launch()
+    central.emit(.poweredOn)
+    try await until("connect requested") { self.central.pending }
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    var waiting = false
+    central.stopScanGate = {
+      waiting = true
+      for await _ in gate { break }
+    }
+    central.sensorAccepts()
+    try await until("setting up") { waiting }
+    await link.setForeground(true)
+    central.stopScanGate = nil
+    open.finish()
+    try await until("link up") {
+      await link.currentStatus().diagnostics.connectedSince != nil
+    }
+    XCTAssertEqual(central.connects, [0])
+    XCTAssertEqual(sensor.handshakes, 1)
   }
 
   func testStopLetsGoAndDoesNotReconnect() async throws {
