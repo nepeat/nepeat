@@ -53,6 +53,14 @@ async function walk() {
   }
 }
 
+async function takePicture() {
+  await button('Take picture').hover();
+  await page.mouse.down();
+  await page.getByRole('img', { name: 'View finder' }).waitFor();
+  await page.mouse.up();
+  await page.getByRole('img', { name: /^Picture from/ }).first().waitFor();
+}
+
 describe('devices', { timeout: 60_000 }, () => {
   it('opens HID and pictures once for all pages, and again by itself after unplugging and after a reload', async () => {
     await page.evaluate(() => window.fake.camera());
@@ -61,11 +69,12 @@ describe('devices', { timeout: 60_000 }, () => {
 
     await go('imager/camera');
     await page.getByText('Chrome asks once more').waitFor();
+    await button('Photo').click();
+    await page.getByText('The picture interface is closed').waitFor();
     await button('Open picture interface').click();
     await button('Picture interface open').waitFor();
     expect(await page.getByText('Chrome asks once more').count()).toBe(0);
-    await button('Take picture').click();
-    await page.getByRole('img', { name: /^Picture from/ }).first().waitFor();
+    await takePicture();
 
     await go('scanner');
     await button('Beep').click();
@@ -91,8 +100,7 @@ describe('devices', { timeout: 60_000 }, () => {
       await button('Disconnect').waitFor();
       await go('imager/camera');
       await button('Picture interface open').waitFor();
-      await button('Take picture').click();
-      await page.getByRole('img', { name: /^Picture from/ }).first().waitFor();
+      await takePicture();
       await page.waitForTimeout(400);
       expect(await fault()).toBe(0);
       expect(await counts()).toMatchObject({ asked: { hid: 1, usb: 1 }, opened: { hid: round + 2, usb: round + 2, claim: round + 2 } });

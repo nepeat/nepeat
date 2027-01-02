@@ -5,37 +5,8 @@ import { Camera } from '../src/imager/camera.js';
 import { startCapture, stopCapture } from '../src/imager/capture.js';
 import { parseSignature, signaturePicture } from '../src/imager/signature.js';
 import { readTiff } from '../src/imager/tiff.js';
-import { Emitter } from '../src/protocol/emitter.js';
-import { Refused, type Attribute, type Scanner, type ScannerEvents } from '../src/protocol/types.js';
-
-function fake(values: Record<number, number> = {}, refuse = false) {
-  const events = new Emitter<ScannerEvents>();
-  const calls: string[] = [];
-  const attributes = new Map<number, Attribute>(Object.entries(values).map(([id, value]) => [Number(id), { id: Number(id), type: 'W', value }]));
-  const log = async (call: string) => void calls.push(call);
-  const scanner: Scanner = {
-    beepWays: [], beepWay: 'action', beep: async () => {}, name: 'fake', protocol: 'snapi', simulated: true, can: { manage: true, control: true, pictures: true },
-    on: (event, listener) => events.on(event, listener),
-    listAttributes: async () => [...attributes.keys()],
-    getAttributes: async ids => new Map(ids.flatMap(id => attributes.has(id) ? [[id, attributes.get(id)!]] : [])),
-    setAttribute: async (attribute, store) => {
-      attributes.set(attribute.id, attribute);
-      await log(`set ${attribute.id}=${String(attribute.value)}${store ? ' stored' : ''}`);
-    },
-    action: async () => {},
-    aim: on => log(`aim ${Number(on)}`),
-    trigger: on => log(`trigger ${Number(on)}`),
-    enable: async () => {},
-    mode: async mode => {
-      if (refuse && mode !== 'barcode') throw new Refused(3, 3);
-      await log(`mode ${mode}`);
-    },
-    attachPictures: () => {},
-    close: async () => {},
-  };
-  const value = (id: number) => attributes.get(id)?.value;
-  return { scanner, events, calls, value };
-}
+import { Refused } from '../src/protocol/types.js';
+import { fake } from './fake-scanner.js';
 
 const signature = (format: number, file: number[], size = file.length) => Uint8Array.from([format, 8, 0, 0, size >> 8, size & 0xff, ...file]);
 
@@ -110,31 +81,16 @@ test('other TIFF files are refused', () => {
 
 const back = ['trigger 0', 'aim 0', 'mode barcode'];
 
-test('a picture is taken and the scanner put back', async () => {
-  const { scanner, events, calls } = fake();
-  const taken = new Camera(scanner).take();
-  await new Promise(resolve => setTimeout(resolve));
-  events.emit('picture', { at: 1, mode: 'image', format: 'jpeg', header: new Uint8Array(), data: new Uint8Array(1) });
-  await taken;
-  expect(calls).toEqual(['mode image', 'trigger 1', ...back]);
-});
-
-test('no picture, a refusal and leaving all end in barcode mode', async () => {
-  const late = fake();
-  await expect(new Camera(late.scanner, 5).take()).rejects.toThrow('No picture');
-  expect(late.calls.slice(-3)).toEqual(back);
-
-  const refusing = fake({}, true);
+test('a refusal and leaving end in barcode mode', async () => {
+  const refusing = fake({}, { refuse: ['image', 'video'] });
   await expect(new Camera(refusing.scanner).mode('image')).rejects.toThrow(Refused);
   expect(refusing.calls).toEqual(back);
 
   const left = fake();
   const camera = new Camera(left.scanner);
-  const taken = camera.take();
-  await new Promise(resolve => setTimeout(resolve));
+  await camera.mode('video');
   await camera.release();
-  await taken;
-  expect(left.calls.slice(-3)).toEqual(back);
+  expect(left.calls).toEqual(['mode video', ...back]);
 });
 
 test('an unused camera sends nothing when left', async () => {

@@ -102,7 +102,7 @@ export class Secrets {
 export interface Line {
   /** Milliseconds since the start. */
   t: number;
-  way: 'out' | 'in' | 'feature' | 'note';
+  way: 'out' | 'in' | 'feature' | 'note' | 'bulk';
   id?: number;
   data?: Uint8Array;
   note?: string;

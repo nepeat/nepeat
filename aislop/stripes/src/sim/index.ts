@@ -24,6 +24,7 @@ const control = {
   scan: (text: string, codeType: number) => device.scan(text, codeType),
   signature: () => device.signature(),
   press: () => device.press(),
+  hold: (on: boolean) => device.hold(on),
   get personality() { return device.personality; },
   set personality(kind: Personality) { device.personality = kind; },
   state: {

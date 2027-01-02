@@ -70,6 +70,8 @@ export type Notice = 'decode' | 'power-up' | 'parameter-error' | 'parameter-stor
 export interface ScannerEvents {
   scan: Scan;
   picture: Picture;
+  /** A picture is arriving: how much of it has come, in bytes or in parts of a scan. */
+  receiving: { mode: 'image' | 'video'; got: number; of: number };
   notice: { notice: Notice; code: number };
   /** A fault that did not come from a call, such as a broken report. */
   fault: Error;

@@ -9,15 +9,15 @@ import { codeName } from './code-types.js';
 import { Emitter } from './emitter.js';
 import { answers, Command, Management, packetSizeRequest, response } from './rsm.js';
 import type { SerialLink } from './serial.js';
-import { Refused, Silent, type Attribute, type BeepWay, type BulkLink, type Mode, type Notice, type Scanner, type ScannerEvents } from './types.js';
+import { Refused, Silent, type Attribute, type BeepWay, type BulkLink, type Mode, type Notice, type Picture, type Scanner, type ScannerEvents } from './types.js';
 
 export const Op = {
   manage: 0x80, revision: 0xa3, revisionReply: 0xa4, aimOff: 0xc4, aimOn: 0xc5, ack: 0xd0, nak: 0xd1, capabilities: 0xd3,
   capabilitiesReply: 0xd4, start: 0xe4, stop: 0xe5, beep: 0xe6, ledOn: 0xe7, ledOff: 0xe8, enable: 0xe9, disable: 0xea,
-  decode: 0xf3, event: 0xf6,
+  decode: 0xf3, event: 0xf6, imageMode: 0xf7, imageData: 0xb1,
 } as const;
 
-const FROM_SCANNER = new Set<number>([Op.manage, Op.revisionReply, Op.ack, Op.nak, Op.capabilitiesReply, Op.decode, Op.event]);
+const FROM_SCANNER = new Set<number>([Op.manage, Op.revisionReply, Op.ack, Op.nak, Op.capabilitiesReply, Op.decode, Op.event, Op.imageData]);
 const HOST = 0x04;
 const RETRANSMIT = 0x01;
 const CONTINUED = 0x02;
@@ -29,6 +29,10 @@ const TRIES = 3;
 const PACKETED_DECODE = 238;
 const MULTIPACKET_FORMAT = 0x99;
 const GREEN_LED = 0x01;
+const MODES: Mode[] = ['barcode', 'image', 'video'];
+const IMAGE_HEADER = 10;
+const IMAGE_LIMIT = 16 * 1024 * 1024;
+const IMAGE_FORMATS: Record<number, Picture['format']> = { 0x31: 'jpeg', 0x33: 'bmp', 0x34: 'tiff' };
 
 const NOTICES: Record<number, Notice> = {
   0x01: 'decode', 0x03: 'power-up', 0x07: 'parameter-error', 0x08: 'parameter-stored', 0x0a: 'defaults', 0x0f: 'number-expected',
@@ -157,6 +161,9 @@ export class SsiScanner implements Scanner {
   private pending?: Pending;
   private decoded: Uint8Array[] = [];
   private lastDecode = '';
+  /** The packets of a picture so far. */
+  private image: Uint8Array[] = [];
+  private lastImage = '';
   private size = MOST_DATA;
   private spoken = false;
   private lastHeard = -Infinity;
@@ -236,6 +243,14 @@ export class SsiScanner implements Scanner {
         this.send(packet(Op.ack));
         this.events.emit('notice', { notice: NOTICES[data[0]!] ?? 'unknown', code: data[0]! });
         break;
+      case Op.imageData: {
+        this.send(packet(Op.ack));
+        const key = data.join();
+        if (status & RETRANSMIT && key === this.lastImage) break;
+        this.lastImage = key;
+        this.pictured(data, Boolean(status & CONTINUED));
+        break;
+      }
       case Op.nak:
         pending?.done({ nak: data[0]! });
         break;
@@ -256,6 +271,30 @@ export class SsiScanner implements Scanner {
       default:
         if (pending?.expect === opcode) pending.done({ data });
     }
+  }
+
+  /** Ahead of a picture come its size (4), width (2), height (2), format and bits per pixel. Its last packet is the one that no other follows. */
+  private pictured(data: Uint8Array, more: boolean): void {
+    this.image.push(data);
+    const got = this.image.reduce((sum, part) => sum + part.length, 0) - IMAGE_HEADER;
+    const head = new DataView(join(this.image.slice(0, IMAGE_HEADER)).buffer);
+    // The guide does not show the order of the bytes.
+    const sizes = got < 0 ? [] : [head.getUint32(0), head.getUint32(0, true)];
+    if (more && got <= IMAGE_LIMIT) {
+      if (got > 0) this.events.emit('receiving', { mode: 'image', got, of: Math.max(got, Math.min(...sizes)) });
+      return;
+    }
+    const whole = join(this.image);
+    this.forgetImage();
+    if (!sizes.includes(got)) throw new Error(`A picture came with ${Math.max(0, got)} bytes, which is not the size it states`);
+    this.events.emit('picture', {
+      at: Date.now(), mode: 'image', format: IMAGE_FORMATS[whole[8]!] ?? 'unknown', header: whole.slice(0, IMAGE_HEADER), data: whole.slice(IMAGE_HEADER),
+    });
+  }
+
+  private forgetImage(): void {
+    this.image = [];
+    this.lastImage = '';
   }
 
   private scanned(data: Uint8Array, more: boolean): void {
@@ -381,8 +420,14 @@ export class SsiScanner implements Scanner {
   async trigger(on: boolean) { await this.command(on ? Op.start : Op.stop); }
   async enable(on: boolean) { await this.command(on ? Op.enable : Op.disable); }
 
-  mode(mode: Mode): Promise<void> {
-    return mode === 'barcode' ? Promise.resolve() : Promise.reject(new Error('No pictures over a serial port'));
+  async mode(mode: Mode): Promise<void> {
+    this.forgetImage();
+    try {
+      await this.command(Op.imageMode, [MODES.indexOf(mode)]);
+    } catch (error) {
+      // A scanner that does not know the command has no other mode than this.
+      if (!(mode === 'barcode' && error instanceof Refused)) throw error;
+    }
   }
 
   attachPictures(link: BulkLink): void {

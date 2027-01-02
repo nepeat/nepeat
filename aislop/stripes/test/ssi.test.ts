@@ -3,7 +3,7 @@ import { unhex } from '../src/protocol/bytes.js';
 import { packetSizeRequest } from '../src/protocol/rsm.js';
 import type { SerialLink } from '../src/protocol/serial.js';
 import { Op, packet, SsiParser, SsiScanner, textLines, type Item, type Packet } from '../src/protocol/ssi.js';
-import type { Scan } from '../src/protocol/types.js';
+import type { Picture, Scan } from '../src/protocol/types.js';
 
 const scannerPacket = (opcode: number, data: ArrayLike<number> = [], status = 0) => packet(opcode, data, status, 0);
 const ACK = scannerPacket(Op.ack);
@@ -154,4 +154,49 @@ test('a port that only sends text gives scans and nothing else', async () => {
   port.reply(new TextEncoder().encode('12345\r\nno suffix'));
   expect((await heard).map(({ text }) => text)).toEqual(['12345', 'no suffix']);
   expect(scanner.can).toMatchObject({ manage: false, control: false });
+});
+
+test.each([false, true])('f7 sets the mode, and a picture in packets b1 is joined; byte by byte: %s', async byByte => {
+  const picture = [0xff, 0xd8, 1, 2, 3, 4, 5];
+  const whole = [0, 0, 0, picture.length, 1, 0, 1, 0, 0x31, 8, ...picture];
+  const { link, sent, reply } = fakePort((heard, send) => { if (heard.opcode === Op.imageMode) send(ACK); }, byByte);
+  const scanner = new SsiScanner(link);
+  const pictures: Picture[] = [];
+  const received: number[] = [];
+  scanner.on('picture', one => pictures.push(one));
+  scanner.on('receiving', ({ got }) => received.push(got));
+  for (const mode of ['video', 'barcode', 'image'] as const) await scanner.mode(mode);
+  expect(sent.map(({ opcode, data }) => [opcode, ...data])).toEqual([[0xf7, 2], [0xf7, 0], [0xf7, 1]]);
+  sent.length = 0;
+  for (let round = 0; round < 2; round++) {
+    reply(scannerPacket(Op.imageData, whole.slice(0, 7), 2), scannerPacket(Op.imageData, whole.slice(7, 12), 2));
+    reply(scannerPacket(Op.imageData, whole.slice(7, 12), 3), scannerPacket(Op.imageData, whole.slice(12)));
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  expect(pictures).toHaveLength(2);
+  expect(pictures[1]).toMatchObject({ mode: 'image', format: 'jpeg', header: Uint8Array.from(whole.slice(0, 10)), data: Uint8Array.from(picture) });
+  expect(received).toEqual([2, 2]);
+  expect(sent.map(({ opcode }) => opcode)).toEqual(new Array(8).fill(Op.ack));
+  await scanner.close();
+});
+
+test('a picture over SSI may state its size in either byte order, and a cut one is a fault', async () => {
+  const { link, reply } = fakePort(() => {});
+  const scanner = new SsiScanner(link);
+  const heard: unknown[] = [];
+  scanner.on('picture', ({ data }) => heard.push(data.length));
+  scanner.on('fault', error => heard.push(error.message));
+  reply(scannerPacket(Op.imageData, [2, 0, 0, 0, 1, 0, 1, 0, 0x31, 8, 0xff, 0xd8]));
+  reply(scannerPacket(Op.imageData, [0, 0, 0, 9, 1, 0, 1, 0, 0x31, 8, 0xff, 0xd8]));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(heard).toEqual([2, 'A picture came with 2 bytes, which is not the size it states']);
+  await scanner.close();
+});
+
+test('a scanner that does not know f7 refuses pictures and stays with barcodes', async () => {
+  const { link } = fakePort((heard, send) => { if (heard.opcode === Op.imageMode) send(scannerPacket(Op.nak, [2])); });
+  const scanner = new SsiScanner(link);
+  await expect(scanner.mode('image')).rejects.toThrow('does not support');
+  await scanner.mode('barcode');
+  await scanner.close();
 });

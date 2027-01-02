@@ -1,5 +1,5 @@
 /** Settings changed until the scanner restarts, with the old values kept so they can be put back. */
-import { Silent, type Attribute, type Scanner } from '../protocol/types.js';
+import { Refused, Silent, type Attribute, type Scanner } from '../protocol/types.js';
 import { write } from '../settings/settings.js';
 
 /** Without storing, and only done when the scanner says the value back. */
@@ -57,6 +57,27 @@ export function borrowed(scanner: Scanner): Borrowed {
   all.set(scanner, one);
   return one;
 }
+
+/** Goes on after a failure and throws the first one at the end. A refusal is an answer and counts for less than silence. */
+export async function every(steps: (() => Promise<unknown>)[]): Promise<void> {
+  let failure: unknown;
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      if (!failure || failure instanceof Refused) failure = error;
+    }
+  }
+  if (failure) throw failure;
+}
+
+/** Trigger and aim off, barcodes, and these borrowed settings as they were. */
+export const backToBarcodes = (scanner: Scanner, settings: number[]) => every([
+  () => scanner.trigger(false),
+  () => scanner.aim(false),
+  () => scanner.mode('barcode'),
+  () => borrowed(scanner).restore(settings),
+]);
 
 const queues = new WeakMap<Scanner, Promise<unknown>>();
 

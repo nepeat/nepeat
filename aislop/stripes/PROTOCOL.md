@@ -1,6 +1,6 @@
 # How the page talks to the scanner
 
-Sources: Zebra's DS2278 guide (management messages over SSI, setting barcodes, function table), and three open implementations: [scanners-and-such](https://github.com/Syfaro/scanners-and-such), [go-zebra-scanner](https://github.com/elemecca/go-zebra-scanner), [homeassistant-barcode-scanner](https://github.com/miguelangel-nubla/homeassistant-barcode-scanner). No code is copied from them. What only a real scanner can settle is under "Open".
+Sources: Zebra's DS2278 guide (management messages over SSI, setting barcodes, function table), and these open implementations: [scanners-and-such](https://github.com/Syfaro/scanners-and-such), [go-zebra-scanner](https://github.com/elemecca/go-zebra-scanner), [homeassistant-barcode-scanner](https://github.com/miguelangel-nubla/homeassistant-barcode-scanner). No code is copied from them. What only a real scanner can settle is under "Open".
 
 ## Interfaces
 
@@ -64,6 +64,45 @@ The parts of a scan are taken in any order, twice, counted from 0 or 1, and in b
 ## Pictures
 
 Each picture on a bulk endpoint has 32 bytes ahead of it, which begin with its length (4, little-endian). The guides of the DS2278 and the DS2208 list pictures and video as not available in every USB mode, also in "SNAPI with imaging". Other models of the family send them.
+
+## Photo mode
+
+None of the guides below describes a scanner that aims while its trigger is held and takes the picture at the release. In image mode it takes the picture at the pull, no setting in them moves that, and nothing tells the host that the trigger went down or up by hand. In video mode it films while the trigger is held. So the page waits in video mode, sees the hold as frames and the release as their end, switches the aim on and off around it, and asks for one picture after the release: image mode, trigger pulled, trigger released, video mode again. A scanner that refuses video waits in image mode with the aim on, and the picture is taken at the pull.
+
+Reading off while aiming, and image mode only at the release, does not work for the trigger on the scanner: nothing would report the release.
+
+From Zebra's documents:
+
+| Fact | Document |
+| --- | --- |
+| Image mode: the next pull takes one picture and sends it, up to 2 seconds later. Then the scanner reads barcodes again | DS8178 guide p. 7-4, Barcode Scanner Configuration Guide p. 2-5, Scanner SDK `DEVICE_CAPTURE_IMAGE` |
+| Video mode: it films while the trigger is held. At the release it reads barcodes again | Configuration Guide p. 2-5, Scanner SDK `DEVICE_CAPTURE_VIDEO` |
+| Image mode ends after a time limit, setting 323: 0 is 30 seconds, as from the factory, each step 30 more | DS8178 guide p. 7-8 |
+| The aiming pattern is on in image mode with setting 300 at 1, as from the factory | DS8178 guide p. 7-9 |
+| The host is told when the mode changes | Scanner SDK |
+| SSI: f7 sets the mode. A picture comes in packets b1 behind size (4), width (2), height (2), format and bits per pixel. e4 in image mode needs trigger mode 138 at "host". There is an event for a pull and none for a release | SSI Programmer's Guide p. 2-42, 2-47 to 2-49, 2-65 |
+| The DS2278 sends neither pictures nor video in any cable mode, and its list of SSI commands has neither f7 nor b1 | DS2278 guide appendix J, table 9-1 |
+
+From other people's code:
+
+| Fact | Code |
+| --- | --- |
+| Report 03 sets the mode; notices 10, 11 and 12 tell of it; pictures and video have an endpoint each | scanners-and-such |
+| Report 0a goes to the scanner and pulls or releases its trigger. No report in tells of the trigger | scanners-and-such, [pas-libusb](https://github.com/Zaaphod/pas-libusb), branch `Test` |
+
+go-zebra-scanner has the numbers of reports 02, 03 and 24 and uses none of them.
+
+Assumed until a trace of a real scanner shows it:
+
+- Notice 10 comes at the release in video mode. Without any notice, 0.6 seconds without a frame count as the release.
+- Notice 10 without a frame within 0.4 seconds is the scanner leaving by itself and no pull. The page sets the mode again, and gives up when the scanner leaves within half a second three times in a row. A pull too short for one frame is lost that way.
+- Setting a mode again while in it does no harm. Without notices the page does so every 25 seconds, ahead of the time limit.
+- The aim can be lit while it films. A scanner that refuses it takes pictures all the same.
+- The size ahead of an SSI picture can have either byte order; the last packet, which no other follows, ends the picture.
+- A cradle passes reports 02, 03 and 0a on, and the notices back.
+- A picture can come as a scan, as a captured box does (code type 105). The page takes it if it does.
+
+The trace has every report, the start of each transfer on the picture interface, and a line for each hold, release and picture.
 
 ## Open
 
