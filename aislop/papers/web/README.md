@@ -1,6 +1,6 @@
 # Papers web
 
-The household timeline and its Library. The search field on both opens the Library with what it finds. Add takes new papers: Scan with the camera of a phone, or Upload with files of any device. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
+The timeline and its Library. The search field on both opens the Library with what it finds. Add takes new papers: Scan with the camera of a phone, or Upload with files of any device. Unsure shows one decision at a time: accepting or correcting a value updates the paper, while skipping leaves its question visible without putting it back in the queue.
 
 ## Library
 
@@ -93,7 +93,7 @@ The `*-browser` tests need Chromium or Chrome (`pnpm exec playwright-core instal
 
 `dist/` contains the production client. Serve it on the same origin as the Rust [screen API](../api/API.md). The request boundary is `src/client/api.ts`. The server has the sign-in page and refuses files and pictures too without a session. When a session has ended, or on Sign out, every tab goes to the server's `/auth/signed-out`, so nothing private stays on the screen or in memory. The development server has no sign-in. No service credentials belong in the browser.
 
-`demo` bundles the same screens with the invented home and fonts into `.data/papers.html`. Open it locally; edits last until reload. In a sandbox that blocks downloads, open the HTML in a browser to download originals.
+`demo` bundles the same screens with the invented space and fonts into `.data/papers.html`. Open it locally; edits last until reload. In a sandbox that blocks downloads, open the HTML in a browser to download originals.
 
 `shots --exercise` checks the demo in both themes at six viewport sizes, then runs against a fresh development server including upload and download. Pass the path to design D's HTML instead of `--exercise` for side-by-side phone and desktop comparisons.
 

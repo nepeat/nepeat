@@ -48,7 +48,7 @@ function Sending({ doc: { id }, busy }: { doc: Paper; busy: boolean }) {
       </button>}
     </Actions>
     {error && <span class="text-bad" role="alert">{error}</span>}
-    {households && <Dialog title="Which household?" close={() => setHouseholds(undefined)}>
+    {households && <Dialog title="Which space?" close={() => setHouseholds(undefined)}>
       <div class="grid gap-2">{households.map(home => <button key={home.id} onClick={() => void send(home.id)}>{home.name}</button>)}</div>
     </Dialog>}
   </div>;

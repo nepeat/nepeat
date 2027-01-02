@@ -64,11 +64,11 @@ test('somebody with several households chooses one', async () => {
     if (method !== 'POST' || !path.endsWith('/inventory')) return;
     const asked = JSON.parse(String(body));
     sent.push(asked);
-    if (!asked.household) return Response.json({ error: 'Choose a household', households: [{ id: 1, name: 'Maple Lodge' }, { id: 2, name: 'Elm Street' }] }, { status: 409 });
+    if (!asked.household) return Response.json({ error: 'Choose a space', households: [{ id: 1, name: 'Maple Lodge' }, { id: 2, name: 'Elm Street' }] }, { status: 409 });
   } });
   await show('vet');
   await button('Send to inventory').click();
-  await page.getByRole('dialog', { name: 'Which household?' }).getByRole('button', { name: 'Elm Street' }).click();
+  await page.getByRole('dialog', { name: 'Which space?' }).getByRole('button', { name: 'Elm Street' }).click();
   await page.getByText('Sent to inventory').waitFor();
   expect(sent).toEqual([{}, { household: 2 }]);
 });

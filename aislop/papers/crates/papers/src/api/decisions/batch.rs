@@ -198,7 +198,7 @@ async fn inspect(home: &Home) -> Result<()> {
     .await?;
     ensure!(
         history.len() == ids.len(),
-        "Need distinct active, unpaired originals in this home"
+        "Need distinct active, unpaired originals in this space"
     );
     let mut cards = catalog::details(&mut tx, home, &ids).await.map_err(|e| anyhow!(e.1))?;
     let mut report = catalog::review_summary(&mut tx, home, Some(&ids))
@@ -326,7 +326,7 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
     .await?;
     ensure!(
         originals.len() == entries.len(),
-        "Need active, unpaired originals in this home"
+        "Need active, unpaired originals in this space"
     );
     for (entry, (id, hash, _)) in entries.iter().zip(&originals) {
         ensure!(
@@ -454,7 +454,7 @@ pub(super) async fn run(home: &Home, args: &[&str]) -> Result<()> {
             println!("{row}");
         }
         println!("{count} changes. Checked {} originals.", ids.len());
-        println!("Papers in Unsure in this home: {}", summary["unsure"]);
+        println!("Papers in Unsure in this space: {}", summary["unsure"]);
         if count > 0 {
             println!("To save, repeat with --apply {token}");
         }

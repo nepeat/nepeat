@@ -71,7 +71,7 @@ export class Refused extends Error {
 export class Gone extends Refused {}
 /** The person has several households in inventory. */
 export class WhichHousehold extends Refused {
-  constructor(readonly households: NonNullable<Failure['households']>) { super('Choose a household'); }
+  constructor(readonly households: NonNullable<Failure['households']>) { super('Choose a space'); }
 }
 
 const ANSWER_WITHIN = 20_000;
