@@ -652,6 +652,11 @@ struct Settings: View {
           }
         } header: {
           Text("Sensor link")
+        } footer: {
+          Text(
+            runner.mode == .hold
+              ? "The manufacturer's app gets no readings meanwhile. Swiping Sugar away stops them here too, until you open it."
+              : "Reads only while Sugar is open.")
         }
         Section {
           Stepper(value: lowBinding, in: 40...(model.range.high - TargetRange.minimumGap), step: 5) {

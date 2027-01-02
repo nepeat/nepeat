@@ -55,7 +55,8 @@ final class LiveSensorHost: SensorEngineHost, @unchecked Sendable {
   }
 
   func reportEnded(serial: String) async {
-    _ = try? await api.end(serial)
+    EndReportStore.add(serial)
+    await EndReportStore.send(api)
   }
 
   func upload(serial: String, samples: [GlucoseSample]) async throws -> UploadReceipt {

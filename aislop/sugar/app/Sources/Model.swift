@@ -627,6 +627,7 @@ enum HealthAccess {
         guard let json = try? JSONSerialization.data(withJSONObject: value) else { return }
         _ = try? await api.putData(namespace: namespace, key: key, json: json)
       })
+    await EndReportStore.send(api)
   }
 
   /// Renders the graph from the local mirror (cached readings plus queued

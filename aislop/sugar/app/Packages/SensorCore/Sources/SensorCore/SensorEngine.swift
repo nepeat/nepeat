@@ -302,6 +302,20 @@ public actor SensorEngine {
       var report = CycleReport(releaseReason: outcome.reason)
       if outcome.ended {
         _ended = true
+        // An ended sensor takes no more readings on the server, so the last
+        // ones go first.
+        let last = Self.dedupeForUpload(
+          _pendingUpload
+            + outcome.samples.filter {
+              Self.isUploadable($0, configuration: configuration) && !_sent.contains(Self.key($0))
+            })
+        report.captured = last.count
+        if !last.isEmpty, let receipt = try? await host.upload(serial: serial, samples: last) {
+          report.uploaded = receipt.accepted
+          report.duplicates = receipt.duplicates
+          _uploaded += receipt.accepted
+          _pendingUpload = []
+        }
         await host.reportEnded(serial: serial)
         await setPhase(.ended)
         report.error = "The sensor reported that it has ended."

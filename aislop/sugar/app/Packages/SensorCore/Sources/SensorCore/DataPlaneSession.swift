@@ -9,10 +9,30 @@ public final class DataPlaneSession: @unchecked Sendable {
   public let crypto: DataPlaneCrypto
   private let assembler: DataPlaneNotificationAssembler
   private let lock = NSLock()
-  private var outSequence: UInt16 = 0
+  private var outSequence: UInt16
 
-  public init(sessionMaterial: Phase6SessionMaterial) throws {
-    let crypto = try DataPlaneCrypto(sessionMaterial: sessionMaterial)
+  public enum Received {
+    /// Part of a frame; the rest is still to come.
+    case incomplete
+    case packet(DataPlaneDecodedPacket)
+    /// A whole frame that this link's keys do not open.
+    case undecodable
+  }
+
+  public var lastSequence: UInt16 {
+    lock.lock()
+    defer { lock.unlock() }
+    return outSequence
+  }
+
+  public convenience init(sessionMaterial: Phase6SessionMaterial) throws {
+    try self.init(crypto: DataPlaneCrypto(sessionMaterial: sessionMaterial), lastSequence: 0)
+  }
+
+  /// Continues a link whose keys were saved. `lastSequence` is the last one
+  /// written, so no nonce is used twice.
+  public init(crypto: DataPlaneCrypto, lastSequence: UInt16) throws {
+    self.outSequence = lastSequence
     self.crypto = crypto
     self.decoder = DataPlaneDecoder(crypto: crypto, family: .sensor)
     self.assembler = DataPlaneNotificationAssembler(family: .sensor)
@@ -22,16 +42,21 @@ public final class DataPlaneSession: @unchecked Sendable {
   /// decoded packet once a full frame (57 B on glucoseData, whole body on the
   /// other channels) has been assembled and authenticated.
   public func ingest(fragment: Data, channel: DataPlaneChannel) -> DataPlaneDecodedPacket? {
+    if case .packet(let packet) = receive(fragment: fragment, channel: channel) { return packet }
+    return nil
+  }
+
+  /// Like `ingest`, but tells a frame that cannot be opened from one that is
+  /// not complete yet.
+  public func receive(fragment: Data, channel: DataPlaneChannel) -> Received {
     switch assembler.ingest(fragment: fragment, channel: channel) {
     case .complete(let frameBytes):
-      do {
-        let frame = try DataFrame.parse(frameBytes)
-        return try decoder.decrypt(frame: frame, channel: channel)
-      } catch {
-        return nil
-      }
+      guard let frame = try? DataFrame.parse(frameBytes),
+        let packet = try? decoder.decrypt(frame: frame, channel: channel)
+      else { return .undecodable }
+      return .packet(packet)
     case .pending, .overflow, .emptyFragment:
-      return nil
+      return .incomplete
     }
   }
 

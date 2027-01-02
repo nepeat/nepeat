@@ -26,7 +26,7 @@ struct SyncStatus: Equatable {
 
   static func make(
     phase: EnginePhase, since: Date, snapshot: ReaderSnapshot, sync: SyncStats,
-    fullResyncPending: Bool = false
+    fullResyncPending: Bool = false, diagnostics: LinkDiagnostics? = nil, now: Date = Date()
   ) -> SyncStatus {
     var status = SyncStatus(title: "", detail: nil, tone: .idle, facts: [])
     let progress = snapshot.progress
@@ -112,6 +112,15 @@ struct SyncStatus: Equatable {
       status.progressLabel = "History complete"
     }
 
+    if let diagnostics {
+      status.facts = held(diagnostics, pending: sync.pending, now: now)
+      if let error = sync.lastUploadError {
+        status.detail = "Upload failed, will retry: \(error)"
+        status.tone = .warning
+      }
+      return status
+    }
+
     if case .capturing = phase {
       status.facts.append(Fact(label: "Live", value: String(progress.liveSampleCount)))
       status.facts.append(
@@ -140,6 +149,23 @@ struct SyncStatus: Equatable {
     return status
   }
 
+  private static func held(_ diagnostics: LinkDiagnostics, pending: Int, now: Date) -> [Fact] {
+    func clock(_ date: Date?) -> String {
+      guard let date else { return "–" }
+      let today = Calendar.current.isDate(date, inSameDayAs: now)
+      return date.formatted(date: today ? .omitted : .abbreviated, time: .shortened)
+    }
+    var facts = [
+      Fact(label: "Connected", value: diagnostics.connectedSince.map { "since " + clock($0) } ?? "no"),
+      Fact(label: "Last reading", value: clock(diagnostics.lastReadingAt)),
+      Fact(label: "Reconnects today", value: String(diagnostics.reconnectsToday(at: now))),
+      Fact(label: "Missed minutes", value: String(diagnostics.missedToday(at: now))),
+    ]
+    // One or two wait for the next upload all the time; more means trouble.
+    if pending > 5 { facts.append(Fact(label: "Not uploaded", value: String(pending))) }
+    return facts
+  }
+
   /// Sensor life minutes as "1d 9h" / "5h 40m" / "35m".
   static func span(minutes: Int) -> String {
     let value = max(0, minutes)
@@ -159,7 +185,7 @@ struct SyncStatusBar: View {
   var body: some View {
     let status = SyncStatus.make(
       phase: runner.phase, since: runner.phaseSince, snapshot: runner.snapshot, sync: runner.sync,
-      fullResyncPending: runner.fullResyncPending)
+      fullResyncPending: runner.fullResyncPending, diagnostics: runner.diagnostics)
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
         Circle().fill(color(status.tone)).frame(width: 8, height: 8)
@@ -193,7 +219,9 @@ struct SyncStatusBar: View {
       }
       if !status.facts.isEmpty {
         LazyVGrid(
-          columns: [GridItem(.adaptive(minimum: 92), alignment: .leading)], alignment: .leading,
+          columns: [
+            GridItem(.adaptive(minimum: runner.diagnostics == nil ? 92 : 130), alignment: .leading)
+          ], alignment: .leading,
           spacing: 8
         ) {
           ForEach(status.facts) { fact in

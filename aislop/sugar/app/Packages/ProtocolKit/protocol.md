@@ -650,8 +650,13 @@ Patch 3 appears to remain connected after authorization and emit minute-spaced
 - Create the central manager early during app launch.
 - Restore connected or pending peripherals from CoreBluetooth state restoration.
 - Keep notifications subscribed after authorization.
-- On disconnect, register for CoreBluetooth connection events for the known
-  peripheral and/or Patch 3 service UUID, then issue a bounded reconnect.
+- Send the connect for a restored pending peripheral again once the central is
+  powered on. One sent from the restoration callback is dropped.
+- Keep the Phase 6 keys and the last outgoing sequence number for the life of
+  the link. A relaunched app needs them to read a restored connection.
+- On disconnect, issue a connect without a deadline for the known peripheral. A
+  deadline that passes while the app is suspended cancels the request that
+  would have woken it.
 - Track the last accepted glucose life count so reconnect backfill can request a
   bounded range rather than draining all available history.
 
