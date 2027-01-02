@@ -70,7 +70,7 @@ jobs:
         working-directory: .
         run: |
           docker run --detach --name database --publish 127.0.0.1:17432:5432 --tmpfs /var/lib/postgresql \
-            --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" -c fsync=off
+            --env POSTGRES_HOST_AUTH_METHOD=trust "$POSTGRES_IMAGE" -c fsync=off -c max_locks_per_transaction=256
       - &install_rust
         if: *selected
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
