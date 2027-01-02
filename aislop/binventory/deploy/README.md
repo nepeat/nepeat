@@ -130,4 +130,7 @@ version does not start. So stop it, restore the backup from step 1 and start it,
 - **Another proxy** instead of Caddy: remove the service `proxy`, send the traffic to port 8080 of `app`, allow
   WebSockets, and replace the header `X-Real-IP` with the address of the visitor. Nothing else may reach that port.
 - `icon.svg` and `apple-touch-icon.png` are the app's icon. Put your own there if you like.
+- **Licenses**: if you pass the image on, they are in it. `docker compose exec app ls licenses` shows `LICENSE` for the app,
+  `THIRD-PARTY.md` for the libraries and fonts, and `SYSTEM-PACKAGES.txt` for Alpine Linux. The models that read dates are
+  described in `/opt/ocr/NOTICE`.
 - All settings are in the [README of the app](../README.md#settings).

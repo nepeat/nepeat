@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
+import { listPackages } from './dev/licenses.js';
 
 export default defineConfig({
+  plugins: [listPackages().main],
   ssr: { noExternal: true, external: ['@napi-rs/canvas'] },
   build: {
     ssr: true,
