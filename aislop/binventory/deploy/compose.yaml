@@ -1,0 +1,69 @@
+name: inventory
+
+x-app: &app
+  image: ${INVENTORY_IMAGE:?copy .env.example to .env and fill it in}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  app:
+    <<: *app
+    env_file: .env
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?}
+      FILES_DIR: /data/files
+      CAT_TIME_ZONE: ${TIME_ZONE:-UTC}
+      LOOKUP_CONTACT: ${CONTACT_EMAIL:?}
+      # Takes the address of a visitor from X-Real-IP, which the Caddyfile sets. It works with any proxy, not only Traefik.
+      TRUST_TRAEFIK: "1"
+    volumes:
+      - data:/data
+      - ./icon.svg:/app/dist/client/icon.svg:ro
+      - ./apple-touch-icon.png:/app/dist/client/apple-touch-icon.png:ro
+    mem_limit: 1g
+
+  proxy:
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:?}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      app: { condition: service_healthy }
+
+  backup:
+    <<: *app
+    entrypoint: [sh, /backup.sh]
+    command: [daily]
+    environment:
+      FILES_DIR: /backup
+      BACKUP_DAYS: ${BACKUP_DAYS:-30}
+    volumes:
+      - data:/data
+      - ${BACKUP_DIR:-./backup}:/backup
+      - ./backup.sh:/backup.sh:ro
+    healthcheck:
+      test: find /backup/last-success -mmin -1560 | grep -q .
+      interval: 5m
+      start_period: 15m
+
+volumes:
+  data:
+  certificates:
+
+networks:
+  default:
+    # Otherwise all visitors with IPv6 would look like one.
+    enable_ipv6: true
