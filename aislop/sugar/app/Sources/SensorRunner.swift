@@ -348,6 +348,12 @@ enum RejectedKeyStore {
         diagnostics: LinkDiagnosticsStore.load(serial))
       configuration.refusedBefore = refusedBefore
       configuration.rejectedRetryInterval = rejectedRetryInterval
+      #if DEBUG
+        // Test hook for development builds: a relaunch then always runs the
+        // handshake.
+        configuration.dropsRestoredLink =
+          ProcessInfo.processInfo.environment["SUGAR_NEW_LINK"] != nil
+      #endif
       // In order, and only the newest when the main actor is behind.
       let (statuses, updates) = AsyncStream.makeStream(
         of: HeldLink.Status.self, bufferingPolicy: .bufferingNewest(1))

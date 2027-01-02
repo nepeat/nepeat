@@ -71,6 +71,9 @@ public actor HeldLink {
     /// the last one, until an attempt ends any other way.
     public var refusedBefore = false
     public var rejectedRetryInterval: TimeInterval = 300
+    /// Ends a link that outlived the app instead of taking it up, to test the
+    /// handshake.
+    public var dropsRestoredLink = false
 
     public init(
       serial: String, activationEpoch: Int64, warmupMinutes: Int, wearDurationMinutes: Int?,
@@ -253,7 +256,12 @@ public actor HeldLink {
       // restored pending connect is requested again here.
       if let id = restoredLink {
         restoredLink = nil
-        await takeUp(id)
+        if configuration.dropsRestoredLink {
+          await log.append(.info, "test launch: ending the restored link")
+          await central.cancel(id)
+        } else {
+          await takeUp(id)
+        }
       } else {
         await setSaved(nil)
         await connect()
