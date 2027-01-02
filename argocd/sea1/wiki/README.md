@@ -6,6 +6,9 @@ The `formatting` page shows the [local extensions](doku/rich/README.md).
 **Recent changes** in the sidebar or phone bar and on the home page opens the root feed
 for pages and media across all namespaces, with the most recent editor
 per item. Open an item's history for earlier edits.
+The unfolded Duo and desktop use a left sidebar. Its toggle remembers
+the current browser's choice. With the sidebar hidden, Recent changes
+moves into the toolbar. With JavaScript disabled the sidebar stays open.
 No registration, public pages, runtime extension installation or Git sync.
 
 ## Access

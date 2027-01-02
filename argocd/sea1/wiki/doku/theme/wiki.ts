@@ -5,7 +5,34 @@ import '@fontsource/libre-franklin/latin-600.css';
 import './wiki.css';
 import { watchRail } from '../../../../../aislop/frontend/src/installed';
 
+declare const jQuery: (ready: () => void) => void;
+
 const root = document.documentElement;
+jQuery(() => {
+    for (const edit of document.querySelectorAll('.section_highlight_wrapper > .secedit')) {
+        const heading = edit.parentElement?.firstElementChild;
+        if (!heading?.matches('h1,h2,h3,h4,h5,h6')) continue;
+        const row = document.createElement('div');
+        row.className = 'section-title';
+        heading.before(row);
+        row.append(heading, edit);
+    }
+
+    const toc = document.querySelector<HTMLElement & { setState?: (state: number) => void }>('#dw__toc h3');
+    if (!toc?.setState) return;
+    let narrow: boolean | undefined;
+    const layout = new ResizeObserver(([entry]) => {
+        const compact = entry.contentRect.width < 640;
+        if (compact !== narrow) {
+            toc.setState?.(compact ? -1 : 1);
+            toc.classList.add('ready');
+        }
+        narrow = compact;
+    });
+    layout.observe(document.querySelector('#dokuwiki__content')!);
+    toc.addEventListener('click', () => layout.disconnect(), { once: true });
+});
+
 const viewport = window.visualViewport;
 if (viewport) {
     const resize = () => root.style.setProperty('--visible-height', `${viewport.height}px`);
