@@ -29,8 +29,16 @@ export async function turnOffIfSetBy(db: Queries, household: number, person: num
   if (await db.first('SELECT 1 FROM household_sign_in WHERE household_id = ? AND changed_by = ?', household, person)) await turnOff(db, household);
 }
 
-/** An earlier version leaves the logins of people who are no longer members. */
-export const sweepLogins = (db: Queries) => db.run(
-  `DELETE FROM logins WHERE only_household_id IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM members m WHERE m.household_id = logins.only_household_id AND m.user_id = logins.user_id)`,
-);
+/** An earlier version leaves the logins of people who are no longer members, and the provider of somebody who is no longer an owner. */
+export async function sweepLogins(db: Queries) {
+  await db.run(
+    `DELETE FROM logins WHERE only_household_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM members m WHERE m.household_id = logins.only_household_id AND m.user_id = logins.user_id)`,
+  );
+  const left = await db.all<{ household: number }>(
+    `SELECT household_id AS household FROM household_sign_in w WHERE enabled_at IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM members m JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL
+                     WHERE m.household_id = w.household_id AND m.user_id = w.changed_by AND m.role = 'owner') ORDER BY household_id`,
+  );
+  for (const { household } of left) await turnOff(db, household);
+}

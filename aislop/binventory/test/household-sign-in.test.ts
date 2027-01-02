@@ -239,6 +239,23 @@ describe('who gets in', () => {
     expect([await isIn(first), await isIn(second)]).toEqual([false, false]);
   });
 
+  it('starts no session when it is turned off while the service answers', async () => {
+    const { owner, page } = await ready();
+    const { guest } = await invited(owner);
+    await guest.call('POST', '/auth/sign-out');
+    const answer = await guest.approve(await ask(guest, page), SECOND);
+    const request = guest.own.app.request.bind(guest.own.app);
+    vi.spyOn(guest.own.app, 'request').mockImplementation(async (...values) => {
+      if (String(values[0]).endsWith('/token')) await owner.call('POST', `${path}/off`);
+      return request(...values);
+    });
+    expect((await guest.visit(answer)).status).toBe(502);
+    await test(owner);
+    await owner.call('POST', `${path}/on`);
+    expect(await isIn(guest)).toBe(false);
+    expect(await running.db.all('SELECT 1 FROM sessions s JOIN logins l ON l.id = s.login_id WHERE l.only_household_id = 1')).toEqual([]);
+  });
+
   it('works in two tabs at once, and does not change the person of a browser', async () => {
     const { owner, page } = await ready();
     const { guest } = await invited(owner);
@@ -286,6 +303,22 @@ describe('a session through it', () => {
     expect((await limited.call('POST', '/auth/add-login', { provider: 'main' })).status).toBe(403);
     const [login] = await running.db.all<{ id: number }>('SELECT id FROM logins WHERE only_household_id IS NULL');
     expect((await limited.call('DELETE', `/api/logins/${login!.id}`)).status).toBe(403);
+  });
+
+  it('sees and ends only the assistants that it has connected itself', async () => {
+    const { owner, page } = await ready();
+    const limited = await open();
+    await enter(limited, page, EMAIL);
+    await running.db.run("INSERT INTO assistant_clients (id, name, redirects, auth_method, registered_by, created_at) VALUES ('c', 'Workbench', '[]', 'none', 'x', 1)");
+    await running.db.run(
+      `INSERT INTO assistant_tokens (login_id, token_hash, name, access, created_at, expires_at, client_id, resource, household_id)
+       SELECT id, 'h' || id, CASE WHEN only_household_id IS NULL THEN 'Site' ELSE 'Own' END, 'look', 1, ?, 'c', 'r', 1 FROM logins ORDER BY id`, Date.now() + HOUR,
+    );
+    const seen = async (browser: Browser) => read<{ id: number; name: string }[]>(browser.visit('/api/assistants'));
+    expect((await seen(limited)).map(({ name }) => name)).toEqual(['Own']);
+    const all = await seen(owner);
+    expect(all.map(({ name }) => name).sort()).toEqual(['Own', 'Site']);
+    expect((await limited.call('DELETE', `/api/assistants/${all.find(({ name }) => name === 'Site')!.id}`)).status).toBe(404);
   });
 
   it.skipIf(!SERVER)('sees no other household of the person', async () => {
@@ -387,5 +420,10 @@ describe('the end of it', () => {
     await running.db.run('DELETE FROM members WHERE user_id = ?', login.user_id);
     await sweepLogins(running.db);
     expect(await running.db.first('SELECT 1 FROM logins WHERE id = ?', login.id)).toBeUndefined();
+    const isOn = async () => (await running.db.first<{ enabled_at: number | null }>('SELECT enabled_at FROM household_sign_in'))!.enabled_at !== null;
+    expect(await isOn()).toBe(true);
+    await running.db.run("UPDATE members SET role = 'member'");
+    await sweepLogins(running.db);
+    expect(await isOn()).toBe(false);
   });
 });

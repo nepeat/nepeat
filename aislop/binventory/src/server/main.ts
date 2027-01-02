@@ -142,7 +142,7 @@ async function hourlyMaintenance() {
   }
   try {
     await db.transaction(expireAuthorizations);
-    await sweepLogins(db);
+    await db.transaction(sweepLogins);
   } catch {
     console.error('Could not expire assistant registrations. Will retry.');
   }

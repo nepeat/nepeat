@@ -6,7 +6,7 @@ import { codeIn } from '../shared/invite-code.js';
 import { newHousehold } from '../shared/households.js';
 import { fail, inTransaction, readBody, requireSameAccount } from './context.js';
 import {
-  fetchFor, HOUSEHOLD_CONFIRMED, openProvider, passTest, providerAt, readProvider, ANSWERS_WITHIN_SECONDS, type HouseholdProvider,
+  fetchFor, HOUSEHOLD_CONFIRMED, openProvider, passTest, providerAt, readProvider, stillOpen, ANSWERS_WITHIN_SECONDS, type HouseholdProvider,
 } from './household-sign-in.js';
 import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
@@ -96,6 +96,7 @@ interface Begin {
 }
 
 class OtherPerson extends Error {}
+class TurnedOff extends Error {}
 
 /** For an answer that no sign-in of this browser has asked for. Nothing is ever sent to it. */
 const UNKNOWN: Provider = { id: '', name: '', issuer: 'https://unknown.invalid', key: '', clientId: '', clientSecret: '', callback: '' };
@@ -304,6 +305,8 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       const result = await resolveSignIn(tx, provider.key, identity, proof,
         home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)), own?.household ?? null);
       if (before && result && typeof result !== 'string' && result.userId !== before.userId) throw new OtherPerson();
+      // It could have been turned off or changed while it answered, which has ended only the sessions of that time.
+      if (own && !await stillOpen(tx, own)) throw new TurnedOff();
       if (result && typeof result !== 'string') await startSession(c, tx, result.loginId, identity.signedInAt);
       return result;
     });
@@ -311,6 +314,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     try {
       login = await (home ? inHousehold(FIRST, complete) : complete());
     } catch (error) {
+      if (error instanceof TurnedOff) return notAnswered(c, provider, attempt.returnTo);
       if (!(error instanceof OtherPerson)) throw error;
       onFailure('other_session');
       return splash.sendBack(
