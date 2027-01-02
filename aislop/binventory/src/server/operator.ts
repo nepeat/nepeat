@@ -6,9 +6,11 @@ import type { AdminOverview, ManagedHousehold, ManagedPerson } from '../shared/o
 import { DOLLAR, monthStart, POOL, PREMIUM_BUDGET, READINGS } from './claude-usage.js';
 import { fail, readBody, type AppEnv } from './context.js';
 import { FIRST, inHousehold, inShared } from './households.js';
+import { removeProvider } from './household-sign-in.js';
 import { endHouseholdAccess, invalidCodes, inviteHistory, inviteKey, makeInvite } from './invites.js';
 import { HOUSEHOLD_BYTES } from './pending-files.js';
 import { securityEvent } from './security-events.js';
+import type { ActiveSession } from './sessions.js';
 import { storedBytes } from './storage-usage.js';
 import type { Database, Queries } from './storage.js';
 
@@ -21,15 +23,17 @@ function idOf(value: string) {
 
 const change = z.strictObject({ action: z.enum(['pause', 'resume', 'close', 'restore']) });
 
-export const isOperator = async (db: Queries, person: number) =>
-  Boolean(await db.first('SELECT 1 FROM users WHERE id = ? AND is_operator = 1', person));
+/** Never for who came in through a household's own provider. */
+export const isOperator = async (db: Queries, { userId, only }: Pick<ActiveSession, 'userId' | 'only'>) =>
+  only === null && Boolean(await db.first('SELECT 1 FROM users WHERE id = ? AND is_operator = 1', userId));
 
 const listed = 'is_operator = 1 OR EXISTS (SELECT 1 FROM members WHERE user_id = users.id)';
 
 async function people(db: Queries): Promise<ManagedPerson[]> {
   const users = await db.all<{ id: number; name: string }>(`SELECT id, name FROM users WHERE ${listed} ORDER BY lower(name), id`);
-  const logins = await db.all<{ user_id: number; email: string; last: number }>(
-    'SELECT user_id, email, last_used_at AS last FROM logins ORDER BY last_used_at DESC, id',
+  const logins = await db.all<{ user_id: number; email: string | null; last: number }>(
+    // The admin of a household's own provider chooses the addresses there.
+    `SELECT user_id, CASE WHEN only_household_id IS NULL THEN email END AS email, last_used_at AS last FROM logins ORDER BY last_used_at DESC, id`,
   );
   const homes = await db.all<Membership & { user_id: number }>(
     'SELECT m.user_id, h.id, h.name, m.role FROM members m JOIN households h ON h.id = m.household_id ORDER BY h.id, m.user_id',
@@ -37,19 +41,26 @@ async function people(db: Queries): Promise<ManagedPerson[]> {
   return users.map(({ id, name }) => {
     const own = logins.filter((login) => login.user_id === id);
     return {
-      id, name, emails: [...new Set(own.map(({ email }) => email))], last: own[0]?.last ?? null,
+      id, name, emails: [...new Set(own.flatMap(({ email }) => email ?? []))], last: own[0]?.last ?? null,
       homes: homes.filter((home) => home.user_id === id).map(({ id, name, role }) => ({ id, name, role })),
     };
   });
 }
 
-async function overview(db: Database, claude: boolean): Promise<AdminOverview> {
+interface Offers {
+  claude: boolean;
+  /** Whether a household can have a provider of its own. */
+  canHaveOwn: boolean;
+}
+
+async function overview(db: Database, { claude, canHaveOwn }: Offers): Promise<AdminOverview> {
   const homes = await db.all<{ id: number; name: string; last: number | null; closed: number | null; paused: number; premium: number }>(
     'SELECT id, name, last_used_at AS last, closed_at AS closed, paused, premium FROM households ORDER BY id',
   );
   const members = await db.all<{ home: number; role: string; name: string }>(
     'SELECT m.household_id AS home, m.role, u.name FROM members m JOIN users u ON u.id = m.user_id ORDER BY m.user_id',
   );
+  const own = new Set((await db.all<{ id: number }>('SELECT household_id AS id FROM household_sign_in ORDER BY household_id')).map(({ id }) => id));
   const people = await db.first<{ count: number }>(`SELECT COUNT(*) AS count FROM users WHERE ${listed}`);
   const now = Date.now();
   const mistypes = await db.first<{ count: number }>(
@@ -61,7 +72,7 @@ async function overview(db: Database, claude: boolean): Promise<AdminOverview> {
      WHERE started_at >= ? AND nanodollars IS NOT NULL GROUP BY household_id ORDER BY household_id`, monthStart(now),
   );
   const households = await Promise.all(homes.map(async ({ id, name, last, closed, paused, premium }): Promise<ManagedHousehold> => {
-    const own = members.filter((member) => member.home === id);
+    const people = members.filter((member) => member.home === id);
     const [things, bytes] = await inHousehold(id, () => Promise.all([
       db.first<{ count: number }>('SELECT COUNT(*) AS count FROM things WHERE removed_at IS NULL'),
       storedBytes(db),
@@ -70,8 +81,8 @@ async function overview(db: Database, claude: boolean): Promise<AdminOverview> {
     return {
       id, name, last, state: closed === null ? 'open' : paused ? 'paused' : 'closed',
       restoreUntil: closed !== null && !paused ? closed + RECOVERY : null,
-      people: own.length, owners: own.filter(({ role }) => role === 'owner').map((owner) => owner.name),
-      premium: Boolean(premium), things: things!.count, bytes, storageLimit: id === FIRST ? null : HOUSEHOLD_BYTES,
+      people: people.length, owners: people.filter(({ role }) => role === 'owner').map((owner) => owner.name),
+      premium: Boolean(premium), ...(canHaveOwn && { ownSignIn: own.has(id) }), things: things!.count, bytes, storageLimit: id === FIRST ? null : HOUSEHOLD_BYTES,
       readings: calls?.readings ?? 0, dollars: Number(calls?.cost ?? 0) / DOLLAR,
       budget: premium && id !== FIRST
         ? { dollars: (Number(calls?.cost ?? 0) - Number(calls?.shared ?? 0)) / DOLLAR, limit: PREMIUM_BUDGET / DOLLAR } : null,
@@ -83,17 +94,17 @@ async function overview(db: Database, claude: boolean): Promise<AdminOverview> {
   };
 }
 
-export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean, secret: string, claude: boolean) {
+export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean, secret: string, offers: Offers) {
   const app = new Hono<AppEnv>();
   const key = inviteKey(secret, 'start');
   app.use(async (c, next) => {
-    if (!await isOperator(db, c.get('session').userId)) throw fail(404, 'Not found');
+    if (!await isOperator(db, c.get('session'))) throw fail(404, 'Not found');
     return inShared(next);
   });
   app.use(bodyLimit({ maxSize: 4096 }));
   const build = process.env['COMMIT'] || 'local';
   app.get('/build', (c) => c.json(build));
-  app.get('/', async (c) => c.json(await overview(db, claude)));
+  app.get('/', async (c) => c.json(await overview(db, offers)));
   app.get('/people', async (c) => c.json(await people(db)));
   app.get('/invites', async (c) => {
     const { rows, total } = await inviteHistory(db, c.get('session').userId, key, publicUrl, Number(c.req.query('limit') ?? 4), false, null);
@@ -123,6 +134,18 @@ export function operatorRoutes(db: Database, publicUrl: string, enabled: boolean
     const found = await db.first('UPDATE households SET premium = ? WHERE id = ? RETURNING id', Number(premium), household);
     if (!found) throw fail(404, 'Space not found.');
     securityEvent(c.get('session').userId, { event: premium ? 'premium-on' : 'premium-off', household });
+    return c.body(null, 204);
+  });
+  app.put('/homes/:id/sign-in', async (c) => {
+    const household = idOf(c.req.param('id'));
+    const { allowed } = await readBody(c, z.strictObject({ allowed: z.boolean() }));
+    await db.transaction(async (tx) => {
+      if (!await tx.first('SELECT 1 FROM households WHERE id = ?', household)) throw fail(404, 'Space not found.');
+      if (allowed) return tx.run('INSERT INTO household_sign_in (household_id, revision) VALUES (?, 0) ON CONFLICT DO NOTHING', household);
+      await removeProvider(tx, household);
+      await tx.run('DELETE FROM household_sign_in WHERE household_id = ?', household);
+    });
+    securityEvent(c.get('session').userId, { event: allowed ? 'sign-in-allowed' : 'sign-in-forbidden', household });
     return c.body(null, 204);
   });
   app.put('/homes/:id', async (c) => {

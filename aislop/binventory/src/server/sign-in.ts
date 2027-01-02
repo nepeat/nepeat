@@ -1,13 +1,16 @@
 import { Hono, type Context } from 'hono';
-import { deleteCookie, getCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
+import { deleteCookie, getCookie, getSignedCookie, setCookie, setSignedCookie } from 'hono/cookie';
 import * as oidc from 'openid-client';
 import { z } from 'zod';
 import { codeIn } from '../shared/invite-code.js';
 import { newHousehold } from '../shared/households.js';
 import { fail, inTransaction, readBody, requireSameAccount } from './context.js';
+import {
+  fetchFor, HOUSEHOLD_CONFIRMED, openProvider, passTest, providerAt, readProvider, ANSWERS_WITHIN_SECONDS, type HouseholdProvider,
+} from './household-sign-in.js';
 import { FIRST, inHousehold, keepHousehold, startHousehold } from './households.js';
 import { inviteAttempts } from './invite-attempts.js';
-import { codeHash, inviteKey, lookupHashes } from './invites.js';
+import { codeHash, inviteKey, isAdmin, lookupHashes } from './invites.js';
 import { limitStrangers } from './limit-calls.js';
 import type { SignInFailure } from './metrics.js';
 import { requestAddress, visitor } from './request-address.js';
@@ -20,9 +23,11 @@ import { DatabaseUnavailable, type Database } from './storage.js';
 import { addLogin, resolveSignIn, type Identity } from './users.js';
 
 const ATTEMPT_COOKIE = '__Host-binventory-attempt-';
+/** The address of the household's own sign-in page that this browser has used. */
+const HOME_COOKIE = '__Host-binventory-sign-in';
+const YEAR = 365 * 24 * 60 * 60;
 const ATTEMPT_SECONDS = 10 * 60;
 const MOST_ATTEMPTS = 5;
-const ANSWERS_WITHIN_SECONDS = 10;
 /** Services move their addresses now and then. */
 const KNOWN_FOR = 60 * 60 * 1000;
 const ASK_AGAIN_AFTER = 60 * 1000;
@@ -34,6 +39,7 @@ const attemptSchema = z.strictObject({
   verifier: z.string(),
   returnTo: z.string().transform(localPath),
   addToSession: z.string().nullable(),
+  test: z.boolean().optional(),
   invite: z.object({ id: z.number(), codeHash: z.string(), start: newHousehold.optional() }).optional(),
   expiresAt: z.number(),
 });
@@ -61,10 +67,17 @@ function localPath(path: string | undefined): string {
 const CONFIRMED = '/account?login=confirmed';
 
 /** Leads through a fresh sign-in with the login that is in use, which is asked for before logins change. */
-export const confirmPath = ({ issuer }: ActiveSession, providers: readonly Provider[]) =>
+export const confirmPath = ({ issuer }: ActiveSession, providers: readonly Provider[], to = CONFIRMED) =>
   `/auth/sign-in?${new URLSearchParams({
-    to: CONFIRMED, with: providers.find(({ key }) => key === issuer)!.id, again: '1',
+    to, with: providers.find(({ key }) => key === issuer)!.id, again: '1',
   })}`;
+
+export const LIMITED = 'Sign in with another login to change this.';
+
+/** What the general page shows only to a browser that has come in this way. */
+export const rememberedProvider = (c: Context, db: Database, settings: SignInSettings) => providerAt(db, getCookie(c, HOME_COOKIE), settings);
+
+const householdOf = (provider: Provider) => ('household' in provider ? (provider as HouseholdProvider) : null);
 
 /** The service could not be reached or did not say anything about the sign-in. */
 const isUnanswered = (error: unknown) =>
@@ -76,9 +89,16 @@ interface Begin {
   returnTo: string;
   addToSession?: string;
   invite?: Attempt['invite'];
+  /** An owner tries a household's own provider before turning it on. */
+  test?: boolean;
   /** The service asks for the password again, also when it still knows the browser. Google has no such question. */
   again?: boolean;
 }
+
+class OtherPerson extends Error {}
+
+/** For an answer that no sign-in of this browser has asked for. Nothing is ever sent to it. */
+const UNKNOWN: Provider = { id: '', name: '', issuer: 'https://unknown.invalid', key: '', clientId: '', clientSecret: '', callback: '' };
 
 /** The service that the request is about, for the page that says it did not answer. */
 type SignInEnv = { Variables: { asked?: Provider } };
@@ -110,10 +130,14 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     const known = configurations.get(provider.id);
     if (known && Date.now() < known.until) return known.found;
     const issuer = new URL(provider.issuer);
+    const own = householdOf(provider);
+    // What was known of an earlier one of this household must not answer for this one.
+    if (own) for (const id of configurations.keys()) if (id.startsWith(`household:${own.household}:`)) configurations.delete(id);
+    const ask = fetch ?? (own ? fetchFor(own.household, settings) : undefined);
     const asked = oidc
       .discovery(issuer, provider.clientId, provider.clientSecret, undefined, {
-        ...(fetch && { [oidc.customFetch]: fetch }),
-        execute: [oidc.enableNonRepudiationChecks, ...(isLoopback(issuer) ? [oidc.allowInsecureRequests] : [])],
+        ...(ask && { [oidc.customFetch]: ask }),
+        execute: [oidc.enableNonRepudiationChecks, ...(!own && isLoopback(issuer) ? [oidc.allowInsecureRequests] : [])],
         timeout: ANSWERS_WITHIN_SECONDS,
       });
     const next = { found: asked, until: Date.now() + KNOWN_FOR };
@@ -134,7 +158,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     if (attempts.length >= MOST_ATTEMPTS) for (const name of attempts) deleteCookie(c, name, COOKIE);
   };
 
-  const begin = async (c: Context<SignInEnv>, provider: Provider, { returnTo, addToSession, invite, again }: Begin) => {
+  const begin = async (c: Context<SignInEnv>, provider: Provider, { returnTo, addToSession, invite, test, again }: Begin) => {
     c.set('asked', provider);
     const attempt: Attempt = {
       provider: provider.id,
@@ -143,6 +167,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       verifier: oidc.randomPKCECodeVerifier(),
       returnTo,
       addToSession: addToSession ?? null,
+      test,
       invite,
       expiresAt: Date.now() + ATTEMPT_SECONDS * 1000,
     };
@@ -156,6 +181,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       prompt: 'select_account',
       ...(again && provider.key !== GOOGLE && { max_age: '60' }),
     });
+    if (householdOf(provider) && target.protocol !== 'https:') throw new Error('the page of the service is not private');
     forgetOldAttempts(c);
     await setSignedCookie(c, attemptCookie(attempt.state), encode(attempt), cookieKey, { ...COOKIE, maxAge: ATTEMPT_SECONDS });
     return target.href;
@@ -186,9 +212,9 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     };
   };
 
-  const finishAdding = async (c: Context, provider: Provider, identity: Identity, sessionId: string) => {
+  const finishAdding = async (c: Context, provider: Provider, identity: Identity, attempt: Attempt) => {
     const session = await readSession(c, db, providers);
-    if (session?.id !== sessionId) {
+    if (session?.id !== attempt.addToSession || session.only !== null) {
       onFailure('other_session');
       return refuseLogin(c, 403, 'You signed out or changed accounts in the meantime. Start again from your account page.');
     }
@@ -196,13 +222,19 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       onFailure('expired');
       return refuseLogin(c, 403, 'It took too long. Start again from your account page.');
     }
-    const result = await addLogin(db, session.userId, provider.key, identity);
+    const own = householdOf(provider);
+    if (own && attempt.test) {
+      const isSame = await db.transaction((tx) => inHousehold(own.household, async () => await isAdmin(tx, session.userId) && passTest(tx, own)));
+      if (!isSame) return refuseLogin(c, 409, 'The settings changed in the meantime. Test them again.');
+      securityEvent(session.userId, { event: 'sign-in-tested', household: own.household });
+    }
+    const result = await addLogin(db, session.userId, provider.key, identity, undefined, own?.household ?? null);
     if (result === 'taken') {
       onFailure('login_taken');
       return refuseLogin(c, 409, 'That login already belongs to someone else.');
     }
     if (result === 'added') securityEvent(session.userId, { event: 'login-added' });
-    return c.redirect(`/account?login=${result}`);
+    return c.redirect(attempt.test ? '/account/household?sign-in=tested' : `/account?login=${result}`);
   };
 
   const notAnswered = (c: Context, provider: Provider | undefined, returnTo: string) => {
@@ -240,7 +272,8 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     try {
       identity = await verify(c, provider, attempt);
     } catch (error) {
-      if (isUnanswered(error)) {
+      // Whoever typed the address of a household's own service is not told what is there.
+      if (householdOf(provider) || isUnanswered(error)) {
         logFailure(c, 'sign-in failed:', error);
         if (!attempt.addToSession) return notAnswered(c, provider, attempt.returnTo);
         onFailure('provider');
@@ -259,19 +292,31 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
         },
       });
     }
-    if (attempt.addToSession) return finishAdding(c, provider, identity, attempt.addToSession);
+    if (attempt.addToSession) return finishAdding(c, provider, identity, attempt);
 
     const { invite } = attempt;
     const proof = invite && { id: invite.id, hashes: lookupHashes(lookupKey, invite.codeHash) };
     const home = invite?.start;
     if (home && !allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new spaces are off.');
+    const own = householdOf(provider);
+    const before = own && await readSession(c, db, providers);
     const complete = () => db.transaction(async (tx) => {
       const result = await resolveSignIn(tx, provider.key, identity, proof,
-        home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)));
+        home && ((person) => startHousehold(inTransaction(db, tx), home.name, person, Date.now(), home.country)), own?.household ?? null);
+      if (before && result && typeof result !== 'string' && result.userId !== before.userId) throw new OtherPerson();
       if (result && typeof result !== 'string') await startSession(c, tx, result.loginId, identity.signedInAt);
       return result;
     });
-    const login = await (home ? inHousehold(FIRST, complete) : complete());
+    let login: Awaited<ReturnType<typeof complete>>;
+    try {
+      login = await (home ? inHousehold(FIRST, complete) : complete());
+    } catch (error) {
+      if (!(error instanceof OtherPerson)) throw error;
+      onFailure('other_session');
+      return splash.sendBack(
+        c, { status: 409, reason: 'You are signed in as somebody else here', detail: 'Sign out first.', temper: 'judging' }, { href: '/', text: 'Open my inventory' },
+      );
+    }
     if (typeof login === 'string') return splash.refuseInvite(c, login);
     if (login === null) {
       onFailure('not_allowed');
@@ -285,6 +330,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       return splash.askToSignIn(c, {
         returnTo: attempt.returnTo,
         refusedBy: provider,
+        ...(own && { own }),
         notice: {
           status: 403,
           reason: `This ${provider.name} account is not on the list`,
@@ -300,8 +346,13 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       await inHousehold(login.household, () => db.announce(''));
       keepHousehold(c, login.household);
     }
+    if (own) {
+      keepHousehold(c, own.household);
+      setCookie(c, HOME_COOKIE, own.address, { ...COOKIE, maxAge: YEAR });
+    }
     const isFresh = identity.signedInAt === undefined || isRecent({ signedInAt: identity.signedInAt });
-    return c.redirect(attempt.returnTo === CONFIRMED && !isFresh ? '/account?login=remembered' : attempt.returnTo);
+    const isConfirming = [CONFIRMED, HOUSEHOLD_CONFIRMED].includes(attempt.returnTo);
+    return c.redirect(isConfirming && !isFresh ? '/account?login=remembered' : attempt.returnTo);
   };
 
   const app = new Hono<SignInEnv>();
@@ -311,7 +362,7 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     if (error instanceof DatabaseUnavailable) throw error;
     logFailure(c, 'sign-in failed:', error);
     const asked = c.get('asked') ?? (providers.length === 1 ? providers[0] : undefined);
-    if (c.req.method === 'POST' && c.req.path.endsWith('/add-login')) {
+    if (c.req.method === 'POST' && /\/(add-login|test-provider)$/.test(c.req.path)) {
       onFailure('provider');
       return c.json({ error: `${asked?.name ?? 'The sign-in service'} did not answer as expected. Try again.` }, 502);
     }
@@ -320,7 +371,8 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
 
   app.get('/sign-in', async (c) => {
     const returnTo = localPath(c.req.query('to'));
-    const chosen = providers.length === 1 ? providers[0] : providers.find(({ id }) => id === c.req.query('with'));
+    const named = providers.find(({ id }) => id === c.req.query('with'));
+    const chosen = named ?? (providers.length === 1 && !await rememberedProvider(c, db, settings) ? providers[0] : undefined);
     if (chosen) return c.redirect(await begin(c, chosen, { returnTo, again: c.req.query('again') === '1' }));
     return splash.askToSignIn(c, { returnTo });
   });
@@ -336,42 +388,86 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       : Object.fromEntries(new URLSearchParams(await c.req.text()));
     const input = typeof body?.['code'] === 'string' ? body['code'] : '';
     const code = codeIn(input, settings.publicUrl);
-    const chosen = providers.find(({ id }) => id === body?.['with']) ?? providers[0]!;
     const { invite, error } = await checkInvite(requestAddress(c, settings.trustTraefik), code);
     if (!invite) return splash.refuseInvite(c, error ?? 'That code didn’t work');
+    const own = invite.household_id === null ? null : await openProvider(db, invite.household_id, settings);
+    const chosen = (body?.['with'] === 'household' && own) || (providers.find(({ id }) => id === body?.['with']) ?? providers[0]!);
     if (invite.household_id === null) {
       if (!allowNewHouseholds) return splash.refuseInvite(c, 'Invites for new spaces are off.');
       const start = newHousehold.safeParse(body);
       if (body?.['join'] !== '1' || !start.success) return splash.offerHousehold(c, invite.inviter, code);
       return c.redirect(await begin(c, chosen, { returnTo: '/', invite: { id: invite.id, codeHash: codeHash(code), start: start.data } }), 303);
     }
-    if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, invite.household, code);
+    if (body?.['join'] !== '1') return splash.offerInvite(c, invite.inviter, invite.household, code, own);
     return c.redirect(await begin(c, chosen, { returnTo: '/', invite: { id: invite.id, codeHash: codeHash(code) } }), 303);
   });
 
   // Each answer is a question to the sign-in service, and anybody can make one up.
+  const queue = () => limitStrangers({ atOnce: 4, inLine: 40, perMinute: 30 });
+  const answer = async (c: Context<SignInEnv>, provider: Provider, inTurn: ReturnType<typeof queue>) => {
+    const answered = await inTurn(visitor(requestAddress(c, settings.trustTraefik)), () => finish(c, provider));
+    if (answered) return answered;
+    onFailure('too_many');
+    c.header('Retry-After', '60');
+    return splash.sendBack(
+      c,
+      { status: 429, reason: 'Too many sign-ins at once', detail: 'The cats need a minute.', temper: 'sleepy' },
+      { href: provider.callback + new URL(c.req.url).search, text: 'Try again' },
+    );
+  };
   for (const provider of providers) {
     // For each, so that one that hangs does not hold up the others.
-    const inTurn = limitStrangers({ atOnce: 4, inLine: 40, perMinute: 30 });
-    app.get(provider.callback.replace(/^\/auth/, ''), async (c) => {
-      const answer = await inTurn(visitor(requestAddress(c, settings.trustTraefik)), () => finish(c, provider));
-      if (answer) return answer;
-      onFailure('too_many');
-      c.header('Retry-After', '60');
-      return splash.sendBack(
-        c,
-        { status: 429, reason: 'Too many sign-ins at once', detail: 'The cats need a minute.', temper: 'sleepy' },
-        { href: provider.callback + new URL(c.req.url).search, text: 'Try again' },
-      );
-    });
+    const inTurn = queue();
+    app.get(provider.callback.replace(/^\/auth/, ''), (c) => answer(c, provider, inTurn));
   }
 
-  app.post('/add-login', async (c) => {
+  const ofHouseholds = new Map<number, ReturnType<typeof queue>>();
+  app.get('/callback/home/:household{[1-9]\\d{0,8}}', async (c) => {
+    const household = Number(c.req.param('household'));
+    // Only the browser that began has the cookie, so nobody learns which households have a provider.
+    const attempt = decode((await getSignedCookie(c, cookieKey, attemptCookie(c.req.query('state') ?? ''))) || undefined);
+    const provider = attempt && await readProvider(db, household, settings);
+    const isOpen = provider && attempt.provider === provider.id && (attempt.test || await openProvider(db, household, settings));
+    if (!isOpen) return finish(c, UNKNOWN);
+    if (!ofHouseholds.has(household)) ofHouseholds.set(household, queue());
+    return answer(c, provider, ofHouseholds.get(household)!);
+  });
+
+  app.get('/home/:address', async (c) => {
+    const own = await providerAt(db, c.req.param('address'), settings);
+    return splash.askToSignIn(c, { returnTo: '/', ...(own && { own }) });
+  });
+
+  app.post('/home/:address', async (c) => {
+    const own = await providerAt(db, c.req.param('address'), settings);
+    const returnTo = localPath(new URLSearchParams(await c.req.text()).get('to') ?? undefined);
+    return own ? c.redirect(await begin(c, own, { returnTo }), 303) : splash.askToSignIn(c, { returnTo });
+  });
+
+  const forOwnLogins = async (c: Context) => {
     const session = await readSession(c, db, providers);
     if (!session) throw fail(401, 'You are not signed in');
     requireSameAccount(c, session);
+    if (session.only !== null) throw fail(403, LIMITED);
+    return session;
+  };
+
+  app.post('/test-provider', async (c) => {
+    const session = await forOwnLogins(c);
+    const { household } = await readBody(c, z.strictObject({ household: z.int().positive() }));
+    if (!await inHousehold(household, () => isAdmin(db, session.userId))) throw fail(403, 'Only owners can change how people sign in.');
+    if (!isRecent(session)) return c.json({ location: confirmPath(session, providers, HOUSEHOLD_CONFIRMED) });
+    const provider = await readProvider(db, household, settings);
+    if (!provider) throw fail(409, 'Set it up first.');
+    return c.json({ location: await begin(c, provider, { returnTo: '/account/household', addToSession: session.id, test: true }) });
+  });
+
+  app.post('/add-login', async (c) => {
+    const session = await forOwnLogins(c);
     const { provider: id } = await readBody(c, z.object({ provider: z.string() }));
-    const provider = providers.find((candidate) => candidate.id === id);
+    const household = Number(/^household:([1-9]\d{0,8})$/.exec(id)?.[1]);
+    const isMember = household && await db.first('SELECT 1 FROM members WHERE household_id = ? AND user_id = ?', household, session.userId);
+    const provider = isMember ? await openProvider(db, household, settings) : providers.find((candidate) => candidate.id === id);
     if (!provider) throw fail(400, 'Unknown sign-in service');
     if (!isRecent(session)) return c.json({ location: confirmPath(session, providers) });
     return c.json({ location: await begin(c, provider, { returnTo: '/account', addToSession: session.id }) });

@@ -11,6 +11,7 @@ import { attachOrderFile, getOrder } from './orders.js';
 import { keyOf } from './pending-files.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
+import { isConfigured } from './sign-in-scope.js';
 import type { Database, FileStore, Queries } from './storage.js';
 import { getThing } from './things.js';
 
@@ -39,13 +40,13 @@ const ticket = (token: string, handle: string) => createHmac('sha256', token).up
 
 export async function putPhoto(c: Context, db: Database, files: FileStore, settings: SignInSettings) {
   const digest = hash(/^Bearer ([\w-]{43})$/i.exec(c.req.header('authorization') ?? '')?.[1] ?? '');
-  const upload = await db.first<{ token_id: number; issuer: string }>(
-    `SELECT u.token_id, l.issuer FROM assistant_uploads u JOIN assistant_tokens a ON a.id = u.token_id
+  const upload = await db.first<{ token_id: number; issuer: string; only: number | null }>(
+    `SELECT u.token_id, l.issuer, l.only_household_id AS "only" FROM assistant_uploads u JOIN assistant_tokens a ON a.id = u.token_id
      JOIN logins l ON l.id = a.login_id WHERE u.put_hash = ? AND u.expires_at > ? AND u.file_id IS NULL AND a.access = 'change'
      AND a.resource = ? AND a.household_id = ?`,
     digest, Date.now(), `${settings.publicUrl}/mcp`, requireHousehold(),
   );
-  if (!upload || !settings.providers.some((provider) => provider.key === upload.issuer)) throw unavailable();
+  if (!upload || !isConfigured(upload, settings.providers)) throw unavailable();
   await requireAssistant(db, upload.token_id);
   return limitAssistantUploads(c, async () => {
     await chargeAssistant(db, upload.token_id, 3);

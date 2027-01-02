@@ -26,6 +26,7 @@ import type {
 import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER, SUBJECT_HISTORY_HEADER } from '../shared/changes.js';
 import { today, type LotChange, type LotRestock } from '../shared/lots.js';
 import type { AdminOverview, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
+import type { HouseholdSignIn, HouseholdSignInInput } from '../shared/household-sign-in.js';
 import type { HouseholdChange } from '../shared/households.js';
 import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
@@ -217,6 +218,7 @@ export const api = {
   startInvite: () => call<NewInvite>('POST', `${service()}/invites`),
   cancelStart: (id: number) => remove(`${service()}/invites/${id}`),
   setPremium: (id: number, premium: boolean) => send<void>('PUT', `${service()}/homes/${id}/premium`, { premium }),
+  allowOwnSignIn: (id: number, allowed: boolean) => send<void>('PUT', `${service()}/homes/${id}/sign-in`, { allowed }),
   manageHome: (id: number, action: HouseholdAction) => send<void>('PUT', `${service()}/homes/${id}`, { action }),
   zebras: () => get<ZebraFleet>('/api/print/zebra'),
   setupZebra: (daemonId: number, request: ZebraRequest, sealed: string | null = null) =>
@@ -238,6 +240,12 @@ export const api = {
   removePerson: (id: number) => call<void>('DELETE', `/api/household/people/${id}`, undefined, undefined, { requestId: crypto.randomUUID() }),
   invalidCodes: (before: string) => get<InvalidCodes>(`${service()}/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
+  ownSignIn: () => get<HouseholdSignIn | null>('/api/household/sign-in'),
+  /** These answer with nothing, or with where to sign in again first. */
+  setOwnSignIn: (input: HouseholdSignInInput) => send<{ location: string } | undefined>('PUT', '/api/household/sign-in', input),
+  turnOwnSignIn: (to: 'on' | 'off') => call<{ location: string } | undefined>('POST', `/api/household/sign-in/${to}`),
+  removeOwnSignIn: () => call<{ location: string } | undefined>('DELETE', '/api/household/sign-in'),
+  testOwnSignIn: () => send<{ location: string }>('POST', '/auth/test-provider', { household: Number(householdId) }),
   /** Nothing, or where to sign in again first. */
   removeLogin: (id: number) => call<{ location: string } | undefined>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),

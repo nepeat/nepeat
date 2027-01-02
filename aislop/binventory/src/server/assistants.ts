@@ -5,6 +5,7 @@ import { requireHousehold } from './households.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
+import { isConfigured, LOGIN_COUNTS } from './sign-in-scope.js';
 import type { Database, Queries } from './storage.js';
 
 export const lifetime = 90 * 86_400_000;
@@ -36,17 +37,18 @@ export type Assistant = Pick<AssistantToken, 'id' | 'name' | 'access'> & { userI
 const connected = `FROM assistant_tokens a JOIN logins l ON l.id = a.login_id`;
 const valid = `WHERE a.client_id IS NOT NULL AND a.revoked_at IS NULL AND a.expires_at > ?
   AND EXISTS (SELECT 1 FROM members m JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL
-              WHERE m.household_id = a.household_id AND m.user_id = l.user_id)`;
+              WHERE m.household_id = a.household_id AND m.user_id = l.user_id)
+  AND (l.only_household_id IS NULL OR l.only_household_id = a.household_id) AND ${LOGIN_COUNTS}`;
 export const active = `${connected} JOIN assistant_credentials k ON k.token_id = a.id ${valid}`;
 
 export async function readAssistant(db: Queries, token: string, settings: SignInSettings): Promise<Assistant | null> {
   const now = Date.now();
-  const row = await db.first<Assistant & { issuer: string }>(
-    `SELECT a.id, a.name, a.access, a.token_hash AS "operationKey", a.household_id AS household, l.user_id AS "userId", l.issuer ${active}
+  const row = await db.first<Assistant & { issuer: string; only: number | null }>(
+    `SELECT a.id, a.name, a.access, a.token_hash AS "operationKey", a.household_id AS household, l.user_id AS "userId", l.issuer, l.only_household_id AS "only" ${active}
      AND k.access_hash = ? AND k.expires_at > ? AND a.resource = ?`,
     now, hash(token), now, `${settings.publicUrl}/mcp`,
   );
-  return row && settings.providers.some((provider) => provider.key === row.issuer) ? row : null;
+  return row && isConfigured(row, settings.providers) ? row : null;
 }
 
 export async function requireAssistant(db: Queries, id: number) {

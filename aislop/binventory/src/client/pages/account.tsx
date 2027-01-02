@@ -62,14 +62,14 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
       <Section title="Logins">
         <ul>
           {account.logins.map((login) => (
-            <Login key={login.id} action={account.logins.length > 1 && (
+            <Login key={login.id} action={!account.limited && (login.space || account.logins.filter(({ space }) => !space).length > 1) && (
               <button type="button" disabled={busy} onClick={() => remove(login)}>
                 Remove
               </button>
             )}>
               <b>{login.email || 'No email address'}</b>
               <small>
-                {login.provider}, {login.id === account.currentLogin ? 'in use here' : `used ${ago(login.lastUsedAt)}`}
+                {login.provider}{login.space && ` for ${login.space}`}, {login.id === account.currentLogin ? 'in use here' : `used ${ago(login.lastUsedAt)}`}
               </small>
             </Login>
           ))}
@@ -80,13 +80,13 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
             </Login>
           ))}
         </ul>
-        <div class="buttons">
-          {account.providers.map(({ id, name }) => (
+        {account.providers.length > 0 && <div class="buttons">
+          {account.providers.map(({ id, name, space }) => (
             <button key={id} type="button" disabled={busy} onClick={() => add(id)}>
-              {account.providers.length > 1 ? `Add ${name} login` : 'Add a login'}
+              {account.providers.length > 1 ? `Add ${name} login${space ? ` for ${space}` : ''}` : 'Add a login'}
             </button>
           ))}
-        </div>
+        </div>}
       </Section>
       <AssistantsSection />
       <button type="button" class="wide" disabled={busy} onClick={signOut}>

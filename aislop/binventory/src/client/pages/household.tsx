@@ -10,8 +10,9 @@ import { useAction } from '../hooks.js';
 import { queries, useOwn, useServer } from '../server.js';
 import { Icon } from '../icons.js';
 import { isPlainClick } from '../router.js';
-import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { useWide } from '../wide/use-wide.js';
+import { OwnSignIn } from './household-sign-in.js';
 import './household.css';
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -301,7 +302,12 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
   );
 }
 
-export function HouseholdPage() {
+const OUTCOMES: Record<string, string> = {
+  tested: 'The test worked. You can turn it on now.',
+  confirmed: 'You signed in again. Change the sign-in now.',
+};
+
+export function HouseholdPage({ outcome }: { outcome: string | null }) {
   const { data, error } = useOwn(queries.household);
   useTitle(data?.name ?? 'Space');
   const [form, setForm] = useState<'edit' | 'close'>();
@@ -323,6 +329,7 @@ export function HouseholdPage() {
         <h1><bdi>{data.name}</bdi></h1>
         {owner && <button type="button" onClick={() => setForm('edit')}>Edit</button>}
       </div>
+      {outcome && OUTCOMES[outcome] && <Notice tone="good">{OUTCOMES[outcome]}</Notice>}
       <Problem text={error || problem} reveal />
       <Section title="People">
         <ul class={`mt-3 divide-y divide-line ${card}`}>
@@ -341,6 +348,7 @@ export function HouseholdPage() {
         </ul>
       </Section>
       <Invites data={data} />
+      {owner && <OwnSignIn />}
       <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line py-4">
         {!canLeave && data.people.length > 1 && <small>To leave, hand over ownership first.</small>}
         {canLeave && <button class="link text-bad" type="button" disabled={busy} onClick={leave}>Leave this space</button>}

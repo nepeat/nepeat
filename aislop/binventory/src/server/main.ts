@@ -13,6 +13,7 @@ import { papersApp, readPapersSettings, readPapersUrl, trustCluster } from './pa
 import { recoverFiles } from './pending-files.js';
 import { createScriptRunner } from './script-runner.js';
 import { readFirstUser, readSignInSettings, readStorageSettings } from './settings.js';
+import { sweepLogins } from './sign-in-scope.js';
 import { closeSockets, createSocketServer } from './sockets.js';
 import { DatabaseUnavailable } from './storage.js';
 import { createFirstUser, hasUsers } from './users.js';
@@ -141,6 +142,7 @@ async function hourlyMaintenance() {
   }
   try {
     await db.transaction(expireAuthorizations);
+    await sweepLogins(db);
   } catch {
     console.error('Could not expire assistant registrations. Will retry.');
   }

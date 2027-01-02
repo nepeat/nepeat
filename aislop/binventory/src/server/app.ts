@@ -61,6 +61,7 @@ import { chooseSuggestions, suggestionChoice, suggestionCount, suggestions } fro
 import { listHistory } from './history.js';
 import { activityHistory, subjectHistory } from './subject-history.js';
 import { pace } from './pace.js';
+import { householdSignInRoutes } from './household-sign-in.js';
 import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
@@ -93,7 +94,7 @@ import { scan, search } from './search.js';
 import type { SignInSettings } from './settings.js';
 import { isRecent, readSession } from './sessions.js';
 import { securityEvent } from './security-events.js';
-import { confirmPath, signInRoutes } from './sign-in.js';
+import { confirmPath, LIMITED, rememberedProvider, signInRoutes } from './sign-in.js';
 import { logFailure } from './request-failure.js';
 import { requireOwnSocket } from './sockets.js';
 import { openSplash } from './splash.js';
@@ -252,16 +253,16 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   app.route('/mcp', mcpRoutes(db, files, signIn));
   app.route('/', oauthRoutes(db, signIn));
   app.use((c, next) => {
-    if (c.req.method === 'POST' && c.req.path === '/auth/invite') {
+    if (c.req.method === 'POST' && (c.req.path === '/auth/invite' || c.req.path.startsWith('/auth/home/'))) {
       const origin = c.req.header('origin');
       const source = c.req.header('sec-fetch-site');
       const local = origin === publicUrl || ((!origin || origin === 'null') && source === 'same-origin') || (!source && !origin);
-      if (!local) throw fail(403, 'Open the invite in this browser.');
+      if (!local) throw fail(403, c.req.path === '/auth/invite' ? 'Open the invite in this browser.' : 'Open the sign-in page in this browser.');
       return next();
     }
     return requireOwnRequests(c, next);
   });
-  const splash = openSplash(options.splash, providers);
+  const splash = openSplash(options.splash, providers, (c) => rememberedProvider(c, db, signIn));
   app.route('/splash', splash.files);
   app.get('/about', splash.about);
   for (const file of ['icon.svg', 'apple-touch-icon.png', 'manifest.webmanifest']) {
@@ -304,15 +305,15 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   const usedAt = new Map<number, number>();
   const admin = adminPages.dashboard;
-  app.route(`/api${admin}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret, Boolean(options.claude)));
+  app.route(`/api${admin}`, operatorRoutes(db, publicUrl, allowNewHouseholds, providers[0]!.clientSecret, { claude: Boolean(options.claude), canHaveOwn: signIn.households !== undefined }));
   app.on('GET', Object.values(adminPages), async (c, next) => {
     const { userId } = c.get('session');
-    if (!await isOperator(db, userId)) return next();
+    if (!await isOperator(db, c.get('session'))) return next();
     const page = await readPage(join(site, 'index.html'), 'utf8');
     const service = `<html data-user="${userId}" data-service="/api${admin}" data-admin="${admin}" `;
     if (c.req.path !== adminPages.preview && c.req.path !== adminPages.game) return c.html(page.replace('<html ', service));
     // The browser lets it reach nothing that is real, except how a label is drawn, which takes the font of the household.
-    const homes = await membershipsOf(db, userId);
+    const homes = await membershipsOf(db, c.get('session'));
     const home = homes.find(({ id }) => id === FIRST) ?? homes[0];
     const { origin } = new URL(c.req.url);
     c.header('content-security-policy', `connect-src blob: ${[`/api${admin}/build`, ...DRAWING].map((path) => origin + path).join(' ')}`);
@@ -320,10 +321,11 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
   });
 
   app.use(async (c, next) => {
-    const { userId } = c.get('session');
-    const households = await membershipsOf(db, userId);
+    const session = c.get('session');
+    const { userId } = session;
+    const households = await membershipsOf(db, session);
     const household = await chooseHousehold(c, db, households, isPage(c));
-    if (!household && !households.length && await isOperator(db, userId)) {
+    if (!household && !households.length && await isOperator(db, session)) {
       if (isPage(c)) return c.redirect(adminPages.households);
       if (c.req.method === 'GET' && c.req.path.startsWith('/assets/')) return next();
     }
@@ -346,7 +348,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     c.set('memberships', households);
     c.set('household', household);
-    return asMember(household.id, userId, next);
+    return asMember(household.id, userId, next, session.only !== null);
   });
 
   app.route('/oauth', consentRoutes(db, publicUrl, splash));
@@ -417,18 +419,24 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     keepHousehold(c, home.id);
     return c.body(null, 204);
   });
+  app.route('/api/household/sign-in', householdSignInRoutes({
+    db, settings: signIn, fetch: signInFetch, confirmPath: (session, to) => confirmPath(session, providers, to),
+  }));
   app.route('/api/household', householdRoutes(db, publicUrl, providers[0]!.clientSecret));
   app.route('/api/assistants', assistantRoutes(db));
   app.get('/api/account', async (c) => {
-    const { userId, loginId } = c.get('session');
+    const session = c.get('session');
+    const { userId, loginId } = session;
     return c.json<OwnAccount>({
-      ...(await describeAccount(db, userId, providers)),
+      ...(await describeAccount(db, userId, providers, session)),
       currentLogin: loginId,
+      limited: session.only !== null,
       admin: await isAdmin(db, userId),
     });
   });
   app.delete('/api/logins/:id', async (c) => {
     const session = c.get('session');
+    if (session.only !== null) throw fail(403, LIMITED);
     if (!isRecent(session)) return c.json({ location: confirmPath(session, providers) });
     await removeLogin(db, Number(c.req.param('id')), { userId: session.userId, providers });
     return c.body(null, 204);
@@ -780,7 +788,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const homes = c.get('memberships');
     const multiple = homes.length > 1 ? ` data-multiple="${encodeURIComponent(JSON.stringify(homes))}"` : '';
     const { userId } = c.get('session');
-    const operator = await isOperator(db, userId) ? ` data-admin="${admin}"` : '';
+    const operator = await isOperator(db, c.get('session')) ? ` data-admin="${admin}"` : '';
     const page = (await c.res.text()).replace('<html ', `<html data-user="${userId}" data-household="${c.get('household').id}" data-origin="${origin}"${multiple}${operator} `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8', 'content-security-policy': APP_CONNECTIONS } });
     c.res.headers.delete('content-length');

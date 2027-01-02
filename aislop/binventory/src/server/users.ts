@@ -16,6 +16,7 @@ interface LoginRow {
   user_id: number;
   issuer: string;
   email: string;
+  only_household_id: number | null;
   created_at: number;
   last_used_at: number;
 }
@@ -84,17 +85,19 @@ async function createLogin(
   issuer: string,
   identity: Identity,
   now: number,
+  only: number | null = null,
 ): Promise<number> {
   const login = await db.first<{ id: number }>(
-    `INSERT INTO logins (user_id, issuer, subject, email, created_at, last_used_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?5) RETURNING id`,
+    `INSERT INTO logins (user_id, issuer, subject, email, created_at, last_used_at, only_household_id)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6) RETURNING id`,
     userId,
     issuer,
     identity.subject,
     normalizeEmail(identity.email),
     now,
+    only,
   );
-  if (identity.verified) {
+  if (identity.verified && only === null) {
     await db.run(
       'DELETE FROM approvals WHERE issuer = ? AND email = ? AND user_id = ?',
       issuer,
@@ -114,7 +117,7 @@ export function recognizeLogin(
   return db.transaction(async (tx) => (await approvedLogin(tx, issuer, identity, now))?.loginId ?? null);
 }
 
-async function approvedLogin(db: Queries, issuer: string, identity: Identity, now: number) {
+async function approvedLogin(db: Queries, issuer: string, identity: Identity, now: number, only: number | null = null) {
   const known = await findLogin(db, issuer, identity.subject);
   if (known) {
     await holdPerson(db, known.user_id);
@@ -126,7 +129,8 @@ async function approvedLogin(db: Queries, issuer: string, identity: Identity, no
     );
     if (kept) return { loginId: known.id, userId: known.user_id };
   }
-  if (!identity.verified) return null;
+  // Nobody gets in by an address that the admin of a household's own provider can choose.
+  if (!identity.verified || only !== null) return null;
   const approval = await db.first<{ user_id: number }>(
     'SELECT user_id FROM approvals WHERE issuer = ? AND email = ?',
     issuer,
@@ -143,15 +147,16 @@ export async function loginFor(db: Queries, issuer: string, identity: Identity, 
 
 export async function resolveSignIn(
   db: Queries, issuer: string, identity: Identity, invite?: InviteProof,
-  start?: (userId: number) => Promise<number>,
+  start?: (userId: number) => Promise<number>, only: number | null = null,
 ) {
   const now = Date.now();
-  const known = await approvedLogin(db, issuer, identity, now);
+  const known = await approvedLogin(db, issuer, identity, now, only);
   // An address that nobody has verified makes no new account. Somebody who is known is not known by it.
-  if (!invite || !(known || identity.verified)) return known;
+  if (!invite || !(known || identity.verified || only !== null)) return known;
   const current = await findInvite(db, invite.hashes);
   const error = problemWith(current?.id === invite.id ? current : undefined);
   if (error) return known ?? error;
+  if (only !== null && current!.household_id !== only) return 'That code didn’t work';
   if (current!.household_id === null && (!start || current!.created_by === known?.userId)) return 'That code didn’t work';
   const join = async (userId: number) => {
     const accepted = await db.first(
@@ -175,7 +180,7 @@ export async function resolveSignIn(
     );
     if (!user) continue;
     const household = await join(user.id);
-    return { loginId: await createLogin(db, user.id, issuer, identity, now), userId: user.id, usedInvite: invite.id, household };
+    return { loginId: await createLogin(db, user.id, issuer, identity, now, only), userId: user.id, usedInvite: invite.id, household };
   }
 }
 
@@ -185,15 +190,17 @@ export function addLogin(
   issuer: string,
   identity: Identity,
   now = Date.now(),
+  only: number | null = null,
 ): Promise<'added' | 'known' | 'taken'> {
   return db.transaction(async (db) => {
     await holdPerson(db, userId);
-    if (!(await db.first('SELECT 1 FROM members WHERE user_id = ?', userId))) {
+    if (!(await (only === null ? db.first('SELECT 1 FROM members WHERE user_id = ?', userId)
+      : db.first('SELECT 1 FROM members WHERE user_id = ? AND household_id = ?', userId, only)))) {
       throw fail(403, 'You are no longer a member of this space.');
     }
     const known = await findLogin(db, issuer, identity.subject);
     if (known) return known.user_id === userId ? 'known' : 'taken';
-    await createLogin(db, userId, issuer, identity, now);
+    await createLogin(db, userId, issuer, identity, now, only);
     return 'added';
   });
 }
@@ -215,7 +222,8 @@ export async function removeLogin(
     if (!login || (userId !== undefined && login.user_id !== userId)) throw fail(404, 'That login does not exist');
     await holdPerson(db, login.user_id);
     const others = await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? AND id <> ?', login.user_id, id);
-    const usable = others.some((other) => providers.some((provider) => provider.key === other.issuer));
+    // One of a household's own provider opens only that, and its owner can turn it off.
+    const usable = others.some((other) => other.only_household_id === null && providers.some((provider) => provider.key === other.issuer));
     if (!usable) throw fail(409, 'The last login cannot be removed. Add another one first.');
     const assistants = await connectedWith(db, [id]);
     // Its sessions go with it, and the assistants that were connected in one of them, because a thief could have connected one.
@@ -230,12 +238,19 @@ export async function describeAccount(
   db: Queries,
   userId: number,
   providers: readonly Provider[],
+  { loginId, only }: { loginId?: number; only: number | null } = { only: null },
 ): Promise<Account> {
+  const own = await db.all<{ household: number; space: string; name: string | null; issuer: string | null; enabled_at: number | null }>(
+    `SELECT h.id AS household, h.name AS space, w.name, w.issuer, w.enabled_at FROM household_sign_in w
+     JOIN households h ON h.id = w.household_id AND h.closed_at IS NULL JOIN members m ON m.household_id = h.id AND m.user_id = ? ORDER BY h.id`, userId,
+  );
   const nameOf = (issuer: string) => providers.find((provider) => provider.key === issuer)?.name ?? new URL(issuer).host;
+  const ownOf = (login: LoginRow) => own.find(({ household }) => household === login.only_household_id);
   const user = await db.first<{ name: string }>('SELECT name FROM users WHERE id = ?', userId);
-  const logins = await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? ORDER BY created_at, id', userId);
+  const logins = (await db.all<LoginRow>('SELECT * FROM logins WHERE user_id = ? ORDER BY created_at, id', userId))
+    .filter(({ id, only_household_id: household }) => only === null ? household === null || own.some((one) => one.household === household) : id === loginId);
   const assistants = logins.length ? await connectedWith(db, logins.map(({ id }) => id)) : [];
-  const approved = await db.all<{ issuer: string; email: string }>(
+  const approved = only !== null ? [] : await db.all<{ issuer: string; email: string }>(
     'SELECT issuer, email FROM approvals WHERE user_id = ? ORDER BY created_at, email',
     userId,
   );
@@ -243,14 +258,18 @@ export async function describeAccount(
     name: user!.name,
     logins: logins.map((login) => ({
       id: login.id,
-      provider: nameOf(login.issuer),
+      provider: ownOf(login)?.name ?? nameOf(login.issuer),
+      ...(ownOf(login) && { space: ownOf(login)!.space }),
       email: login.email,
       createdAt: login.created_at,
       lastUsedAt: login.last_used_at,
       assistants: assistants.filter(({ login_id: id }) => id === login.id).map(({ name }) => name),
     })),
     approved: approved.map(({ issuer, email }) => ({ provider: nameOf(issuer), email })),
-    providers: providers.map(({ id, name }) => ({ id, name })),
+    providers: only !== null ? [] : [
+      ...providers.map(({ id, name }) => ({ id, name })),
+      ...own.filter(({ enabled_at: on }) => on !== null).map(({ household, space, name }) => ({ id: `household:${household}`, name: name!, space })),
+    ],
   };
 }
 
