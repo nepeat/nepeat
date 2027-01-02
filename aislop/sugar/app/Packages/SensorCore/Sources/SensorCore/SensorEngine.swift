@@ -32,7 +32,7 @@ public enum EngineError: Error, Equatable, LocalizedError {
       return
         "Sensor is leased by another device until \(Date(timeIntervalSince1970: Double(expiresAt)).formatted(date: .omitted, time: .shortened))."
     case .ended: return "Sensor has ended on the server."
-    case .unauthorized: return "The server rejected the bearer token."
+    case .unauthorized: return "The server rejected the device credential."
     case .invalidConfiguration(let detail): return detail
     case .uploadFailed(let detail): return "Upload failed: \(detail)"
     }

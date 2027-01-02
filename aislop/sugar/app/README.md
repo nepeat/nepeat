@@ -8,7 +8,7 @@ Generate the project with `xcodegen generate` in this directory, open `Sugar.xco
 
 The simulator starts in demo mode. Change the time window, drag on the chart to inspect a point, or select the previous sensor for the empty state. Demo readings refresh every ten seconds and never contact the server, Bluetooth, or Apple Health.
 
-Save the HTTPS base URL and bearer token in Settings, then turn off demo mode. Loopback HTTP is allowed for local development. The URL and token live in this device’s Keychain. Register sensors from Sensors → Add sensor with serial, account ID, 32 hex kAuth, 8 hex blePin, activation time, and label. Registration adds a server record; it does not activate or take over a sensor.
+Enter the HTTPS base URL in Settings and tap **Sign in**: the app runs the server’s device-code sign-in, opens the browser for approval and confirmation, and stores the device credential in this device’s Keychain. There is no pasted-token option. Loopback HTTP is allowed for local development. Settings shows the credential’s expiry; when the server rejects it (401) or it expires, the app clears it and asks you to sign in again. Register sensors from Sensors → Add sensor with serial, account ID, 32 hex kAuth, 8 hex blePin, activation time, and label. Registration adds a server record; it does not activate or take over a sensor.
 
 Sugar polls the selected sensor’s latest value and summary every 30 seconds in the foreground. Failed requests retry with 3-second exponential backoff capped at 60 seconds. The graph keeps local extrema for long windows. Health access is optional and write-only; with authorization, Sugar reconciles up to 14 days of server history into Apple Health using `<sensorSerial>:<lifeCount>` as the sync identifier.
 

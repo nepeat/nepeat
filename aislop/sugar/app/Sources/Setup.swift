@@ -332,14 +332,12 @@ struct Settings: View {
   @Bindable var model: Model
   @Bindable var runner: SensorRunner
   @State private var address = ""
-  @State private var token = ""
   @State private var notice: String?
   @State private var signingIn = false
   @State private var signInCode: String?
   @State private var signInURL: URL?
   @State private var confirmURL: URL?
   @State private var confirmDeviceName: String?
-  @State private var tokenExpiresAt: Date?
   var body: some View {
     NavigationStack {
       Form {
@@ -357,11 +355,13 @@ struct Settings: View {
         #endif
         Section {
           TextField("https://your-server", text: $address).keyboardType(.URL)
-            .onChange(of: address) { if address != model.server?.address { token = "" } }
-          if model.user == nil {
+          if let prompt = model.signInPrompt {
+            Label(prompt, systemImage: "exclamationmark.circle").font(.footnote)
+          }
+          if model.server == nil {
             Button(signingIn ? "Waiting for approval…" : "Sign in") {
               Task { await signIn() }
-            }.disabled(signingIn || Server(address: address, token: "x").base == nil)
+            }.disabled(signingIn || Server.base(address) == nil)
             if signingIn, let code = signInCode {
               VStack(alignment: .leading, spacing: 4) {
                 Text("Enter this code in the browser:").font(.footnote).foregroundStyle(Color.quiet)
@@ -387,34 +387,26 @@ struct Settings: View {
                 }
               }
             }
-          } else if let user = model.user {
-            LabeledContent("Signed in", value: user.name ?? user.email ?? user.id)
-            if let expiresAt = tokenExpiresAt {
+          } else {
+            if let user = model.user {
+              LabeledContent("Signed in", value: user.name ?? user.email ?? user.id)
+            }
+            if let expiresAt = model.server?.expiresAt {
               LabeledContent(
                 "Token expires",
-                value: expiresAt.formatted(date: .abbreviated, time: .omitted))
+                value: Date(timeIntervalSince1970: Double(expiresAt)).formatted(
+                  date: .abbreviated, time: .omitted))
             }
-            Button("Use a pasted token instead") { model.user = nil }
-          }
-          SecureField("Bearer token", text: $token)
-          Button("Save connection") {
-            let server = Server(address: address, token: token)
-            guard server.base != nil else {
-              notice = "Use HTTPS and enter a token."
-              return
-            }
-            do {
-              try server.save()
-              model.server = server
-              model.reset(clearSensors: true)
-              notice = model.demo ? "Saved. Turn off demo mode to connect." : "Saved to Keychain."
-            } catch { notice = error.localizedDescription }
+            Button("Sign out", role: .destructive) {
+              model.signOut()
+              notice = "Signed out."
+            }.disabled(signingIn)
           }
           if let notice { Text(notice).font(.footnote) }
         } header: {
           Text("Server")
         } footer: {
-          Text("The URL and token stay in this device’s Keychain.")
+          Text("Sign in with your browser. The device credential stays in this device’s Keychain.")
         }
         Section {
           Toggle("BLE reader", isOn: $runner.enabled).tint(Color.leaf).onChange(of: runner.enabled)
@@ -450,14 +442,13 @@ struct Settings: View {
           .foregroundStyle(Color.quiet)
       }.navigationTitle("Settings").autocorrectionDisabled().textInputAutocapitalization(.never)
         .onAppear {
-          address = model.server?.address ?? ""
-          token = model.server?.token ?? ""
+          address = model.server?.address ?? model.serverAddress
         }
     }
   }
 
   @MainActor private func signIn() async {
-    guard let base = Server(address: address, token: "pending").base else {
+    guard let base = Server.base(address) else {
       notice = "Enter the HTTPS server URL first."
       return
     }
@@ -466,7 +457,6 @@ struct Settings: View {
     signInURL = nil
     confirmURL = nil
     confirmDeviceName = nil
-    tokenExpiresAt = nil
     notice = nil
     defer { signingIn = false }
     do {
@@ -486,21 +476,18 @@ struct Settings: View {
         let poll: DeviceSignIn.Poll
         do {
           poll = try await transport.poll(base: base, deviceCode: start.deviceCode, deviceName: DeviceIdentity.name)
-        } catch {
+        } catch DeviceSignIn.Failure.unavailable {
           poll = .providerUnavailable
+        } catch {
+          poll = .pending
         }
         let (next, action) = DeviceSignIn.nextStep(after: poll, interval: interval)
         interval = next
         switch action {
         case .finish:
           if case .ok(let minted, _, let expiresAt, let user) = poll {
-            let server = Server(address: address, token: minted)
-            try server.save()
-            model.server = server
-            model.user = user
-            model.reset(clearSensors: true)
-            token = minted
-            if let expiresAt { tokenExpiresAt = Date(timeIntervalSince1970: Double(expiresAt)) }
+            let server = Server(address: address, token: minted, expiresAt: expiresAt)
+            try model.signedIn(server: server, user: user)
             notice = "Signed in as \(user.name ?? user.email ?? user.id)."
             signInCode = nil
             confirmURL = nil
@@ -520,14 +507,14 @@ struct Settings: View {
           continue
         case .waitAndPoll:
           continue
-        case .restart, .showDenied, .showRateLimited, .showManualFallback:
+        case .restart, .showDenied, .showRateLimited, .showUnavailable:
           notice =
             action == .showDenied
             ? "This account is not on the allowlist."
             : action == .showRateLimited
             ? "Too many sign-in attempts right now. Try again later."
-            : action == .showManualFallback
-            ? "Sign-in is unavailable right now. Paste a token from the account page instead."
+            : action == .showUnavailable
+            ? "Sign-in is unavailable on this server. Try again later."
             : "The sign-in code expired. Start again."
           signInCode = nil
           confirmURL = nil
