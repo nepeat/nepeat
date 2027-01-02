@@ -1,11 +1,12 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomInt } from 'node:crypto';
 import { Hono } from 'hono';
-import { householdChange, type HouseholdChange } from '../shared/households.js';
+import { z } from 'zod';
+import { givenRole, householdChange, type GivenRole, type HouseholdChange } from '../shared/households.js';
 import { ID_CHARACTERS } from '../shared/codes.js';
 import type { Household, HouseholdInvite, InvalidCodes, NewInvite } from '../shared/types.js';
 import { actorFor, changeOnce, fail, readBody, type AppEnv } from './context.js';
 import { revokeCreatedStations } from './daemon-auth.js';
-import { isLimited, requireHousehold } from './households.js';
+import { isLimited, requireHousehold, setWriter } from './households.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
 import { turnOff, turnOffIfSetBy } from './sign-in-scope.js';
@@ -35,11 +36,12 @@ export interface Invite {
   accepted_by: number | null;
   household_id: number | null;
   created_by: number;
+  is_restricted: number | null;
 }
 
 export const findInvite = (db: Queries, hashes: InviteProof['hashes']) =>
   db.first<Invite>(
-    `SELECT i.id, u.name AS inviter, COALESCE(h.name, '') AS household, i.expires_at, i.canceled_at, i.accepted_by, i.household_id, i.created_by
+    `SELECT i.id, u.name AS inviter, COALESCE(h.name, '') AS household, i.expires_at, i.canceled_at, i.accepted_by, i.household_id, i.created_by, i.is_restricted
      FROM invites i JOIN users u ON u.id = i.created_by LEFT JOIN households h ON h.id = i.household_id
      WHERE i.code_hash IN (?, ?) AND h.closed_at IS NULL`,
     ...hashes,
@@ -95,7 +97,7 @@ export async function keyInvites(db: Queries, secret: string) {
   }
 }
 
-export async function makeInvite(db: Queries, userId: number, publicUrl: string, secret: string, home: number | null = requireHousehold()): Promise<NewInvite> {
+export async function makeInvite(db: Queries, userId: number, publicUrl: string, secret: string, home: number | null, role: GivenRole = 'writer'): Promise<NewInvite> {
   const key = inviteKey(secret, home === null ? 'start' : 'household');
   const lookupKey = inviteKey(secret, 'lookup');
   for (;;) {
@@ -104,9 +106,9 @@ export async function makeInvite(db: Queries, userId: number, publicUrl: string,
     const now = Date.now();
     const stored = keyedHash(lookupKey, codeHash(code));
     const invite = await db.first<{ id: number }>(
-      `INSERT INTO invites (code_hash, created_by, expires_at, household_id, created_at, sealed_code) VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO invites (code_hash, created_by, expires_at, household_id, created_at, sealed_code, is_restricted) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
-      stored, userId, now + WEEK, home, now, seal(code, key, home, stored),
+      stored, userId, now + WEEK, home, now, seal(code, key, home, stored), role === 'member' ? 1 : null,
     );
     if (invite) return { id: invite.id, code: code.toUpperCase(), link: inviteLink(publicUrl, code) };
   }
@@ -123,10 +125,10 @@ export async function inviteHistory(
   const now = Date.now();
   const rows = await db.all<{
     id: number; code_hash: string; sealed_code: string | null; creator: string; created_at: number | null;
-    expires_at: number; canceled_at: number | null; recipient: string | null; total: number;
+    expires_at: number; canceled_at: number | null; is_restricted: number | null; recipient: string | null; total: number;
   }>(
     `SELECT i.id, i.code_hash, i.sealed_code, maker.name AS creator, i.created_at, i.expires_at,
-            i.canceled_at, guest.name AS recipient, count(*) OVER () AS total
+            i.canceled_at, i.is_restricted, guest.name AS recipient, count(*) OVER () AS total
      FROM invites i JOIN users maker ON maker.id = i.created_by LEFT JOIN users guest ON guest.id = i.accepted_by
      ${scope} ${onlyOpen ? 'AND i.canceled_at IS NULL AND i.accepted_by IS NULL AND i.expires_at > ?' : ''}
      ORDER BY i.id DESC LIMIT ?`,
@@ -138,7 +140,7 @@ export async function inviteHistory(
       : row.expires_at <= now ? 'expired' : 'open';
     return {
       id: row.id, createdBy: row.creator, createdAt: row.created_at ?? row.expires_at - WEEK,
-      expiresAt: row.expires_at, usedBy: row.recipient, status, code: code?.toUpperCase() ?? null,
+      expiresAt: row.expires_at, usedBy: row.recipient, status, ...(home !== null && { role: row.is_restricted ? 'member' : 'writer' }), code: code?.toUpperCase() ?? null,
       link: code && status === 'open' ? inviteLink(publicUrl, code) : null,
     };
   });
@@ -147,8 +149,8 @@ export async function inviteHistory(
 
 async function household(db: Queries, { name, role }: Pick<Household, 'name' | 'role'>): Promise<Household> {
   const id = requireHousehold();
-  const users = await db.all<{ id: number; name: string; role: string }>(
-    'SELECT u.id, u.name, m.role FROM members m JOIN users u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.id', id,
+  const users = await db.all<{ id: number; name: string; role: string; is_restricted: number | null }>(
+    'SELECT u.id, u.name, m.role, m.is_restricted FROM members m JOIN users u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.id', id,
   );
   const logins = role === 'owner' ? await db.all<{ user_id: number; email: string }>(
     `SELECT l.user_id, l.email FROM logins l JOIN members m ON m.user_id = l.user_id
@@ -157,8 +159,8 @@ async function household(db: Queries, { name, role }: Pick<Household, 'name' | '
   return {
     name, role,
     country: (await db.first<{ country: string }>('SELECT country FROM households WHERE id = ?', id))!.country,
-    people: users.map(({ id, name, role }) => ({
-      id, name, admin: role === 'owner', emails: logins.filter((login) => login.user_id === id).map(({ email }) => email),
+    people: users.map(({ id, name, role, is_restricted: restricted }) => ({
+      id, name, admin: role === 'owner', ...(restricted && role !== 'owner' && { restricted: true }), emails: logins.filter((login) => login.user_id === id).map(({ email }) => email),
     })),
     invites: role === 'owner' ? await db.all(
       `SELECT id, expires_at AS "expiresAt" FROM invites
@@ -259,11 +261,14 @@ async function manage(db: Queries, userId: number, input: HouseholdChange) {
       await endHouseholdAccess(db);
       break;
     }
+    case 'role':
+      if (!await setWriter(db, home, input.person, input.role === 'writer')) throw fail(409, 'This person is an owner or no longer here.');
+      break;
     case 'promote':
     case 'handover': {
       if (input.person === userId) throw fail(409, 'Choose another person.');
       const promoted = await db.first(
-        "UPDATE members SET role = 'owner' WHERE household_id = ? AND user_id = ? RETURNING user_id", home, input.person,
+        "UPDATE members SET role = 'owner', is_restricted = NULL WHERE household_id = ? AND user_id = ? RETURNING user_id", home, input.person,
       );
       if (!promoted) throw fail(409, 'This person is not a member of the space.');
       if (input.action === 'handover') {
@@ -297,9 +302,11 @@ export function householdRoutes(db: Database, publicUrl: string, secret: string)
   app.get('/', async (c) => c.json(await household(db, c.get('household'))));
   app.post('/invites', async (c) => {
     const person = c.get('session').userId;
+    // A page from before the roles names none, and says that whoever comes can edit everything.
+    const { role = 'writer' } = c.req.header('content-type') ? await readBody(c, z.strictObject({ role: givenRole.optional() })) : {};
     const invite = await db.transaction(async (tx) => {
       await checkOwner(tx, person);
-      return makeInvite(tx, person, publicUrl, secret);
+      return makeInvite(tx, person, publicUrl, secret, requireHousehold(), role);
     });
     securityEvent(person, { event: 'invite-created', invite: invite.id });
     return c.json(invite, 201);

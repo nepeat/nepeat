@@ -6,6 +6,7 @@ import { tagged } from '../shared/names.js';
 import type { State, Thing } from '../shared/types.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { requireOwn } from './households.js';
 import { requireAvailable } from './loan-items.js';
 import type { Queries } from './storage.js';
 import { findThings, getThing, placeDrawer } from './things.js';
@@ -137,15 +138,16 @@ async function close(actor: Writer, loan: Loan, undo: boolean, to: string | null
 }
 
 async function loanOrigin(db: Queries, id: number) {
-  const event = await db.first<{ from_id: string | null; detail: string }>('SELECT from_id, detail FROM events WHERE id = ?', id);
+  const event = await db.first<{ actor: number; from_id: string | null; detail: string }>('SELECT actor, from_id, detail FROM events WHERE id = ?', id);
   const { fromDrawer } = JSON.parse(event!.detail) as { fromDrawer?: string };
-  return { home: event!.from_id, fromDrawer };
+  return { by: event!.actor, home: event!.from_id, fromDrawer };
 }
 
 export async function undoLoan(actor: Writer, thing: Thing, id: number) {
   const loan = openLoan(thing, id);
   if (loan.remaining !== loan.quantity) throw fail(409, 'Part of this loan is already back.');
-  const { home: to, fromDrawer } = await loanOrigin(actor.db, id);
+  const { by, home: to, fromDrawer } = await loanOrigin(actor.db, id);
+  requireOwn(by);
   await checkPlace(actor.db, thing, to);
   if (loan.quantity) await changeStock(actor.db, thing, loan, loan.quantity);
   await close(actor, loan, true, to);

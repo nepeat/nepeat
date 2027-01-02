@@ -2,6 +2,7 @@ import type { AttributeEdit, AttributeValue } from './attributes.js';
 import type { Grid, Toolbox } from './cases.js';
 import type { DrawerRow } from './drawers.js';
 import type { Hint } from './hints.js';
+import type { GivenRole, Role } from './households.js';
 import type { Suggestion } from './suggestions.js';
 import type { Loan, LoanTerms } from './loans.js';
 import type { Lot } from './lots.js';
@@ -294,8 +295,9 @@ export type OwnAccount = Account & { currentLogin: number; admin: boolean; limit
 export interface Household {
   country: string;
   name: string;
-  role: 'owner' | 'member';
-  people: { id: number; name: string; admin: boolean; emails: string[] }[];
+  role: Role;
+  /** Restricted is a member who is no writer. */
+  people: { id: number; name: string; admin: boolean; restricted?: true; emails: string[] }[];
   invites: { id: number; expiresAt: number }[];
 }
 
@@ -313,6 +315,8 @@ export interface HouseholdInvite {
   createdAt: number;
   expiresAt: number;
   status: 'open' | 'used' | 'expired' | 'canceled';
+  /** What it makes somebody. Missing for one that starts a space. */
+  role?: GivenRole;
   usedBy: string | null;
 }
 

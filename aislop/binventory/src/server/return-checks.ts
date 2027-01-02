@@ -1,6 +1,7 @@
 import type { ReturnCheck, ReturnCheckInput, ReturnOrder, TestResult, TestUnit } from '../shared/return-checks.js';
 import type { FileInfo } from '../shared/types.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
+import { maySee } from './files.js';
 import type { Queries } from './storage.js';
 import { findThings } from './things.js';
 
@@ -75,7 +76,7 @@ async function withPlaces(db: Queries, received: Row[][], evidence: boolean): Pr
       units.set(id, {
         id, name, code, type, serialNumber, serialUnknown, oneOffKind, path, state, quantity,
         ...(thing.loan && { loan: thing.loan }),
-        ...(result.result === 'problem' && evidence && { files: files.filter((file) => file.thing === id) }),
+        ...(result.result === 'problem' && evidence && { files: files.filter((file) => file.thing === id && maySee(file)) }),
       });
     }
     if (!units.size) continue;

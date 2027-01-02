@@ -7,6 +7,7 @@ import { readUbiquiti } from '../shared/units.js';
 import { isPlaceType, type Thing } from '../shared/types.js';
 import { change, changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { mayWrite } from './households.js';
 import type { Queries } from './storage.js';
 
 const COUNTED = `SELECT a.id, a.name, a.type, COUNT(t.id) AS things
@@ -123,11 +124,13 @@ export const privatePairing = async (db: Queries, texts: string[]) => texts.leng
 
 export async function thingAttributes(db: Queries, thing: Item): Promise<AttributeValue[]> {
   if (isPlaceType(thing.type)) return [];
-  return db.all<AttributeValue>(
+  const values = await db.all<AttributeValue>(
     `SELECT a.id, a.name, a.type, v.value FROM attributes a JOIN thing_attributes v ON v.attribute_id = a.id
      WHERE v.thing_id = ? ORDER BY lower(a.name), a.id`,
     thing.id,
   );
+  // With a pairing code anybody nearby can take the device over.
+  return mayWrite() ? values : values.filter(({ name }) => !pairingName(name));
 }
 
 export const validAttribute = {

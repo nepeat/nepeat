@@ -4,6 +4,7 @@ import { printerCode, SMALL_LENGTH } from '../shared/printers.js';
 import { savedLabelLength, type CustomBatch, type PrintBatch, type PrintedLabel } from '../shared/printing.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { requireWriter } from './households.js';
 import { customPicture, drawPicture } from './label-canvas.js';
 import { getPrinter } from './printers.js';
 import { printedLabels, sendLabel } from './printing.js';
@@ -11,6 +12,7 @@ import { getThing } from './things.js';
 
 export async function prepareBatch(actor: Actor, font: Buffer | null, publicUrl: string, batch: CustomBatch | PrintBatch) {
   const { db, now } = actor;
+  if ('custom' in batch) requireWriter();
   const printer = await getPrinter(db, batch.printerId);
   const dpi = printer.kind === 'zebra' ? printer.dpi : undefined;
   const draw = async (row: PrintedLabel | CustomBatch) => {

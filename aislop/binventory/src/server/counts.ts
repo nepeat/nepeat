@@ -4,9 +4,10 @@ import { difference, nextSighting, reviewedCount } from '../shared/count.js';
 import type { countInput } from '../shared/inputs.js';
 import { destinationProblem, holderProblem, sourceProblem } from '../shared/move.js';
 import { tagged } from '../shared/names.js';
-import type { CountResult } from '../shared/types.js';
+import { isGone, type CountResult } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { requireWriter } from './households.js';
 import { findThings, getThing, placeDrawer, relocate } from './things.js';
 
 type Count = z.output<typeof countInput>;
@@ -37,6 +38,7 @@ export function recordCount(actor: Actor, id: string, input: Count): Promise<Cou
       await db.run('UPDATE things SET misses = 0, last_seen_at = ? WHERE id = ?', Math.max(now, thing.lastSeenAt + 1), thing.id);
     }
     for (const thing of found) {
+      if (isGone(thing.state)) requireWriter();
       const problem = sourceProblem(thing) ?? destinationProblem(thing, place);
       if (problem) throw fail(409, problem.text);
       await relocate(db, thing.id, id, now);

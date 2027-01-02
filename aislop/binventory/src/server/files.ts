@@ -5,6 +5,7 @@ import type { FileInfo, FileKind } from '../shared/types.js';
 import { prepareAttachment } from './attachments.js';
 import { feedLater } from './cat.js';
 import { fail, type Actor } from './context.js';
+import { mayWrite } from './households.js';
 import { dropFiles, keyOf, queueRemovals, reserveFile } from './pending-files.js';
 import { scanFile } from './scans3d.js';
 import type { Database, FileStore, Queries, StoredFile } from './storage.js';
@@ -65,11 +66,14 @@ export async function storeFile(
   return id;
 }
 
-export const listFiles = (db: Queries, thing: string): Promise<FileInfo[]> =>
-  db.all<FileInfo>(
+/** A receipt can show where somebody lives and how they paid. */
+export const maySee = ({ kind }: Pick<FileInfo, 'kind'>) => kind !== 'receipt' || mayWrite();
+
+export const listFiles = async (db: Queries, thing: string): Promise<FileInfo[]> =>
+  (await db.all<FileInfo>(
     'SELECT id, kind, name, content_type AS "contentType", size FROM files WHERE thing_id = ? ORDER BY created_at, id',
     thing,
-  );
+  )).filter(maySee);
 
 export const attachFile = (thing: string, upload: Omit<Upload, 'body' | 'size'>, now: number) =>
   (tx: Queries, id: string, size: number) =>
@@ -97,14 +101,14 @@ export const hasFile = async (db: Queries, id: string) =>
   Boolean(await db.first('SELECT 1 FROM files WHERE id = ?1 UNION ALL SELECT 1 FROM place_hints WHERE photo_id = ?1', id) ?? await scanFile(db, id));
 
 export async function readFile(db: Queries, store: FileStore, id: string): Promise<Response> {
-  const row = await db.first<StoredName>(
-    `SELECT name, content_type FROM files WHERE id = ?1
+  const row = await db.first<StoredName & Pick<FileInfo, 'kind'>>(
+    `SELECT kind, name, content_type FROM files WHERE id = ?1
      UNION ALL
-     SELECT 'photo', content_type FROM place_hints h JOIN things t ON t.id = h.thing_id
+     SELECT 'photo', 'photo', content_type FROM place_hints h JOIN things t ON t.id = h.thing_id
      WHERE h.photo_id = ?1 AND t.removed_at IS NULL`,
     id,
   );
-  if (row) return sendFile(store, id, row);
+  if (row) return sendFile(store, id, maySee(row) ? row : undefined);
   // Another scan gets another ID, so this one never has to be asked for again.
   return sendFile(store, id, await scanFile(db, id), 'private, max-age=31536000, immutable');
 }

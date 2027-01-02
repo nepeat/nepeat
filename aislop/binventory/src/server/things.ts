@@ -51,7 +51,8 @@ import { saveAttributes, thingAttributes } from './attributes.js';
 import { protectSubjects } from './subject-history.js';
 import { pairingName } from '../shared/pairing.js';
 import { changeOnce, fail, fingerprint, type Actor } from './context.js';
-import { factoryLogin as readLogin, loginRevision, saveFactoryLogin } from './factory-login.js';
+import { factoryLogin as readLogin, holdsLogin, loginRevision, saveFactoryLogin } from './factory-login.js';
+import { mayWrite, requireOwn, requireWriter } from './households.js';
 import { visibility, visible } from './empty-bins.js';
 import { recordEdits } from './edit-history.js';
 import { recordEvent } from './history.js';
@@ -174,7 +175,7 @@ const toThing = (row: ThingRow, compartment = compartmentOf(row)): Thing => ({
   oldCode: row.old_code,
   type: row.type,
   name: row.name,
-  description: row.description,
+  description: holdsLogin(row.description) && !mayWrite() ? '' : row.description,
   ...(row.notes && { notes: JSON.parse(row.notes) as ThingNote[] }),
   ...(row.tags && { tags: splitLines(row.tags) }),
   parent: row.parent_id,
@@ -1272,6 +1273,8 @@ function beforeMove({ sighting, lastSeenAt, drawerSize, type, state, soldPriceCe
 }
 
 export async function moveTo(actor: Actor<Queries>, source: Thing, to: string | null, { drawer, compartment }: Spot = {}, traded?: Thing) {
+  // That brings back what was sold or thrown out, and moves furniture.
+  if (isGone(source.state) || !source.portable) requireWriter();
   const now = Math.max(actor.now, source.lastSeenAt + 1, (traded?.lastSeenAt ?? 0) + 1);
   if (drawer === undefined && source.parent === to) drawer = source.drawer;
   await relocate(actor.db, source.id, to, now);
@@ -1376,8 +1379,9 @@ export async function restoreMove(actor: Actor<Queries>, id: string, expected: n
     const check = async (id: string) => {
       const thing = await getThing(db, id);
       requireAvailable(thing);
-      const last = await db.first<{ id: number; at: number; type: EventType; from_id: string | null; detail: string }>(
-        'SELECT id, at, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+      const last = await db.first<{ id: number; at: number; actor: number; type: EventType; from_id: string | null; detail: string }>(
+        'SELECT id, at, actor, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+      requireOwn(last?.actor);
       const { before = itemBeforeMove, fromDrawer, toDrawer, fromCompartment, toCompartment, traded, state } = JSON.parse(last?.detail ?? '{}') as EventDetail;
       if (typeof expected !== 'number') {
         if (!before?.state || last?.id !== expected.event || last.type !== 'liquidated' || !isGone(thing.state) ||
@@ -1388,6 +1392,7 @@ export async function restoreMove(actor: Actor<Queries>, id: string, expected: n
           last.at !== expected || thing.lastSeenAt !== last.at || thing.drawer !== toDrawer || thing.compartment !== toCompartment) {
         throw fail(409, `${tagged(thing)} was moved or counted again since then.`);
       }
+      if (!thing.portable || (before.state && isGone(before.state))) requireWriter();
       if (before.state && isGone(before.state) && hasContents(thing)) throw fail(409, `Move everything out of ${tagged(thing)} first`);
       if (last.from_id !== thing.parent && !(before.state && last.from_id === null)) {
         const destination = last.from_id === null ? null : await getThing(db, last.from_id);
@@ -1529,8 +1534,9 @@ export function undoCorrection(actor: Actor, id: string, correction: number) {
   return changeOnce(actor, ['undo correction', id, correction], async (actor) => {
     const { db, now } = actor;
     const thing = await requirePresentItem(db, id);
-    const last = await db.first<{ id: number; detail: string }>(
-      'SELECT id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    const last = await db.first<{ id: number; actor: number; detail: string }>(
+      'SELECT id, actor, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    requireOwn(last?.actor);
     const { previousQuantity, left, correctionUndone } = JSON.parse(last?.detail ?? '{}') as EventDetail;
     if (last?.id !== correction || correctionUndone || previousQuantity === undefined || thing.lots || thing.quantity !== left) {
       throw fail(409, `${tagged(thing)} has changed since then. Check its history.`);

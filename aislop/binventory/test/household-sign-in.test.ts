@@ -290,7 +290,7 @@ describe('a session through it', () => {
     const limited = await open();
     expect((await enter(limited, page, EMAIL)).status).toBe(302);
     const session = await read<Session>(limited.visit('/api/session'));
-    expect(session.households).toMatchObject([{ id: 1, role: 'member' }]);
+    expect(session.households).toMatchObject([{ id: 1, role: 'writer' }]);
     expect(await read<OwnAccount>(limited.visit('/api/account'))).toMatchObject({ limited: true, providers: [], approved: [], admin: false, logins: [{ provider: 'Elm Street' }] });
     expect((await limited.visit('/api/admin')).status).toBe(404);
     expect(await (await limited.visit('/admin')).text()).not.toContain('data-service');

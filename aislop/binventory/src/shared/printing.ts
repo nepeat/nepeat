@@ -72,6 +72,8 @@ export interface PrintJob {
   isOld: boolean;
   problem: string | null;
   sentBy: string;
+  /** Somebody else sent it, and this person cannot decide about it. */
+  locked?: true;
   createdAt: number;
   computer: string | null;
 }

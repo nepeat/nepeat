@@ -22,7 +22,7 @@ export async function sendInvoices(db: Database, files: FileStore, userId = 1, n
   for (const [index, invoice] of INVOICES.entries()) {
     const bytes = Buffer.from(`%PDF-1.7 ${invoice.title}`);
     const file = { name: `${invoice.title}.pdf`, type: 'application/pdf', sha256: createHash('sha256').update(bytes).digest('hex') };
-    await asMember(1, userId, () => keepSent({ db, userId, now: now - index }, files, {
+    await asMember(1, userId, 'owner', () => keepSent({ db, userId, now: now - index }, files, {
       paper: String(31 - index), invoice: sentInvoice.parse({ ...invoice, file }), file: { size: bytes.length, body: new Blob([bytes]).stream() },
     }));
   }

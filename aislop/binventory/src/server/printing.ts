@@ -20,7 +20,7 @@ import {
 } from '../shared/printing.js';
 import { change, fail, type Actor } from './context.js';
 import { readReference, referenceTo } from './history.js';
-import { requireHousehold } from './households.js';
+import { mayWrite, requireHousehold, requireWriter } from './households.js';
 import { customPicture, drawingFont } from './label-canvas.js';
 import { getPrinter, printerSettings } from './printers.js';
 import { labelPrinted } from './suggestion-state.js';
@@ -70,6 +70,7 @@ export async function defaultItemLabel(db: Queries) {
 }
 
 export async function setItemLabel(db: Queries, value: ItemLabel) {
+  requireWriter();
   await db.run('UPDATE households SET item_label = ? WHERE id = ?', value, requireHousehold());
 }
 
@@ -94,6 +95,7 @@ export function sendLabel(actor: Actor, input: InventoryJob | CustomJob): Promis
     const source = 'thing' in input ? input : undefined;
     const sticker = source && STICKER_CODE.test(source.thing) ? Number(source.thing.slice(4)) : null;
     if (sticker) {
+      requireWriter();
       const target = await getPrinter(db, sticker);
       if (source?.stickerCode !== undefined && source.stickerCode !== printerCode(target)) {
         throw fail(409, 'The printer address changed. Check the sticker and try again.');
@@ -175,6 +177,9 @@ export async function answerJobs(actor: Actor, input: z.output<typeof answerInpu
       );
     }
     const { answer, jobs } = input;
+    if (!mayWrite() && await db.first(
+      `SELECT 1 FROM print_jobs WHERE sent_by <> ? AND id IN (${jobs.map(() => '?').join(', ')}) LIMIT 1`, userId, ...jobs.map(({ id }) => id),
+    )) throw fail(403, 'Only writers can decide about labels that somebody else sent.');
     if (input.printerId !== undefined) {
       if (answer !== 'print' || jobs.length !== 1) throw fail(400, 'Move one label at a time.');
       const { id, state, attempt } = jobs[0]!;
@@ -241,6 +246,7 @@ interface JobRow {
   length: number;
   state: JobState;
   problem: string | null;
+  sent_by: number;
   sent_by_name: string;
   created_at: number;
   asked_at: number;
@@ -275,7 +281,7 @@ export const recentPrintJobs = (db: Queries, now: number, limit = SHOWN_JOBS) =>
        ORDER BY (state = 'unclear') DESC, (state IN ('printing', 'failed')) DESC, (state = 'waiting') DESC, id DESC
        LIMIT ?
      )
-     SELECT j.id, j.printer_id, j.sticker_id, s.name AS sticker_name, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, u.name AS sent_by_name,
+     SELECT j.id, j.printer_id, j.sticker_id, s.name AS sticker_name, j.attempt, ${referenceTo('t', 'thing')}, ${referenceTo('i', 'item')}, j.pole, j.length, j.state, j.problem, j.sent_by, u.name AS sent_by_name,
             j.created_at, j.asked_at, j.label_serial, j.custom_label, c.name AS computer_name, shown.total
      FROM print_jobs j
      JOIN shown ON shown.id = j.id
@@ -354,6 +360,7 @@ export async function readPrinting(db: Queries, userId: number, limit = SHOWN_JO
       isOld: row.state === 'waiting' && row.asked_at < now - FRESH_MILLISECONDS,
       problem: row.problem,
       sentBy: row.sent_by_name,
+      ...(!mayWrite() && row.sent_by !== userId && { locked: true as const }),
       createdAt: row.created_at,
       computer: row.computer_name ?? settings.printers.find((p) => p.id === row.printer_id)?.name ?? null,
     })),

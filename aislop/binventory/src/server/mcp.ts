@@ -13,9 +13,10 @@ import { tools } from './assistant-tools.js';
 import { offerUpload, putPhoto } from './assistant-uploads.js';
 import { keptCat, tellCat, type Meal } from './cat.js';
 import { change, changeOnce, fail, fingerprint, inTransaction, type Actor } from './context.js';
-import { inHousehold } from './households.js';
+import { asMember, inHousehold, needRight, roleIn } from './households.js';
 import { inTurn } from './limit-calls.js';
 import { logFailure } from './request-failure.js';
+import { TOOL_RIGHTS } from './rights.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
 import { DatabaseUnavailable, type Database, type FileStore, type Queries } from './storage.js';
@@ -39,6 +40,9 @@ async function execute(
   const tool = tools.find((item) => item.spec.name === name);
   if (!tool) throw fail(404, 'There is no such tool.');
   if (tool.mode !== 'read' && assistant.access !== 'change') throw fail(403, 'This connection is set to Read only. A person can reconnect it with Read/Write.');
+  const right = TOOL_RIGHTS[name];
+  if (!right || right === 'owner') throw fail(403, 'Nobody may use this tool yet.');
+  needRight(right);
   const task = tool.parse(raw);
   const actor: Actor = { db, userId: assistant.userId, now: Date.now(), assistant: assistant.name };
   const context = { actor, files, publicUrl, tokenId: assistant.id, upload: () => offerUpload(actor, assistant, publicUrl) };
@@ -157,12 +161,13 @@ export function mcpRoutes(db: Database, files: FileStore, settings: SignInSettin
       capabilities: { tools: {} },
       instructions: `Use find, then look. Inventory changes preview by default; codes created in previews are provisional. Have the person confirm all readings from images or documents before saving. Never send unit identifiers or serials to lookup services. Save with save:true, a unique key and the digest of the preview. With Read/Write, leave unsolicited observations quietly via suggest, without preview or save. ${warning}`,
     });
-    server.setRequestHandler(ListToolsRequestSchema, () => ({
-      tools: tools.filter(({ mode }) => mode === 'read' || assistant.access === 'change').map(({ spec }) => spec),
-    }));
+    const role = await roleIn(db, assistant.household, assistant.userId) ?? 'member';
+    const isOffered = ({ mode, spec: { name } }: typeof tools[number]) =>
+      (mode === 'read' || assistant.access === 'change') && (role !== 'member' || TOOL_RIGHTS[name] === 'member');
+    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: tools.filter(isOffered).map(({ spec }) => spec) }));
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       try {
-        return await inHousehold(assistant.household, async () => {
+        return await asMember(assistant.household, assistant.userId, role, async () => {
           const answer = await execute(db, files, settings.publicUrl, assistant, params.name, params.arguments ?? {});
           await requireAssistant(db, assistant.id);
           return reply(answer);

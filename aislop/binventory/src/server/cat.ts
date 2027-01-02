@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { levelAt, moodAt, pointsAt, seats, type Cat, type CatChange, type Mood, type Seat } from '../shared/cat.js';
 import type { EventType } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
-import { isLimited, requireHousehold } from './households.js';
+import { isLimited, requireHousehold, requireWriter } from './households.js';
 import type { Database, Queries } from './storage.js';
 
 const HOUR = 3_600_000;
@@ -186,6 +186,7 @@ export const changeCat = (actor: Actor, input: CatChange) =>
       await db.run('UPDATE users SET gamification = ? WHERE id = ?', Number(input.gamification), userId);
       return;
     }
+    requireWriter();
     const row = await read(current);
     if (!row?.gamification) throw fail(403, 'Gamification is off.');
     if ('name' in input) await db.run('UPDATE households SET cat_name = ? WHERE id = ?', input.name, requireHousehold());

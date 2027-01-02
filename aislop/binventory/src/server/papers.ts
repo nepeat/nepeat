@@ -167,10 +167,11 @@ export function papersApp({ db, metrics, providers, verify, ...options }: Papers
     const answered = await limit(subject, async () => {
       const key = issuer.replace(/\/+$/, '');
       // The permanent number of the account too, because an address alone can be given to somebody else.
+      // An invoice shows prices and addresses, so only writers send and see them.
       c.set('homes', providers.some((provider) => provider.key === key) ? await db.all<Home>(
         `SELECT h.id, h.name, l.user_id AS "userId" FROM logins l JOIN members m ON m.user_id = l.user_id
          JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL
-         WHERE l.issuer = ? AND l.subject = ? AND l.email = ? ORDER BY h.id`,
+         WHERE l.issuer = ? AND l.subject = ? AND l.email = ? AND (m.role = 'owner' OR m.is_restricted IS NULL) ORDER BY h.id`,
         key, subject, email.trim().toLowerCase(),
       ) : []);
       if (!c.get('homes').length) throw fail(403, 'This account is not a member of any space in inventory');
@@ -183,7 +184,7 @@ export function papersApp({ db, metrics, providers, verify, ...options }: Papers
   /** Where the paper already is, with what became of it. */
   const whereIs = async (homes: Home[], paper: string) => {
     for (const home of homes) {
-      const state = await asMember(home.id, home.userId, () => sentState(db, paper));
+      const state = await asMember(home.id, home.userId, 'writer', () => sentState(db, paper));
       if (state) return { home, state };
     }
     return undefined;
@@ -230,7 +231,7 @@ export function papersApp({ db, metrics, providers, verify, ...options }: Papers
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (createHash('sha256').update(bytes).digest('hex') !== invoice.data.file.sha256) throw fail(400, 'The file did not arrive whole');
     const { id, userId } = home;
-    return asMember(id, userId, () => inTurn(async () => {
+    return asMember(id, userId, 'writer', () => inTurn(async () => {
       const upload = { size: bytes.length, body: new Blob([bytes]).stream() };
       await keepSent({ db, userId, now: Date.now() }, files, { paper, invoice: invoice.data, file: upload });
       await db.announce('');

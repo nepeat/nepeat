@@ -5,6 +5,7 @@ import { tagged } from '../shared/names.js';
 import { isGone, isUsedUp, type EventDetail, type EventType, type Thing, type ThingType } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { requireOwn, requireWriter } from './households.js';
 import type { Queries } from './storage.js';
 import { comeBack, findThings, MISSES, requirePresentItem, someAgain } from './things.js';
 import { usedUpBy } from './used-up.js';
@@ -119,6 +120,8 @@ export async function applyLot(
   const lots = [...thing.lots];
   const index = lots.findIndex((each) => lotKey(each) === lotKey(lot));
   const found = lots[index];
+  // Another date or lot number says more than how many there are.
+  if (!found || action === 'discard') requireWriter();
   if (action !== 'stow' && found?.quantity !== lot.quantity) throw changed();
   if (!found && lot.quantity && !restores) throw changed();
   const adding = action === 'stow';
@@ -170,6 +173,7 @@ function withAdded(lots: Lot[], added: Lot[]) {
 /** Answers with the time that `undoRestock` wants. */
 export const restockLots = (actor: Actor, id: string, input: LotRestock) =>
   changeOnce(actor, ['lot', id, input], async (actor) => {
+    requireWriter();
     const thing = await requirePresentItem(actor.db, id);
     if (!isUsedUp(thing)) throw someAgain(thing);
     const { parent, quantity, level, food, lots, sighting } = thing;
@@ -193,6 +197,7 @@ export const restockLots = (actor: Actor, id: string, input: LotRestock) =>
 /** Takes all the lots back that were stowed at once, as if it had not happened. Refused once anything else has happened. */
 export const undoRestock = (actor: Actor, id: string, input: { stowedAt: number }) =>
   changeOnce(actor, ['undo restock', id, input], async (actor) => {
+    requireWriter();
     const { db, now } = actor;
     const thing = await requirePresentItem(db, id);
     const last = await db.first<{ id: number; to_id: string | null; detail: string }>(
@@ -214,8 +219,10 @@ export const undoUse = (actor: Actor, id: string, input: { usedAt: number }) =>
   changeOnce(actor, ['undo use', id, input], async (actor) => {
     const { db, now } = actor;
     const thing = await requirePresentItem(db, id);
-    const last = await db.first<{ id: number; type: EventType; from_id: string | null; detail: string }>(
-      'SELECT id, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    const last = await db.first<{ id: number; actor: number; type: EventType; from_id: string | null; detail: string }>(
+      'SELECT id, actor, type, from_id, detail FROM events WHERE thing_id = ? ORDER BY id DESC LIMIT 1', id);
+    requireOwn(last?.actor);
+    if (last?.type === 'discarded') requireWriter();
     const { used, lot } = JSON.parse(last?.detail ?? '{}') as EventDetail;
     if (!last || !used || !isUsedUp(thing) || thing.lastSeenAt !== input.usedAt || thing.parent !== last.from_id ||
         (used.quantity === null) !== (thing.quantity === null) || !used.lots !== !thing.lots) {

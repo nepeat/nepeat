@@ -1,7 +1,7 @@
 import { codeOf } from '../shared/codes.js';
 
 type Event =
-  | { event: 'rename' | 'promote' | 'handover' | 'leave'; household: number; target?: number }
+  | { event: 'rename' | 'promote' | 'role' | 'handover' | 'leave'; household: number; target?: number }
   | { event: 'signed-in' | 'login-added' | 'login-removed' }
   | { event: 'assistant-created' | 'assistant-revoked'; assistant: number }
   | { event: 'invite-created' | 'invite-canceled' | 'invite-used'; invite: number }
