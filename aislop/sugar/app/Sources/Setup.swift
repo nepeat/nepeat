@@ -70,6 +70,9 @@ struct Sensors: View {
           if runner.enabled && !model.demo && model.sensor != nil {
             DiagnosticsPanel(runner: runner)
           }
+          if !model.demo && model.server != nil {
+            PairingPanel(model: model)
+          }
         }.padding()
       }.background(Color.ground).navigationTitle("Sensors").refreshable { await model.refresh() }
         .toolbar {
@@ -91,6 +94,86 @@ struct Sensors: View {
         } message: { _ in
           Text("Existing readings are kept. This does not stop the physical sensor.")
         }
+    }
+  }
+}
+
+struct PairingPanel: View {
+  let model: Model
+  @State private var accountID = ""
+  @State private var busy = false
+  @State private var notice: String?
+  @State private var confirmingTakeover = false
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label("Pair a sensor", systemImage: "wave.3.right").font(.headline)
+      Text(
+        "Hold the top of the iPhone on the sensor. Fresh activation starts a new sensor; takeover rebinds an active one and rotates its Bluetooth PIN."
+      ).font(.footnote).foregroundStyle(Color.quiet)
+      TextField("Account ID", text: $accountID).autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+      Button {
+        Task { await activate(fresh: true) }
+      } label: {
+        Label("Activate new sensor (NFC)", systemImage: "plus.circle").frame(
+          maxWidth: .infinity)
+      }.buttonStyle(.borderedProminent).tint(Color.leaf).disabled(busy || !validAccount)
+      Button {
+        confirmingTakeover = true
+      } label: {
+        Label("Take over active sensor (NFC)", systemImage: "arrow.triangle.2.circlepath")
+          .frame(maxWidth: .infinity)
+      }.buttonStyle(.bordered).disabled(busy || !validAccount)
+      if busy { ProgressView().frame(maxWidth: .infinity) }
+      if let notice { Text(notice).font(.footnote).foregroundStyle(Color.quiet) }
+    }.panel()
+      .onAppear { if accountID.isEmpty { accountID = model.sensor?.accountID ?? "" } }
+      .confirmationDialog(
+        "Take over this sensor?",
+        isPresented: $confirmingTakeover, titleVisibility: .visible
+      ) {
+        Button("Take over sensor", role: .destructive) {
+          Task { await activate(fresh: false) }
+        }
+      } message: {
+        Text(
+          "The sensor’s Bluetooth PIN is rotated and the manufacturer app is disconnected. The manufacturer app will need an NFC rescan to reconnect."
+        )
+      }
+  }
+
+  private var validAccount: Bool {
+    (try? NFCPairingPlanner.receiverID(accountID: accountID)) != nil
+  }
+
+  @MainActor private func activate(fresh: Bool) async {
+    guard let server = model.server else { return }
+    busy = true
+    notice = nil
+    defer { busy = false }
+    do {
+      let paired = try await NFCPairingService().run(
+        mode: fresh ? .freshActivation : .takeover, accountID: accountID)
+      guard paired.hasActivationCredentials else {
+        notice = "NFC read finished without an activation response."
+        return
+      }
+      notice = "Pairing \(paired.serial)…"
+      let key = try await BLEPairingRunner().authorize(paired: paired, accountID: accountID)
+      let activation =
+        paired.activationTime > 0 ? paired.activationTime : Int(Date().timeIntervalSince1970)
+      var input = Enrollment()
+      input.serial = paired.serial
+      input.accountID = accountID
+      input.kAuth = Hex.encode(key)
+      input.blePin = paired.blePinHex
+      input.activationTime = activation
+      let saved = try await API(server: server).add(input)
+      model.selected = saved.serial
+      model.reset()
+      notice = "Paired \(paired.serial). Cached reconnect is now the default."
+    } catch {
+      notice = error.localizedDescription
     }
   }
 }

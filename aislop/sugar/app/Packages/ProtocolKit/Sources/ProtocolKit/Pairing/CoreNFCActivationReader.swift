@@ -5,11 +5,19 @@ import Foundation
 
 @available(iOS 17.0, *)
 public final class Patch3NFCActivationReader: NSObject, @unchecked Sendable {
+    /// Optional gate called with the parsed `0xA1` patch info before any
+    /// activation command is sent. Throw to abort the scan without writing.
+    private let patchInfoValidator: (@Sendable (Patch3NFCPatchInfo) throws -> Void)?
     private let queue = DispatchQueue(label: "org.roundwhitedisc.nfc", qos: .userInitiated)
     private let lock = NSLock()
     private var session: NFCTagReaderSession?
     private var continuation: CheckedContinuation<Patch3NFCScanResult, Error>?
     private var mode: Patch3NFCScanMode?
+
+    public init(patchInfoValidator: (@Sendable (Patch3NFCPatchInfo) throws -> Void)? = nil) {
+        self.patchInfoValidator = patchInfoValidator
+        super.init()
+    }
 
     public func scan(mode: Patch3NFCScanMode) async throws -> Patch3NFCScanResult {
         guard NFCTagReaderSession.readingAvailable else {
@@ -68,7 +76,9 @@ public final class Patch3NFCActivationReader: NSObject, @unchecked Sendable {
             guard let mode else {
                 throw Patch3NFCError.noTag
             }
-            let result = try await Patch3NFCActivationSequence.run(mode: mode) { code, parameters in
+            let result = try await Patch3NFCActivationSequence.run(
+                mode: mode, validate: patchInfoValidator
+            ) { code, parameters in
                 try await customCommand(tag: tag, code: code, parameters: parameters)
             }
             complete(.success(result), message: Self.successMessage(for: result.commandCode))

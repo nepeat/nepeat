@@ -37,13 +37,19 @@ public enum Patch3NFCActivationSequence {
 
     /// Full exchange for `mode`. `now` is only used when the mode carries no
     /// explicit activation time.
+    ///
+    /// `validate` runs after the `0xA1` patch info is parsed and before any
+    /// `0xA0`/`0xA8` command is sent, so a caller can refuse a sensor family
+    /// or state without changing the tag.
     public static func run(
         mode: Patch3NFCScanMode,
         maxPatchInfoReads: Int = maxPatchInfoReads,
         now: () -> Date = { Date() },
+        validate: ((Patch3NFCPatchInfo) throws -> Void)? = nil,
         transceive: (_ code: UInt8, _ parameters: Data) async throws -> Data
     ) async throws -> Patch3NFCScanResult {
         let patchInfo = try await readPatchInfo(maxReads: maxPatchInfoReads, transceive: transceive)
+        try validate?(patchInfo)
 
         let commandCode: NFCActivationCommandCode
         let receiverID: UInt32

@@ -226,8 +226,19 @@ import ProtocolKit
           credentials: credentials,
           commandTimeout: configuration.commandTimeout
         )
+      } catch let error as PairingStrategyError {
+        // The full handshake is configured but not usable (missing identity);
+        // fall back to the cached path rather than failing the cycle.
+        await log.append(.warning, "full handshake unavailable (\(error)); cached reconnect")
+        let flow = try PairingFlow(
+          transport: transport, sensorCertSigningKeys: Patch3PatchSigningKey.known)
+        handshake = try await flow.runCachedReconnectHandshake(
+          tail4: credentials.blePin,
+          phase5RawKey: credentials.kAuth,
+          commandTimeout: configuration.commandTimeout
+        )
       } catch {
-        await log.append(.warning, "cached reconnect failed: \(Self.describe(error))")
+        await log.append(.warning, "handshake failed: \(Self.describe(error))")
         throw error
       }
       let dataPlane = try DataPlaneSession(sessionMaterial: handshake.sessionMaterial)

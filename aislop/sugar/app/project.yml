@@ -16,7 +16,11 @@ targets:
   Sugar:
     platform: iOS
     type: application
-    sources: [Sources, Assets.xcassets]
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      - path: Resources
+        buildPhase: resources
     dependencies:
       - package: ProtocolKit
         product: ProtocolKit
@@ -28,6 +32,7 @@ targets:
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Save glucose readings from your server to Apple Health.
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Read glucose readings from your paired sensor.
         INFOPLIST_KEY_UIBackgroundModes: bluetooth-central
+        INFOPLIST_KEY_NFCReaderUsageDescription: Hold the top of the iPhone near the sensor to pair it.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

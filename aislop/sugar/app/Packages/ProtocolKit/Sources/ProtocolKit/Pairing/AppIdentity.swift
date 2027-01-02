@@ -89,6 +89,12 @@ public enum AppIdentities {
         install(try parse(json: json))
     }
 
+    /// Remove installed credentials. Authorization entry points throw
+    /// `AppIdentityError.notInstalled` again until `install` is called.
+    public static func uninstall() {
+        lock.withLock { current = nil }
+    }
+
     public static var isInstalled: Bool {
         lock.withLock { current != nil }
     }
