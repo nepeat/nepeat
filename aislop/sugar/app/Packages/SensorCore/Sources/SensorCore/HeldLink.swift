@@ -55,9 +55,6 @@ public actor HeldLink {
     public var diagnostics: LinkDiagnostics
     public var pairing: any PairingStrategy
     public var leaseSeconds = 900
-    /// A reading waits at most this long in the background for a second one,
-    /// so that two share an upload.
-    public var batchInterval: TimeInterval = 50
     /// Seconds a connect may stay pending in the foreground before a scan
     /// looks for the sensor as well.
     public var scanFallback: TimeInterval = 90
@@ -135,7 +132,9 @@ public actor HeldLink {
   private var leaseAsked = false
 
   private var uploadTask: Task<Void, Never>?
-  private var oldestPendingAt: Date?
+  private var hasPending = false
+  /// When the oldest live reading arrived that is not uploaded yet.
+  private var oldestReadingAt: Date?
   private var uploadFailures = 0
   private var lastUploadAttempt: Date?
 
@@ -234,7 +233,7 @@ public actor HeldLink {
     saved = await host.loadSession()
     let pending = await host.pendingCount()
     status.sync.pending = pending
-    if pending > 0 { oldestPendingAt = .distantPast }
+    hasPending = pending > 0
     publish()
   }
 
@@ -530,8 +529,8 @@ public actor HeldLink {
       await finish()
       return
     }
-    // The minute's other messages may come before its reading; uploading on
-    // those would send the previous reading alone.
+    // In the background one upload a minute, with the reading. Its other
+    // messages go along or wait for the next one.
     if foreground || out.minutes.contains(where: \.live) { uploadIfDue(force: false) }
   }
 
@@ -544,7 +543,10 @@ public actor HeldLink {
       await host.store(out.samples, anchor: stream.anchor)
       if !out.samples.isEmpty {
         status.sync.pending += out.samples.count
-        oldestPendingAt = oldestPendingAt ?? time
+        hasPending = true
+        if out.samples.contains(where: { $0.origin == .live }) {
+          oldestReadingAt = oldestReadingAt ?? time
+        }
       }
     }
     // After storing: a minute that counts as received is never stored again.
@@ -625,19 +627,17 @@ public actor HeldLink {
 
   // MARK: - Server
 
-  /// In the background two readings share an upload. After three failures in a
-  /// row the server is tried every five minutes; readings stay stored.
+  /// Every reading goes up at once: the sensor sends it a minute after the
+  /// time it carries, so sharing an upload would make half of them more than
+  /// two minutes old. After three failures in a row the server is tried every
+  /// five minutes; readings stay stored.
   private func uploadIfDue(force: Bool) {
-    guard uploadTask == nil, let oldestPendingAt else { return }
+    guard uploadTask == nil, hasPending else { return }
     let time = now()
-    if !force {
-      guard foreground || time.timeIntervalSince(oldestPendingAt) >= configuration.batchInterval
-      else { return }
-      if uploadFailures >= 3, let lastUploadAttempt,
-        time.timeIntervalSince(lastUploadAttempt) < 290
-      {
-        return
-      }
+    if !force, uploadFailures >= 3, let lastUploadAttempt,
+      time.timeIntervalSince(lastUploadAttempt) < 290
+    {
+      return
     }
     let done = host.beginBackgroundWork("upload")
     uploadTask = Task { [weak self] in
@@ -667,8 +667,9 @@ public actor HeldLink {
     lastUploadAttempt = now()
     status.sync.uploading = true
     publish()
-    let waitingSince = oldestPendingAt
-    oldestPendingAt = nil
+    let waitingSince = oldestReadingAt
+    oldestReadingAt = nil
+    hasPending = false
     let result = await host.upload()
     status.sync.uploading = false
     switch result {
@@ -679,21 +680,23 @@ public actor HeldLink {
       status.sync.pending = pending
       status.sync.lastUploadAt = now()
       status.sync.lastUploadError = nil
-      if let waitingSince, waitingSince != .distantPast {
+      if let waitingSince {
         let wait = now().timeIntervalSince(waitingSince)
         status.diagnostics.uploaded(after: wait, at: now())
         await log.append(
           .info, "uploaded \(accepted) reading(s), the oldest waited \(Int(wait))s")
       }
-      if pending > 0, oldestPendingAt == nil { oldestPendingAt = now() }
+      if pending > 0 { hasPending = true }
     case .failed(let reason, let pending):
       uploadFailures += 1
       status.sync.pending = pending
       status.sync.lastUploadError = reason
-      oldestPendingAt = waitingSince ?? oldestPendingAt ?? now()
+      hasPending = true
+      oldestReadingAt = waitingSince ?? oldestReadingAt
       await log.append(.warning, "upload failed, \(pending) reading(s) stay stored: \(reason)")
     case .busy:
-      oldestPendingAt = waitingSince ?? oldestPendingAt
+      hasPending = true
+      oldestReadingAt = waitingSince ?? oldestReadingAt
     case .ended:
       await end()
     }
