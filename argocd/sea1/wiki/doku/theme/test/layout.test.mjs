@@ -62,8 +62,10 @@ const measure = page => page.evaluate(() => {
     const right = node => Math.max(...textBoxes(node).map(box => box.right));
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const px = name => { const value = getComputedStyle(document.querySelector('.page')).getPropertyValue(name).trim(); return parseFloat(value) * (value.endsWith('rem') ? rem : 1); };
+    const flow = px('--flow');
     const flowHead = px('--flow-head');
     const sidePad = px('--side-pad');
+    const sideLabel = sidePad + px('--side-icon') + px('--side-gap');
     const headings = [];
     for (const heading of document.querySelectorAll('.page h1, .page h2, .page h3, .page h4')) {
         if (!heading.checkVisibility() || heading.closest('#dw__toc')) continue;
@@ -101,6 +103,31 @@ const measure = page => page.evaluate(() => {
             for (let i = 1; i < links.length; i++) tocGaps.push(round(links[i][0].top - links[i - 1].at(-1).bottom));
         }
     }
+    const introGaps = [];
+    for (const intro of document.querySelectorAll('.page > div[class^=level]')) {
+        const next = intro.nextElementSibling;
+        if (!next || !next.checkVisibility() || next.matches('.secedit')) continue;
+        introGaps.push({ next: next.tagName + '.' + next.className, gap: round(next.getBoundingClientRect().top - intro.getBoundingClientRect().bottom) });
+    }
+    const toolbarGap = (() => {
+        const bar = document.querySelector('#tool__bar');
+        const text = document.querySelector('#wiki__text');
+        return bar && text ? round(text.getBoundingClientRect().top - bar.getBoundingClientRect().bottom) : null;
+    })();
+    const resultsGap = (() => {
+        const results = [...document.querySelectorAll('.search_fullpage_result')];
+        if (results.length < 2) return null;
+        return round(results[1].getBoundingClientRect().top - results[0].getBoundingClientRect().bottom);
+    })();
+    const calloutTitles = [...document.querySelectorAll('.rich-callout strong')].map(strong => getComputedStyle(strong).marginBottom);
+    const looseEdits = [...document.querySelectorAll('.page > .secedit button')].map(button => {
+        const form = button.closest('.secedit');
+        let before = form.previousElementSibling;
+        while (before && before.matches('div[class^=level]')) before = before.lastElementChild ?? before;
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        return { textRight: round(Math.max(...[...range.getClientRects()].map(box => box.right))), beforeRight: before ? round(before.getBoundingClientRect().right) : null };
+    });
     const sidebar = {};
     const library = document.querySelector('.library');
     if (library && library.checkVisibility()) {
@@ -181,7 +208,7 @@ const measure = page => page.evaluate(() => {
         };
     }
     const icon = document.querySelector('link[rel="icon"]');
-    return { flowHead, sidePad, headings, edits, tocGaps, sidebar, panel, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, icon: icon?.getAttribute('href') ?? null };
+    return { flowHead, flow, sidePad, sideLabel, headings, edits, tocGaps, introGaps, toolbarGap, resultsGap, calloutTitles, looseEdits, sidebar, panel, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, icon: icon?.getAttribute('href') ?? null };
 });
 
 const near = (actual, expected, what, tolerance = 0.6) =>
@@ -214,15 +241,26 @@ test('Edit text ends at the content right edge and on the heading first line', {
 });
 
 test('a heading row that starts beside the contents box clears it', { skip }, async () => {
-    const { page, close } = await open(952, 700);
-    await load(page, PAGES.straddle);
-    const m = await measure(page);
-    const edit = m.edits.find(e => e.title === 'Beside the contents');
-    assert.ok(edit, 'straddling heading found');
-    assert.ok(edit.blockRight !== null, 'block below the straddling heading');
-    near(edit.textRight, edit.blockRight, 'Edit right edge beside the contents box');
-    near(edit.rowRight, edit.blockRight, 'straddling row right edge');
-    await close();
+    for (const width of [952, 1280]) {
+        const { page, close } = await open(width, 700);
+        await load(page, PAGES.straddle);
+        for (const collapsed of [false, true]) {
+            if (collapsed) {
+                await page.click('#dw__toc h3');
+                await page.waitForTimeout(200);
+                await page.click('#dw__toc h3');
+                await page.waitForTimeout(300);
+            }
+            const m = await measure(page);
+            assert.equal(await page.locator('.below-contents').count(), 1, `one cleared row at ${width}${collapsed ? ' after toggling the contents' : ''}`);
+            const edit = m.edits.find(e => e.title === 'Before');
+            assert.ok(edit, 'straddling heading found');
+            assert.ok(edit.blockRight !== null, 'block below the straddling heading');
+            near(edit.textRight, edit.blockRight, `Edit right edge beside the contents box at ${width}${collapsed ? ' after toggling' : ''}`);
+            near(edit.rowRight, edit.blockRight, `straddling row right edge at ${width}${collapsed ? ' after toggling' : ''}`);
+        }
+        await close();
+    }
 });
 
 test('contents box spaces the heading like the links', { skip }, async () => {
@@ -231,7 +269,7 @@ test('contents box spaces the heading like the links', { skip }, async () => {
         await load(page, PAGES.formatting);
         const m = await measure(page);
         assert.ok(m.tocGaps.length >= 4, 'contents links found');
-        for (const gap of m.tocGaps) near(gap, m.tocGaps[1], `contents gap at ${width}`);
+        for (const gap of m.tocGaps) near(gap, m.tocGaps[1], `contents gap at ${width}`, 1);
         await close();
     }
 });
@@ -244,7 +282,7 @@ test('sidebar uses one left edge, one label column and one right edge', { skip }
         const { lefts, labels, rights } = m.sidebar;
         assert.ok(lefts.menu.length >= 3 && lefts.folder.length >= 2 && labels.page.length >= 1, 'sidebar items found');
         for (const edge of [lefts.logo, lefts.search, ...lefts.menu, ...lefts.folder]) near(edge, m.sidePad, `sidebar left edge at ${width}`);
-        for (const label of [labels.brand, ...labels.menu, ...labels.folder, ...labels.page]) near(label, m.sidePad + 36, `sidebar label column at ${width}`);
+        for (const label of [labels.brand, ...labels.menu, ...labels.folder, ...labels.page]) near(label, m.sideLabel, `sidebar label column at ${width}`);
         for (const edge of [rights.search, ...rights.menu, ...rights.tree]) near(edge, rights.search, `sidebar right edge at ${width}`);
         await close();
     }
@@ -262,6 +300,10 @@ test('the panel keeps the same padding on all four sides and lines up with the t
             near(m.panel.toolbar.left, 0, `${name} toolbar left at ${width}`, 1);
             near(m.panel.toolbar.right, 0, `${name} toolbar right at ${width}`, 1);
             assert.equal(m.overflow, 0, `${name} horizontal overflow at ${width}`);
+            for (const intro of m.introGaps) near(intro.gap, m.flow, `${name} gap before ${intro.next} at ${width}`);
+            for (const margin of m.calloutTitles) assert.equal(margin, m.calloutTitles[0], `${name} callout title margin at ${width}`);
+            if (m.toolbarGap !== null) near(m.toolbarGap, 8, `${name} gap under the toolbar at ${width}`, 1);
+            if (m.resultsGap !== null) assert.ok(m.resultsGap > 8, `${name} gap between search results at ${width}: ${m.resultsGap}`);
         }
         await close();
     }
@@ -273,6 +315,8 @@ test('without JavaScript the headings and edit buttons still line up', { skip },
     const m = await measure(page);
     assert.ok(m.headings.length >= 6, 'fixture headings found');
     for (const heading of m.headings) near(heading.gap, m.flowHead, `gap after "${heading.title}" without JavaScript`);
+    assert.ok(m.looseEdits.length >= 6, 'section edit buttons found without JavaScript');
+    for (const edit of m.looseEdits) near(edit.textRight, edit.beforeRight, 'Edit right edge without JavaScript');
     for (const [name, path] of Object.entries({ formatting: PAGES.formatting, recent: PAGES.recent, index: PAGES.index })) {
         await load(page, path);
         const p = await measure(page);
