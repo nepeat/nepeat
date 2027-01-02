@@ -11,6 +11,7 @@ import { LotForm } from './lot-stock.js';
 import { followTop } from './router.js';
 import { useStowPlace } from './stow-place.js';
 import { Choice, Problem, Stepper } from './ui.js';
+import { mayWrite } from './rights.js';
 
 interface Options {
   /** Where somebody is stowing. Without it, its last place is offered first. */
@@ -147,6 +148,7 @@ export function StowAgain({ thing, canAdd, hasNewNote, hasNewTags, lots: typed, 
         </>;
         if (options.estimate && thing.lots) return <div class="form"><p>Stock with lots needs an exact quantity.</p>{other}</div>;
         if (lots) return <LotsForm {...form} lots={lots} food={food || !!thing.food} onLots={change}>{other}</LotsForm>;
+        if (thing.lots && !thing.lots.length && !mayWrite()) return <p>Only writers can add a lot.</p>;
         return thing.lots
           ? <LotForm {...form} action="stow" lots={thing.lots}>{other}</LotForm>
           : <SupplyForm {...form}>{other}</SupplyForm>;
