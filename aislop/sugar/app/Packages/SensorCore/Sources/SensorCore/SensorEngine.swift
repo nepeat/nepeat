@@ -129,7 +129,8 @@ public actor SensorEngine {
     public var anchor: BackfillAnchor?
 
     public init(
-      samples: [GlucoseSample], snapshot: ReaderSnapshot, reason: ReleaseReason, ended: Bool = false,
+      samples: [GlucoseSample], snapshot: ReaderSnapshot, reason: ReleaseReason,
+      ended: Bool = false,
       anchor: BackfillAnchor? = nil
     ) {
       self.samples = samples
@@ -265,7 +266,7 @@ public actor SensorEngine {
         return CycleReport(error: error.localizedDescription)
       }
     } catch {
-      await log.append(.warning, "lease failed: \(ReaderErrorText.detail(error))")
+      await log.append(.warning, "lease failed: \(ReaderErrorText.detail(error))", category: .sync)
       return CycleReport(error: "Lease request failed: \(ReaderErrorText.message(error))")
     }
     var leaseReleased = false
@@ -405,7 +406,8 @@ public actor SensorEngine {
         _ = try await host.acquireLease(
           serial: serial, deviceId: deviceId, ttlSeconds: configuration.ttlSeconds)
       } catch {
-        await log.append(.warning, "lease renewal failed: \(ReaderErrorText.detail(error))")
+        await log.append(
+          .warning, "lease renewal failed: \(ReaderErrorText.detail(error))", category: .sync)
       }
     }
   }
@@ -446,7 +448,8 @@ public actor SensorEngine {
     } catch {
       _sync.lastUploadError = ReaderErrorText.message(error)
       _pendingUpload = Array(Self.dedupeForUpload(_pendingUpload).prefix(5000))
-      await log.append(.warning, "upload failed, will retry: \(ReaderErrorText.detail(error))")
+      await log.append(
+        .warning, "upload failed, will retry: \(ReaderErrorText.detail(error))", category: .upload)
     }
     _sync.uploading = false
     _sync.pending = _pendingUpload.count

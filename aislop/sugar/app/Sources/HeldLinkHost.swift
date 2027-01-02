@@ -81,7 +81,9 @@ final class LiveHeldLinkHost: HeldLinkHost, @unchecked Sendable {
     let work = BackgroundWork(application)
     let log = log
     work.begin(name) {
-      Task { await log.append(.warning, "app: iOS ended the background time for \(name)") }
+      Task {
+        await log.append(.warning, "app: iOS ended the background time for \(name)", category: .app)
+      }
     }
     return { work.end() }
   }

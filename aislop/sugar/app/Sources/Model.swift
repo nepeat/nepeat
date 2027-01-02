@@ -1,4 +1,5 @@
 import HealthKit
+import SensorCore
 import SwiftUI
 import UserNotifications
 
@@ -249,6 +250,8 @@ enum HealthAccess {
   /// Stores the device credential minted by device sign-in and switches the
   /// app to the signed-in server.
   func signedIn(server: Server, user: DeviceSignIn.User) throws {
+    Task { await AppLog.shared.protect([server.token]) }
+    AppLog.note(.signIn, "signed in")
     try Model.credentials.save(server)
     serverAddress = server.address
     self.server = server
@@ -259,6 +262,7 @@ enum HealthAccess {
 
   /// Clears the device credential on explicit sign-out.
   func signOut() {
+    AppLog.note(.signIn, "signed out")
     if let address = server?.address, !address.isEmpty { serverAddress = address }
     Model.credentials.clear()
     server = nil
@@ -284,6 +288,7 @@ enum HealthAccess {
   /// neutral: a 401 also covers a credential revoked on the server.
   @discardableResult func handleUnauthorized(_ error: Error) -> Bool {
     guard let failure = error as? API.APIError, failure.isUnauthorized else { return false }
+    AppLog.note(.signIn, "the server refused the sign-in", level: .error)
     requireSignIn()
     return true
   }
@@ -291,6 +296,7 @@ enum HealthAccess {
   /// Clears the credential when its recorded expiry has passed.
   @discardableResult func expireCredentialIfNeeded(at timestamp: Int) -> Bool {
     guard let expiresAt = server?.expiresAt, expiresAt <= timestamp else { return false }
+    AppLog.note(.signIn, "the sign-in expired", level: .error)
     requireSignIn(prompt: "Your sign-in expired. Sign in again in Settings.")
     return true
   }
@@ -498,6 +504,7 @@ enum HealthAccess {
               for start in stride(from: 0, to: fresh.count, by: 500) {
                 let batch = fresh[start..<min(start + 500, fresh.count)]
                 try await health.save(batch.map(\.sample))
+                AppLog.note(.health, "saved \(batch.count) reading(s) to Apple Health", level: .info)
                 guard request == id else { return }
                 saved.formUnion(batch.map(\.id))
               }
@@ -513,6 +520,8 @@ enum HealthAccess {
             if request == id {
               if handleUnauthorized(error) { return }
               markDenied(error)
+              AppLog.note(
+                .health, "saving to Apple Health failed: \(ReaderErrorText.detail(error))", level: .error)
               healthState = HealthAccess.state(
                 available: true, asked: healthAsked, saveSucceeded: false,
                 saveDenied: healthDenied)
