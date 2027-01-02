@@ -4,7 +4,7 @@ import { calculateJwkThumbprint, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { ID_CHARACTERS } from '../shared/codes.js';
 import { fail, readBody, type AppEnv } from './context.js';
-import { inHousehold, requireHousehold } from './households.js';
+import { inHousehold, isLimited, requireHousehold } from './households.js';
 import { requestAddress, visitor } from './request-address.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
@@ -76,7 +76,7 @@ async function revoke(tx: Queries, id: number, name?: string) {
 }
 
 async function register(tx: Queries, { name, id }: z.output<typeof identity>, keyHash: string | null, publicKey: string | null, creator: number) {
-  if (!await tx.first(
+  if (isLimited() || !await tx.first(
     "SELECT 1 FROM members WHERE household_id = ? AND user_id = ? AND role = 'owner'", requireHousehold(), creator,
   )) throw fail(403, 'Only owners can set up printers.');
   const method = publicKey ? 'paired' : 'key';

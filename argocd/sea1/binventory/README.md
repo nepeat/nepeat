@@ -33,11 +33,13 @@ restarts the app within about a minute.
 | --- | --- |
 | `OIDC_ISSUER` | `https://accounts.google.com` |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The Google client. [Open invites](RECOVERY.md#client-secret-and-open-invites) depend on the secret |
+| `HOUSEHOLD_SIGN_IN_KEY` | Encrypts the client secrets of [the spaces’ own sign-ins](../../../aislop/binventory/README.md#a-sign-in-for-one-space). It is in no backup of the database. With another key these sign-ins stop until an owner enters the secret again |
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Read only while the database has no users |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID` | Claude, for filling in items from a photo |
 
 Another identity provider or AI service also needs its host in
-`networkpolicy.yaml`.
+`networkpolicy.yaml`. So does the provider of a space. The one of the first space is Authentik, which
+`authentik-proxy.yaml` lets through by name; its client is in Vault at `secret/infra/authentik-inventory`.
 
 The `primary/ceph` or `primary/r2` component in `kustomization.yaml` selects the
 app's bucket, snapshot source and mirror direction together. The replica follows

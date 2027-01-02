@@ -5,9 +5,10 @@ import { ID_CHARACTERS } from '../shared/codes.js';
 import type { Household, HouseholdInvite, InvalidCodes, NewInvite } from '../shared/types.js';
 import { actorFor, changeOnce, fail, readBody, type AppEnv } from './context.js';
 import { revokeCreatedStations } from './daemon-auth.js';
-import { requireHousehold } from './households.js';
+import { isLimited, requireHousehold } from './households.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
+import { turnOff, turnOffIfSetBy } from './sign-in-scope.js';
 import type { Database, Queries } from './storage.js';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -53,7 +54,7 @@ export function problemWith(invite: Invite | undefined) {
 }
 
 export const isAdmin = async (db: Queries, userId: number) =>
-  Boolean(await db.first("SELECT 1 FROM members m JOIN households h ON h.id = m.household_id WHERE h.id = ? AND h.closed_at IS NULL AND m.user_id = ? AND m.role = 'owner'", requireHousehold(), userId));
+  !isLimited() && Boolean(await db.first("SELECT 1 FROM members m JOIN households h ON h.id = m.household_id WHERE h.id = ? AND h.closed_at IS NULL AND m.user_id = ? AND m.role = 'owner'", requireHousehold(), userId));
 
 export const inviteKey = (secret: string, scope: 'household' | 'start' | 'lookup') =>
   Buffer.from(hkdfSync('sha256', secret, '', `binventory:${scope}-invites:v1`, 32));
@@ -150,7 +151,8 @@ async function household(db: Queries, { name, role }: Pick<Household, 'name' | '
     'SELECT u.id, u.name, m.role FROM members m JOIN users u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.id', id,
   );
   const logins = role === 'owner' ? await db.all<{ user_id: number; email: string }>(
-    'SELECT l.user_id, l.email FROM logins l JOIN members m ON m.user_id = l.user_id WHERE m.household_id = ? ORDER BY l.id', id,
+    `SELECT l.user_id, l.email FROM logins l JOIN members m ON m.user_id = l.user_id
+     WHERE m.household_id = ? AND (l.only_household_id IS NULL OR l.only_household_id = m.household_id) ORDER BY l.id`, id,
   ) : [];
   return {
     name, role,
@@ -198,6 +200,7 @@ export const holdPerson = (db: Queries, id: number) => db.run('UPDATE users SET 
 export async function endHouseholdAccess(db: Queries) {
   const home = requireHousehold();
   await cancelOpenInvites(db);
+  await turnOff(db, home);
   await db.run('DELETE FROM assistant_authorizations WHERE household_id = ?', home);
   await db.run('UPDATE assistant_tokens SET revoked_at = ? WHERE household_id = ? AND revoked_at IS NULL', Date.now(), home);
 }
@@ -212,6 +215,8 @@ async function removePerson(db: Queries, id: number, leaving: boolean) {
   if (!removed) throw fail(409, 'This person is not a member of the space.');
   await revokeCreatedStations(db, id);
   await cancelOpenInvites(db);
+  await turnOffIfSetBy(db, home, id);
+  await db.run('DELETE FROM logins WHERE user_id = ? AND only_household_id = ?', id, home);
   const invite = await db.first<{ id: number }>(
     'UPDATE invites SET removed_at = ? WHERE household_id = ? AND accepted_by = ? AND removed_at IS NULL RETURNING id',
     Date.now(), home, id,
@@ -235,6 +240,8 @@ async function removePerson(db: Queries, id: number, leaving: boolean) {
 async function manage(db: Queries, userId: number, input: HouseholdChange) {
   const home = requireHousehold();
   if (input.action === 'leave') {
+    // Leaving the last household takes all logins away.
+    if (isLimited() && await db.first('SELECT 1 FROM logins WHERE user_id = ? AND only_household_id IS NULL', userId)) throw fail(403, 'Sign in with another login to leave this space.');
     await removePerson(db, userId, true);
     return;
   }
@@ -262,6 +269,7 @@ async function manage(db: Queries, userId: number, input: HouseholdChange) {
       if (input.action === 'handover') {
         await db.run("UPDATE members SET role = 'member' WHERE household_id = ? AND user_id = ?", home, userId);
         await cancelOpenInvites(db, userId);
+        await turnOffIfSetBy(db, home, userId);
       }
     }
   }
@@ -271,7 +279,8 @@ export function householdRoutes(db: Database, publicUrl: string, secret: string)
   const app = new Hono<AppEnv>();
   const key = inviteKey(secret, 'household');
   app.get('/people', async (c) => c.json(await household(db, c.get('household'))));
-  app.get('/invites', async (c) => c.json(await inviteHistory(
+  // Whoever reads a code can come in with another login, and stay.
+  app.get('/invites', async (c) => c.json(isLimited() ? { rows: [], total: 0 } : await inviteHistory(
     db, c.get('session').userId, key, publicUrl, Number(c.req.query('limit') ?? 4), c.req.query('open') === '1',
   )));
   app.post('/', async (c) => {

@@ -93,8 +93,9 @@ discard the candidate. Never roll other households back to cover an archive gap.
 selected schema, printed codes, members, roles, printer choices, name and country.
 It reserves the union of codes at both times. A code issued after the mistake
 must not later point to a different thing, even if its thing is gone.
-It does not rewind users, logins, tokens, invitations, station keys, account
-privileges, pause or closure. Factory credentials and save receipts stay current.
+It does not rewind users, logins, the space’s own sign-in, tokens, invitations, station keys,
+account privileges, pause or closure. Within an hour that sign-in turns itself off if whoever set it
+is no longer an owner. Factory credentials and save receipts stay current.
 Interrupted uploads and deletion work are discarded, active print jobs cancelled
 and old print connections cleared. A conflicting code, absent user, missing owner
 or dangling foreign key stops the restore.

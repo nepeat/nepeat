@@ -16,6 +16,8 @@ export interface ManagedHousehold {
   id: number;
   name: string;
   premium: boolean;
+  /** Whether its owners may set a provider of their own. Left out where that is not possible. */
+  ownSignIn?: boolean;
   state: 'open' | 'paused' | 'closed';
   restoreUntil: number | null;
   last: number | null;

@@ -3,6 +3,7 @@ import { encode } from 'uqr';
 import { PAIR_CHANGED } from '../src/server/printing.js';
 import { codeOf } from '../src/shared/codes.js';
 import type { Cat, Mood } from '../src/shared/cat.js';
+import type { HouseholdSignIn } from '../src/shared/household-sign-in.js';
 import type { ThingInput } from '../src/shared/inputs.js';
 import type { OrderDraft } from '../src/shared/orders.js';
 import type { OwnAccount, Thing, ThingDetail } from '../src/shared/types.js';
@@ -908,6 +909,27 @@ export const tours: Record<string, Step[]> = {
     { name: 'page', path: '/account/household', prepare: household, do: (p) => p.getByRole('heading', { name: 'People' }).waitFor() },
     { name: 'person', path: '/account/household', prepare: household, do: (p) => p.getByRole('button', { name: 'Manage friend' }).click() },
     { name: 'edit', path: '/account/household', prepare: household, do: (p) => p.getByRole('button', { name: 'Edit' }).click() },
+    ...(['none', 'untested', 'tested', 'on', 'form', 'off'] as const).map((name): Step => ({
+      name: `sign-in-${name}`, path: '/account/household',
+      async prepare(page) {
+        await household(page);
+        await page.route('**/api/household/sign-in', (route) => route.fulfill({ json: {
+          provider: name === 'none' ? null : {
+            name: 'Authentik', issuer: 'https://auth.example.org/application/o/inventory/', clientId: 'inventory',
+            state: name === 'untested' || name === 'tested' ? name : 'on',
+          },
+          callback: 'https://inventory.example.com/auth/callback/home/1', page: 'https://inventory.example.com/auth/home/k7m2p9x4q8w3t6bz',
+          onlyWay: 2, assistants: ['Workbench'], confirm: null,
+        } satisfies HouseholdSignIn }));
+      },
+      async do(page) {
+        const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sign-in' }) });
+        await section.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+        if (name !== 'form' && name !== 'off') return;
+        await section.getByRole('button', { name: name === 'form' ? 'Edit' : 'Turn off' }).click();
+        await page.locator('dialog[open]').waitFor();
+      },
+    })),
   ],
   admin: [{ name: 'households', path: '/admin/households', do: (p) => p.getByRole('switch', { name: 'Premium for Home' }).waitFor() },
     { name: 'game', path: '/admin/ux-preview/game', do: (p) => p.getByRole('button', { name: 'Next level' }).waitFor() },

@@ -283,12 +283,13 @@ export type ActivityEvent = HistoryEvent | SubjectEvent;
 export interface Account {
   name: string;
   /** With the names of the assistants that end with each. */
-  logins: { id: number; provider: string; email: string; createdAt: number; lastUsedAt: number; assistants: string[] }[];
+  logins: { id: number; provider: string; /** The only one that it opens. */ space?: string; email: string; createdAt: number; lastUsedAt: number; assistants: string[] }[];
   approved: { provider: string; email: string }[];
-  providers: { id: string; name: string }[];
+  providers: { id: string; name: string; space?: string }[];
 }
 
-export type OwnAccount = Account & { currentLogin: number; admin: boolean };
+/** Limited is who came in through a space's own provider. */
+export type OwnAccount = Account & { currentLogin: number; admin: boolean; limited: boolean };
 
 export interface Household {
   country: string;

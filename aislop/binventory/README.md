@@ -1091,6 +1091,8 @@ PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Name of the first user and the addresses approved for them, separated by commas. Read only while the database has no users. |
 | `OIDC_TRUST_EMAILS` | `1` counts the provider’s addresses as verified whatever it says, see [Users and logins](#users-and-logins) |
 | `OIDC_PROVIDERS` | Optional extra providers, see [Users and logins](#users-and-logins) |
+| `HOUSEHOLD_SIGN_IN_KEY` | 32 random bytes in base64 (`openssl rand -base64 32`). Lets spaces have [a sign-in of their own](#a-sign-in-for-one-space) |
+| `SIGN_IN_PRIVATE_HOSTS` | Hosts inside your network that the sign-in of a space may use, such as `1=auth.lan,2=sso.lan:8443` with the number of the space |
 | `DATABASE_URL` | PostgreSQL 17 or newer, see [Database](#database). SQLite is used if it is not set. |
 | `BUCKET_HOST`, `BUCKET_PORT`, `BUCKET_NAME` | S3 bucket for photos, receipts and backups. Port 443 uses HTTPS, any other port HTTP. |
 | `BUCKET_REGION` | Optional, `us-east-1` by default |
@@ -1322,7 +1324,8 @@ original account starts as operator. Owning a space does not grant access. **Das
 to totals for spaces, people, monthly Claude use and the shared budget. It flags
 limits at 90% and five or more different mistyped codes in the last 24 hours.
 
-**Spaces** shows owners, counts and usage, never what is in them. With
+**Spaces** shows owners, counts and usage, never what is in them. Addresses from
+[a space’s own sign-in](#a-sign-in-for-one-space) are left out. With
 premium, the cost of Claude stands next to the space’s limit for the month.
 Check the number of the space and owner sign-in addresses before confirming a
 premium change, pause or closure. The original space starts with premium
@@ -1468,6 +1471,40 @@ the end, `https://<host>/application/o/<slug>/`, and give the provider a signing
 Each provider’s addresses and keys are found through its
 `/.well-known/openid-configuration`, asked for again after an hour, and the known ones
 stay in use while it does not answer.
+
+### A sign-in for one space
+
+With `HOUSEHOLD_SIGN_IN_KEY` set, the operator can allow it for a space under **Admin**, **Spaces**, **Own sign-in**.
+Its owners then find **Sign-in** on the page of the space:
+
+1. In the OpenID Connect provider, make an application with the redirect address shown there,
+   `<PUBLIC_URL>/auth/callback/home/<number of the space>`. Only the code flow with PKCE is used.
+2. **Set up** takes a name for the button, the issuer, the client ID and the client secret.
+3. **Test** signs in once with it and adds that login to your account.
+4. **Turn on** opens it to others. The page then shows the address of its own sign-in page.
+
+The button is only on that page, in invites to the space and in browsers that have used it. The
+general sign-in page does not say which spaces have one.
+
+Only members get in. Somebody new needs an invite to the space and can accept it with this sign-in;
+a member adds the login under **Account**. A person is known by the space, the issuer and the ID
+there, never by an address, so unverified addresses are fine.
+
+Who signs in this way sees only this space, and as a member even if they own it. They cannot see
+open invites, change other logins or open Admin, because whoever runs the provider could sign in as
+anybody. Assistants connected this way reach only this space too.
+
+Turning it off signs these people out and disconnects their assistants; their logins stay for when
+it is tested and on again. Removing it, or changing the issuer, deletes the logins. A new client or
+secret needs a new test. It turns off by itself when the owner who last set it leaves, is removed or
+hands over the space.
+
+The server calls these addresses only over HTTPS and only if they are public, follows no redirects and reads
+at most 256 KB. `SIGN_IN_PRIVATE_HOSTS` makes exceptions. A network policy must let them through as well.
+
+The client secret is encrypted in the database and never shown again. Keep `HOUSEHOLD_SIGN_IN_KEY`
+apart from the backups of the database. With another key, or without one, a restored copy works except for these
+sign-ins, and owners enter the secret again.
 
 ## Looking up a product
 

@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { requireHousehold } from './households.js';
 import type { Provider } from './settings.js';
+import { isConfigured, LOGIN_COUNTS } from './sign-in-scope.js';
 import type { Queries } from './storage.js';
 
 const SESSION_COOKIE = '__Host-binventory';
@@ -17,6 +18,8 @@ export interface ActiveSession {
   loginId: number;
   /** The service of that login. */
   issuer: string;
+  /** The only household that it opens, for a login of a household's own provider. */
+  only: number | null;
   signedInAt: number;
 }
 
@@ -45,23 +48,23 @@ export async function readSession(
   const token = getCookie(c, SESSION_COOKIE);
   if (!token) return null;
   const session = await db.first<ActiveSession & { lastUsedAt: number }>(
-    `SELECT s.token_hash AS id, u.id AS "userId", u.name AS "userName", l.id AS "loginId", l.issuer,
+    `SELECT s.token_hash AS id, u.id AS "userId", u.name AS "userName", l.id AS "loginId", l.issuer, l.only_household_id AS "only",
             s.signed_in_at AS "signedInAt", l.last_used_at AS "lastUsedAt"
      FROM sessions s
      JOIN logins l ON l.id = s.login_id
      JOIN users u ON u.id = l.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
+     WHERE s.token_hash = ? AND s.expires_at > ? AND ${LOGIN_COUNTS}`,
     hash(token),
     Date.now(),
   );
-  return session && providers.some((provider) => provider.key === session.issuer) ? session : null;
+  return session && isConfigured(session, providers) ? session : null;
 }
 
 export const isActive = async (db: Queries, id: string): Promise<boolean> =>
   (await db.first(
     `SELECT 1 FROM sessions s JOIN logins l ON l.id = s.login_id JOIN members m ON m.user_id = l.user_id AND m.household_id = ?
      JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL
-     WHERE s.token_hash = ? AND s.expires_at > ?`, requireHousehold(), id, Date.now(),
+     WHERE s.token_hash = ? AND s.expires_at > ? AND (l.only_household_id IS NULL OR l.only_household_id = h.id) AND ${LOGIN_COUNTS}`, requireHousehold(), id, Date.now(),
   )) !== undefined;
 
 export async function endSession(c: Context, db: Queries): Promise<void> {

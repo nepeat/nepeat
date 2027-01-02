@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,7 +132,7 @@ export async function startLocal(options: LocalOptions) {
     metrics: createMetrics(db),
     runner,
     splash: options.splash ?? 'dist/splash',
-    signIn: { publicUrl, providers: options.secondSignIn ? [{ ...provider, name: 'Google' }, second] : [provider] },
+    signIn: { publicUrl, households: { key: randomBytes(32), privateHosts: [] }, providers: options.secondSignIn ? [{ ...provider, name: 'Google' }, second] : [provider] },
     signInFetch: async (url: string, init?: object) => idp.app.request(url, init as RequestInit),
     claude,
   };

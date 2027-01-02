@@ -113,7 +113,7 @@ function Page({ url, showInside, offline, more }: { url: URL; showInside: boolea
       return <OrderPage key={id} id={id} link={link} />;
     }
     case 'account':
-      if (second === 'household') return <HouseholdPage />;
+      if (second === 'household') return <HouseholdPage outcome={url.searchParams.get('sign-in')} />;
       return <AccountPage outcome={url.searchParams.get('login')} />;
     case 'labels':
       return <LabelsPage codes={url.searchParams.get('codes')} around={url.searchParams.get('in')} />;

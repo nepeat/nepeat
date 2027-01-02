@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { levelAt, moodAt, pointsAt, seats, type Cat, type CatChange, type Mood, type Seat } from '../shared/cat.js';
 import type { EventType } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
-import { requireHousehold } from './households.js';
+import { isLimited, requireHousehold } from './households.js';
 import type { Database, Queries } from './storage.js';
 
 const HOUR = 3_600_000;
@@ -182,6 +182,7 @@ export const changeCat = (actor: Actor, input: CatChange) =>
   changeOnce(actor, ['cat', input], async (current) => {
     const { db, userId } = current;
     if ('gamification' in input) {
+      if (isLimited()) throw fail(403, 'Sign in with another login to change this.');
       await db.run('UPDATE users SET gamification = ? WHERE id = ?', Number(input.gamification), userId);
       return;
     }

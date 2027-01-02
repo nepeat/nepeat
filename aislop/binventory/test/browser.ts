@@ -1,14 +1,14 @@
 import { createTestIdp } from '../dev/idp.js';
-import type { Provider } from '../src/server/settings.js';
+import type { Provider, SignInSettings } from '../src/server/settings.js';
 import { EMAIL, MAIN, SETTINGS, type TestApp } from './helpers.js';
 
 export const SECOND = 'demo.second@example.com';
 export const STRANGER = 'stranger@example.com';
 export const PAGE = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
 
-export async function openBrowser(running: TestApp, providers: Provider[] = [MAIN], allowNewHouseholds = false, userinfo = false) {
+export async function openBrowser(running: TestApp, providers: Provider[] = [MAIN], allowNewHouseholds = false, userinfo = false, more: Partial<SignInSettings> = {}, others: Provider[] = []) {
   const idps = await Promise.all(
-    providers.map(async (provider) => ({
+    [...providers, ...others].map(async (provider) => ({
       provider,
       ...(await createTestIdp({
         issuer: provider.issuer,
@@ -22,7 +22,7 @@ export async function openBrowser(running: TestApp, providers: Provider[] = [MAI
   );
   const idpAt = (url: string) => idps.find(({ provider }) => new URL(url).host === new URL(provider.issuer).host)!;
   const app = running.open({
-    signIn: { ...SETTINGS, providers },
+    signIn: { ...SETTINGS, providers, ...more },
     allowNewHouseholds,
     signInFetch: async (url, options) => idpAt(url).app.request(url, options as RequestInit),
   });
@@ -40,10 +40,10 @@ export async function openBrowser(running: TestApp, providers: Provider[] = [MAI
     return response;
   };
   const visit = (path: string, headers: Record<string, string> = PAGE) => send(path, { headers });
-  const call = (method: string, path: string, body?: unknown) =>
+  const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     send(path, {
       method,
-      headers: { 'x-requested-with': 'XMLHttpRequest', ...(body !== undefined && { 'content-type': 'application/json' }) },
+      headers: { ...headers, 'x-requested-with': 'XMLHttpRequest', ...(body !== undefined && { 'content-type': 'application/json' }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
   const begin = async (path = '/auth/sign-in') => new URL((await visit(path)).headers.get('location')!);

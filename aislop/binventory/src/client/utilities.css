@@ -38,6 +38,7 @@
 @source './pages/flow.tsx';
 @source './pages/history.tsx';
 @source './pages/home.tsx';
+@source './pages/household-sign-in.tsx';
 @source './pages/household.tsx';
 @source './pages/invoice.tsx';
 @source './pages/labels.tsx';

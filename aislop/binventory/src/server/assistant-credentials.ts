@@ -9,6 +9,7 @@ import { requestAddress, visitor } from './request-address.js';
 import { securityEvent } from './security-events.js';
 import { hash } from './sessions.js';
 import type { SignInSettings } from './settings.js';
+import { isConfigured, LOGIN_COUNTS } from './sign-in-scope.js';
 import type { Database, Queries } from './storage.js';
 
 const accessSeconds = 3600;
@@ -53,6 +54,7 @@ interface Grant {
   login_id: number;
   user_id: number;
   issuer: string;
+  only: number | null;
   name: string;
   access: string;
   challenge: string;
@@ -64,15 +66,16 @@ async function redeem(tx: Queries, form: Record<string, string>, client: string,
   if (!code || !redirect || !verifier || !/^[\w.~-]{43,128}$/.test(verifier)) return null;
   const now = Date.now();
   const grant = await tx.first<Grant>(
-    `SELECT s.login_id, l.user_id, l.issuer, a.name, a.access, a.challenge, a.household_id FROM assistant_authorizations a
+    `SELECT s.login_id, l.user_id, l.issuer, l.only_household_id AS "only", a.name, a.access, a.challenge, a.household_id FROM assistant_authorizations a
      JOIN sessions s ON s.token_hash = a.session_hash JOIN logins l ON l.id = s.login_id
      WHERE a.digest = ? AND a.access IS NOT NULL AND a.redirect_uri = ? AND a.client_id = ? AND a.resource = ?
        AND a.expires_at > ? AND s.expires_at > ?
+       AND (l.only_household_id IS NULL OR l.only_household_id = a.household_id) AND ${LOGIN_COUNTS}
        AND EXISTS (SELECT 1 FROM members m JOIN households h ON h.id = m.household_id AND h.closed_at IS NULL
                    WHERE m.household_id = a.household_id AND m.user_id = l.user_id)`,
     hash(code), redirect, client, `${settings.publicUrl}/mcp`, now, now,
   );
-  if (!grant || !settings.providers.some((p) => p.key === grant.issuer) || !await verifyChallenge(verifier, grant.challenge)) return null;
+  if (!grant || !isConfigured(grant, settings.providers) || !await verifyChallenge(verifier, grant.challenge)) return null;
   await tx.run('DELETE FROM assistant_authorizations WHERE digest = ?', hash(code));
   const connection = await tx.first<{ id: number }>(
     `INSERT INTO assistant_tokens (login_id, token_hash, name, access, created_at, expires_at, client_id, resource, household_id)
@@ -88,12 +91,12 @@ async function refresh(tx: Queries, token: string | undefined, client: string, s
   if (!token || !/^[\w-]{43}$/.test(token)) return null;
   const now = Date.now();
   const digest = hash(token);
-  const row = await tx.first<{ id: number; issuer: string; user_id: number; rotated_at: number | null }>(
-    `SELECT a.id, l.issuer, l.user_id, k.rotated_at ${active}
+  const row = await tx.first<{ id: number; issuer: string; only: number | null; user_id: number; rotated_at: number | null }>(
+    `SELECT a.id, l.issuer, l.only_household_id AS "only", l.user_id, k.rotated_at ${active}
      AND a.client_id = ? AND a.resource = ? AND k.refresh_hash = ?`,
     now, client, `${settings.publicUrl}/mcp`, digest,
   );
-  if (!row || !settings.providers.some((p) => p.key === row.issuer)) return null;
+  if (!row || !isConfigured(row, settings.providers)) return null;
   if (row.rotated_at !== null) {
     if (now < row.rotated_at + grace) return null;
     await tx.run('UPDATE assistant_tokens SET revoked_at = ? WHERE id = ?', now, row.id);

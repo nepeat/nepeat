@@ -17,6 +17,8 @@ export interface SignInSettings {
   publicUrl: string;
   trustTraefik?: boolean;
   providers: readonly Provider[];
+  /** For households with a provider of their own. Without it there are none. */
+  households?: { key: Buffer; privateHosts: readonly { household: number; host: string }[] };
 }
 
 export interface FirstUser {
@@ -81,9 +83,26 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
   if (new Set(providers.map((provider) => provider.key)).size < providers.length) {
     problems.push('Two sign-in services have the same issuer');
   }
+  const households = readHouseholdSettings(env);
   return problems.length > 0 ? { problems } : {
-    settings: { publicUrl, providers, ...(env['TRUST_TRAEFIK'] === '1' && { trustTraefik: true }) },
+    settings: { publicUrl, providers, ...(households && { households }), ...(env['TRUST_TRAEFIK'] === '1' && { trustTraefik: true }) },
   };
+}
+
+function readHouseholdSettings(env: Environment): SignInSettings['households'] {
+  const text = env['HOUSEHOLD_SIGN_IN_KEY']?.trim();
+  if (!text) return undefined;
+  const key = Buffer.from(text, 'base64');
+  if (key.length !== 32) {
+    console.error('No space can have its own sign-in: HOUSEHOLD_SIGN_IN_KEY must be 32 bytes in base64');
+    return undefined;
+  }
+  const privateHosts = list(env['SIGN_IN_PRIVATE_HOSTS']).map((entry) => {
+    const [, household, host] = /^(\d+)=([a-z\d.:[\]-]+)$/i.exec(entry) ?? [];
+    if (!household || !host) throw new Error('SIGN_IN_PRIVATE_HOSTS must be like 1=auth.lan,2=sso.lan:8443');
+    return { household: Number(household), host: host.toLowerCase() };
+  });
+  return { key, privateHosts };
 }
 
 export function readFirstUser(env: Environment): FirstUser | null {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { html } from 'hono/html';
+import type { HouseholdProvider } from './household-sign-in.js';
 import type { Provider } from './settings.js';
 
 const CONTENT = '<!--content-->';
@@ -21,10 +22,12 @@ interface SignInPage {
   notice?: Notice;
   /** The service whose account was refused, so that its button asks for another one. */
   refusedBy?: Provider;
+  /** A household's own one that was asked for. Without it, the one that this browser has used. */
+  own?: HouseholdProvider;
 }
 
 /** The page for people who are not signed in. Everything it loads is public, so nothing else may be in its directory. */
-export function openSplash(directory: string, providers: readonly Provider[]) {
+export function openSplash(directory: string, providers: readonly Provider[], remembered: (c: Context) => Promise<HouseholdProvider | null>) {
   const page = readFileSync(join(directory, 'index.html'), 'utf8');
   if (!page.includes(CONTENT)) throw new Error(`${directory}/index.html has no place for the content`);
 
@@ -86,14 +89,14 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
   const loginButtons = providers.map(({ id, name }) => html`<button name="with" value="${id}">Login with ${name}</button>`);
   const enterInvite = (c: Context) =>
     answer(c, undefined, html`<noscript>Paste your invite link or type the code after the #.</noscript>${field(c)}${back}`);
-  const offerInvite = (c: Context, inviter: string, household: string, code: string) =>
+  const offerInvite = (c: Context, inviter: string, household: string, code: string, own: HouseholdProvider | null) =>
     answer(c, undefined, html`
       <section class="offer"><h2>${inviter} invited you to <bdi>${household}</bdi></h2>
         <p>Join to see and update everything in it.</p>${aboutLink}</section>
       <form method="post" action="/auth/invite" autocomplete="off">
         <input type="hidden" name="code" value="${code}" />
         <input type="hidden" name="join" value="1" />
-        ${loginButtons}
+        ${own && html`<button name="with" value="household">Login with ${own.name}</button>`}${loginButtons}
       </form>${back}`);
   const offerHousehold = (c: Context, inviter: string, code: string) =>
     answer(c, undefined, html`
@@ -114,12 +117,14 @@ export function openSplash(directory: string, providers: readonly Provider[]) {
       detail: 'Check the code or ask for a new invite.',
     }, html`${field(c, true)}${back}`);
 
-  const askToSignIn = (c: Context, { returnTo, notice, refusedBy }: SignInPage) => {
+  const askToSignIn = async (c: Context, { returnTo, notice, refusedBy, own: asked }: SignInPage) => {
+    const own = asked ?? await remembered(c);
     const label = ({ id, name }: Provider) => (id === refusedBy?.id ? `Pick another ${name} account` : `Login with ${name}`);
     return answer(
       c,
       notice,
-      html`<form action="/auth/sign-in"><input type="hidden" name="to" value="${returnTo}" />${providers.map(
+      html`${own && html`<form method="post" action="/auth/home/${own.address}"><input type="hidden" name="to" value="${returnTo}" />
+        <button>${label(own)}</button></form>`}<form action="/auth/sign-in"><input type="hidden" name="to" value="${returnTo}" />${providers.map(
         (provider) => html`<button name="with" value="${provider.id}">${label(provider)}</button>`,
       )}</form>
       <details><summary>Have an invite code?</summary>${field(c)}</details>`,

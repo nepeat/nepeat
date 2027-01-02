@@ -250,12 +250,13 @@ function InvalidEntries() {
 
 const stateLook = { open: 'text-good', paused: 'text-warn', closed: 'text-bad' };
 
-function Household({ home, claude, busy, change, toggle }: {
+function Household({ home, claude, busy, change, toggle, toggleSignIn }: {
   home: Home;
   claude: boolean;
   busy: boolean;
   change: (action: HouseholdAction) => void;
   toggle: () => void;
+  toggleSignIn: () => void;
 }) {
   const { state, restoreUntil } = home;
   const facts = [
@@ -281,15 +282,21 @@ function Household({ home, claude, busy, change, toggle }: {
       <dl class="my-0.5 grid grid-cols-[1fr_1fr_auto] gap-2 border-0 border-y border-line py-3">
         {facts.map(([what, number]) => <div key={what}><dt class={name}>{what}</dt><dd class={`${value} text-lg`}>{number}</dd></div>)}
       </dl>
-      <div class={`flex-wrap ${line} [&>button:not(.link)]:px-3 *:flex-none`}>
-        <button type="button" role="switch" class="mr-auto min-w-[6.5rem] aria-checked:bg-label aria-checked:text-on-label" aria-checked={home.premium} aria-label={`Premium for ${home.name}, #${home.id}, ${home.ownerEmails}`}
+      <div class="flex flex-wrap items-center gap-3 [&_button]:flex-none [&_button:not(.link)]:px-3">
+        <div class="mr-auto flex flex-wrap gap-3"><button type="button" role="switch" class="min-w-[6.5rem] aria-checked:bg-label aria-checked:text-on-label" aria-checked={home.premium} aria-label={`Premium for ${home.name}, #${home.id}, ${home.ownerEmails}`}
           disabled={busy} onClick={toggle}>
           {home.premium ? 'Premium on' : 'Premium off'}
         </button>
+        {home.ownSignIn !== undefined && <button type="button" role="switch" class="aria-checked:bg-label aria-checked:text-on-label" aria-checked={home.ownSignIn} aria-label={`Own sign-in for ${home.name}, #${home.id}`}
+          disabled={busy} onClick={toggleSignIn}>
+          {home.ownSignIn ? 'Own sign-in on' : 'Own sign-in off'}
+        </button>}</div>
+        <div class="ml-auto flex items-center gap-3">
         {state !== 'closed' && <button type="button" class="link" disabled={busy} onClick={() => change('close')}>Close</button>}
         {state === 'open' && <button type="button" disabled={busy} onClick={() => change('pause')}>Pause</button>}
         {state === 'paused' && <button type="button" disabled={busy} onClick={() => change('resume')}>Resume</button>}
         {canRestore && <button type="button" disabled={busy} onClick={() => change('restore')}>Restore</button>}
+        </div>
       </div>
     </li>
   );
@@ -307,6 +314,13 @@ function Overview({ dashboard }: { dashboard: boolean }) {
       note: home.ownerEmails, yes, isHarmless: true,
     })) void run(() => api.setPremium(home.id, !home.premium));
   };
+  const toggleSignIn = async (home: Home) => {
+    if (await ask({
+      question: `${home.ownSignIn ? 'Remove' : 'Allow'} own sign-in for #${home.id} · ${home.name}?`,
+      note: home.ownSignIn ? 'Everyone who came in this way is signed out, and its settings are deleted.' : home.ownerEmails,
+      yes: home.ownSignIn ? 'Remove' : 'Allow', isHarmless: !home.ownSignIn,
+    })) void run(() => api.allowOwnSignIn(home.id, !home.ownSignIn));
+  };
   const change = async (home: Home, action: HouseholdAction) => {
     const closing = action === 'close';
     if ((closing || action === 'pause') && !await ask({
@@ -323,7 +337,7 @@ function Overview({ dashboard }: { dashboard: boolean }) {
       <ul class={cards}>
         {data.households.map((home) =>
           <Household key={home.id} home={home} claude={data.claude} busy={busy} change={(action) => change(home, action)}
-            toggle={() => toggle(home)} />)}
+            toggle={() => toggle(home)} toggleSignIn={() => toggleSignIn(home)} />)}
       </ul>
     </>
   );
