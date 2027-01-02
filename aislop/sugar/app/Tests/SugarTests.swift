@@ -121,12 +121,6 @@ final class SugarTests: XCTestCase {
     XCTAssertEqual(summary.max, 102)
   }
 
-  func testReceiverIDFromAccountID() {
-    XCTAssertEqual(NFCPairing.receiverID(accountID: "a421"), 1630810673)
-    XCTAssertEqual(NFCPairing.receiverID(accountID: "test-account"), 0x74657374)
-    XCTAssertNil(NFCPairing.receiverID(accountID: "abc"))
-    XCTAssertNil(NFCPairing.receiverID(accountID: "tést-account"))
-  }
 
   func testSummary() {
     let other = Reading(

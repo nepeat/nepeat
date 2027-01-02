@@ -65,7 +65,7 @@ import ProtocolKit
     static func firstMatch(
       in stream: AsyncStream<DiscoveredSensor>,
       window: TimeInterval,
-      where predicate: @Sendable (DiscoveredSensor) -> Bool
+      where predicate: @escaping @Sendable (DiscoveredSensor) -> Bool
     ) async throws -> DiscoveredSensor? {
       try await withThrowingTaskGroup(of: DiscoveredSensor?.self) { group in
         group.addTask {
