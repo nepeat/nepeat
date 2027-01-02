@@ -142,7 +142,15 @@ test('a DS2278 refuses picture modes; the camera model sends pictures', async ()
   expect(pictures[0]).toMatchObject({ mode: 'image', format: 'jpeg' });
   expect(pictures[0]!.data).toHaveLength(40000);
   await scanner.mode('video');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  expect(pictures.filter(one => one.mode === 'video')).toHaveLength(0);
+  await scanner.trigger(true);
   await vi.waitFor(() => expect(pictures.filter(one => one.mode === 'video').length).toBeGreaterThan(2), { timeout: 2000 });
+  await scanner.trigger(false);
+  await vi.waitFor(() => expect(simulator().state.now().mode).toBe('barcode'));
+  const frames = pictures.filter(one => one.mode === 'video').length;
+  await new Promise(resolve => setTimeout(resolve, 250));
+  expect(pictures.filter(one => one.mode === 'video').length).toBe(frames);
   await scanner.close();
   expect(simulator().state.now().mode).toBe('barcode');
   simulator().personality = 'ds2278';

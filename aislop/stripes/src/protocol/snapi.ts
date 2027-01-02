@@ -1,6 +1,6 @@
 /** SNAPI over HID reports. PROTOCOL.md describes the reports and where each fact comes from. */
 import { join, text } from './bytes.js';
-import { codeName } from './code-types.js';
+import { codeName, SIGNATURE } from './code-types.js';
 import { Emitter } from './emitter.js';
 import { IMAGE_ENDPOINT, PictureStream, pictureFormat, VIDEO_ENDPOINT } from './pictures.js';
 import { answers, Command, getRequest, Management, packetSizeRequest, readEntries, response } from './rsm.js';
@@ -127,6 +127,11 @@ export class SnapiScanner implements Scanner {
   private scanned(part: Part): void {
     clearTimeout(this.partTimer);
     const { data, before } = this.parts.push(part);
+    if (this.parts.waiting && part.codeType === SIGNATURE) {
+      // Of the two byte orders, the wrong one makes the count larger.
+      const { count, index } = part.readings.reduce((a, b) => b.count < a.count ? b : a);
+      if (count) this.events.emit('receiving', { mode: 'image', got: Math.min(index, count), of: count });
+    }
     if (this.parts.waiting) this.partTimer = setTimeout(() => this.ended(this.parts.give()), PART_PATIENCE);
     this.ended(before);
     this.ended(data && { codeType: part.codeType, data });
@@ -269,7 +274,9 @@ export class SnapiScanner implements Scanner {
     const stream = new PictureStream(error => this.events.emit('fault', error));
     try {
       while (this.bulk === link) {
-        for (const { header, data } of stream.push(await link.read(endpoint))) {
+        const arrived = stream.push(await link.read(endpoint));
+        if (stream.progress) this.events.emit('receiving', { mode, ...stream.progress });
+        for (const { header, data } of arrived) {
           this.events.emit('picture', { at: Date.now(), mode, format: pictureFormat(data), header, data });
         }
       }

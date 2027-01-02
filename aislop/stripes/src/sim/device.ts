@@ -27,7 +27,7 @@ export interface SimState {
   mode: Mode;
 }
 
-/** What goes wrong on purpose. All but `statusLast` happen once. */
+/** What goes wrong on purpose. They happen once unless they say otherwise. */
 export interface Faults {
   /** The next management answer takes this many milliseconds. Those behind it wait. */
   late?: number;
@@ -43,6 +43,20 @@ export interface Faults {
   quiet?: BeepWay[];
   /** Counters of a long scan with the high byte first. Stays. */
   highFirst?: boolean;
+  /** The next picture goes out in transfers of this many bytes with a gap between them. */
+  drip?: number;
+  /** The next image mode ends by itself after this many milliseconds. */
+  timeout?: number;
+  /** The notice after the next picture comes ahead of it. */
+  noticeFirst?: boolean;
+  /** The next picture comes as a scan, like a captured box. */
+  viaScan?: boolean;
+  /** No notice of a change of mode. Stays. */
+  noNotices?: boolean;
+  /** Refuses video mode. Stays. */
+  noVideo?: boolean;
+  /** Stays in its mode when the connection ends. Stays. */
+  keepMode?: boolean;
 }
 
 export interface SimEvents {
@@ -60,10 +74,25 @@ const LONG_CHUNK = 24;
 const MANAGE_CHUNK = 28;
 const TRANSFER = 16384;
 const SIZES: Record<number, number> = { [Out.ack]: 3, [Out.aim]: 1, [Out.mode]: 1, [Out.beep]: 1, [Out.enable]: 1, [Out.trigger]: 1, [Out.manage]: 31 };
+/** How long image mode waits for a pull, as the DS8178 has it from the factory. */
+const IMAGE_LIMIT = 30_000;
 const MODE_NOTICES = [0x10, 0x11, 0x12];
 const MODE_NAMES: Mode[] = ['barcode', 'image', 'video'];
 /** The values of attribute 6000 that switch a light on and off again. */
 const LEDS: [Led, number, number][] = [['green', 43, 42], ['yellow', 45, 46], ['red', 47, 48]];
+
+/** A picture with the header that the bulk endpoints put ahead of it. */
+function framed(picture: Uint8Array): Uint8Array {
+  const header = new Uint8Array(32);
+  new DataView(header.buffer).setUint32(0, picture.length, true);
+  return join([header, picture]);
+}
+
+function parts(data: Uint8Array, size: number): Uint8Array[] {
+  const list: Uint8Array[] = [];
+  for (let at = 0; at < data.length; at += size) list.push(data.slice(at, at + size));
+  return list;
+}
 
 interface Line {
   inputs: Set<(id: number, data: Uint8Array) => void>;
@@ -91,7 +120,10 @@ export class Device {
   private readonly pipes = new Set<Pipe>();
   private leds: SimState['leds'] = { green: false, yellow: false, red: false };
   private aiming = false;
-  private pulled = false;
+  /** Who holds the trigger: the hand, or the host with its report. */
+  private readonly held = { hand: false, host: false };
+  private busy = false;
+  private limit?: ReturnType<typeof setTimeout>;
   private flashing = false;
   private sleeping = false;
   private away = false;
@@ -114,6 +146,7 @@ export class Device {
 
   private changed(): void { this.events.emit('change', this.state()); }
   private beep(tones: Tone[]): void { this.events.emit('beep', tones); }
+  private get pulled() { return this.held.hand || this.held.host; }
   private get reachable() { return !this.sleeping && !this.away; }
 
   hid(): HidLink {
@@ -142,7 +175,7 @@ export class Device {
       close: async () => {
         for (const { timer } of line.unacknowledged) clearTimeout(timer);
         this.lines.delete(line);
-        if (!this.lines.size) this.setMode('barcode');
+        if (!this.lines.size) this.hostGone();
       },
     };
   }
@@ -199,14 +232,14 @@ export class Device {
         break;
       case Out.trigger:
         status(1);
-        this.pull(on);
+        this.pull('host', on);
         return;
       case Out.mode: {
         const mode = MODE_NAMES[data[0]!];
-        if (!mode || mode !== 'barcode' && this.kind !== 'camera') return status(3);
+        if (!mode || mode !== 'barcode' && (this.kind !== 'camera' || mode === 'video' && this.faults.noVideo)) return status(3);
         status(1);
         this.setMode(mode);
-        this.input(line, In.notice, [MODE_NOTICES[data[0]!]!]);
+        this.notice(data[0]!);
         return;
       }
       case Out.beep:
@@ -221,6 +254,10 @@ export class Device {
     }
     status(1);
     this.changed();
+  }
+
+  private notice(index: number): void {
+    if (!this.faults.noNotices) for (const line of this.lines) this.input(line, In.notice, [MODE_NOTICES[index]!]);
   }
 
   private manage(line: Line, data: Uint8Array, status: (code: number) => void): void {
@@ -388,11 +425,26 @@ export class Device {
     this.changed();
   }
 
-  private pull(on: boolean): void {
+  /** In video mode it films until the release, which ends the mode. In image mode the pull takes one picture, which ends the mode. */
+  private pull(by: 'hand' | 'host', on: boolean): void {
+    if (this.held[by] === on) return;
     const was = this.pulled;
-    this.pulled = on;
+    this.held[by] = on;
     this.changed();
-    if (on && !was && this.mode === 'image' && this.reading) void this.still();
+    if (this.mode === 'image' && on && this.reading && !this.busy) void this.still();
+    if (this.mode !== 'video' || this.pulled === was) return;
+    if (!on) this.leaveMode();
+    else if (this.reading) void this.film(++this.filming);
+  }
+
+  private leaveMode(): void {
+    this.setMode('barcode');
+    this.notice(0);
+  }
+
+  private hostGone(): void {
+    this.held.host = false;
+    if (!this.faults.keepMode) this.setMode('barcode');
   }
 
   scan(text: string, codeType: number): void {
@@ -415,6 +467,10 @@ export class Device {
     const picture = await photograph({ width: 400, height: 100, subject: 'SIGNED', light: true, aim: false });
     this.flash();
     this.beep(DECODE);
+    this.deliverBox(picture);
+  }
+
+  private deliverBox(picture: Uint8Array): void {
     this.deliverScan(Uint8Array.from([1, 8, 0, 0, ...be16(picture.length), ...picture]), SIGNATURE);
   }
 
@@ -429,18 +485,41 @@ export class Device {
     }
   }
 
+  /** A short pull of the trigger by hand. */
   press(): void {
-    this.sleeping = false;
-    this.flashing = false;
-    if (this.reading && this.mode === 'image' && !this.away) void this.still();
-    this.flash();
+    this.hold(true);
+    setTimeout(() => this.hold(false), 150);
+  }
+
+  /** The trigger pulled or let go by hand. */
+  hold(on: boolean): void {
+    if (this.held.hand === on) return;
+    if (on) {
+      this.sleeping = false;
+      this.flash();
+    }
+    if (!this.away) this.pull('hand', on);
   }
 
   private async still(): Promise<void> {
-    const picture = await photograph({ width: 1280, height: 960, subject: this.subject, light: true, aim: false });
-    if (!this.reachable) return;
-    this.beep(DECODE);
-    this.deliver(IMAGE_ENDPOINT, picture);
+    this.busy = true;
+    clearTimeout(this.limit);
+    const { drip, viaScan, noticeFirst } = this.faults;
+    for (const fault of ['drip', 'viaScan', 'noticeFirst'] as const) delete this.faults[fault];
+    try {
+      const picture = await photograph({ width: 1280, height: 960, subject: this.subject, light: true, aim: false });
+      if (!this.reachable || this.mode !== 'image') return;
+      this.beep(DECODE);
+      if (noticeFirst) this.leaveMode();
+      if (viaScan) this.deliverBox(picture);
+      else for (const part of parts(framed(picture), drip ?? Infinity)) {
+        this.transfer(IMAGE_ENDPOINT, part);
+        if (drip) await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      if (this.mode === 'image') this.leaveMode();
+    } finally {
+      this.busy = false;
+    }
   }
 
   private async film(run: number): Promise<void> {
@@ -448,23 +527,8 @@ export class Device {
       const { light, aim } = this.state();
       const picture = await photograph({ width: 320, height: 240, subject: this.subject, light, aim });
       if (run !== this.filming) return;
-      this.deliver(VIDEO_ENDPOINT, picture);
+      this.transfer(VIDEO_ENDPOINT, framed(picture));
       await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  }
-
-  private deliver(endpoint: number, picture: Uint8Array): void {
-    const header = new Uint8Array(32);
-    new DataView(header.buffer).setUint32(0, picture.length, true);
-    const whole = join([header, picture]);
-    for (const pipe of this.pipes) {
-      const queue = pipe.queued.get(endpoint) ?? [];
-      pipe.queued.set(endpoint, queue);
-      if (queue.length > 64) continue;
-      for (let at = 0; at < whole.length; at += TRANSFER) queue.push(whole.slice(at, at + TRANSFER));
-      const reader = pipe.waiting.get(endpoint);
-      pipe.waiting.delete(endpoint);
-      reader?.give(queue.shift()!);
     }
   }
 
@@ -480,7 +544,7 @@ export class Device {
       this.pipes.delete(pipe);
       for (const { fail } of pipe.waiting.values()) fail(new DOMException('The device was disconnected.', 'NetworkError'));
     }
-    this.setMode('barcode');
+    this.hostGone();
   }
 
   /** An input report as it is given, whole or broken. */
@@ -488,13 +552,16 @@ export class Device {
     for (const line of this.lines) this.input(line, id, data);
   }
 
-  /** One bulk transfer as it is given. */
+  /** Bytes on a bulk endpoint, in transfers of the usual size. */
   transfer(endpoint: number, data: Uint8Array): void {
     for (const pipe of this.pipes) {
+      const queue = pipe.queued.get(endpoint) ?? [];
+      pipe.queued.set(endpoint, queue);
+      if (queue.length > 64) continue;
+      queue.push(...parts(data, TRANSFER));
       const reader = pipe.waiting.get(endpoint);
       pipe.waiting.delete(endpoint);
-      if (reader) reader.give(data);
-      else pipe.queued.set(endpoint, [...pipe.queued.get(endpoint) ?? [], data]);
+      reader?.give(queue.shift()!);
     }
   }
 
@@ -504,16 +571,21 @@ export class Device {
   }
 
   private setMode(mode: Mode): void {
+    clearTimeout(this.limit);
+    if (mode === 'image') {
+      this.limit = setTimeout(() => this.leaveMode(), this.faults.timeout ?? IMAGE_LIMIT);
+      delete this.faults.timeout;
+    }
     if (mode === this.mode) return;
     this.mode = mode;
     const run = ++this.filming;
-    if (mode === 'video') void this.film(run);
+    if (mode === 'video' && this.pulled && this.reading) void this.film(run);
     this.changed();
   }
 
   private dark(): void {
     this.aiming = false;
-    this.pulled = false;
+    this.held.hand = this.held.host = false;
     this.flashing = false;
     clearTimeout(this.flashTimer);
     this.leds = { green: false, yellow: false, red: false };

@@ -28,6 +28,11 @@ export class PictureStream {
 
   constructor(private readonly broken: (error: Error) => void = () => {}) {}
 
+  /** How much of the picture being received has come, while one is. */
+  get progress(): { got: number; of: number } | undefined {
+    return this.body ? { got: this.filled, of: this.body.length } : undefined;
+  }
+
   push(chunk: Uint8Array): { header: Uint8Array; data: Uint8Array }[] {
     // A transfer that begins like a picture is one: what was still filling has lost its end.
     if (this.body && startsPicture(chunk)) {

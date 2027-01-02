@@ -41,6 +41,11 @@ async function change(page: Page) {
   await page.locator('[data-id="1"]').getByRole('switch', { checked: false }).waitFor();
 }
 
+async function camera(page: Page) {
+  await onBench(page, 'Camera model');
+  await page.getByText('SIM-CAM').waitFor();
+}
+
 async function viewer(page: Page) {
   await page.getByRole('searchbox', { name: 'Search' }).fill('UPC-A');
   await button(page, 'Disable UPC-A').click();
@@ -85,11 +90,19 @@ export const tours: Record<string, Step[]> = {
       await button(page, 'Take picture').click();
       await page.getByRole('alert').waitFor();
     }),
+    step('aim', 'imager/camera', async page => {
+      await camera(page);
+      await button(page, 'Take picture').hover();
+      await page.mouse.down();
+      await page.getByRole('img', { name: 'View finder' }).waitFor();
+    }),
     step('picture', 'imager/camera', async page => {
-      await onBench(page, 'Camera model');
-      await page.getByText('SIM-CAM').waitFor();
-      await button(page, 'Take picture').click();
-      await page.getByRole('img', { name: /^Picture from/ }).first().waitFor();
+      await camera(page);
+      for (const shown of ['main figure a[download]', 'main ul li:nth-child(2) img']) {
+        await button(page, 'Take picture').click({ delay: 300 });
+        await page.locator(shown).waitFor();
+        await page.getByText(/^(Hold still|Picture arriving)/).waitFor({ state: 'detached' });
+      }
     }),
     step('box', 'imager/box'),
   ],

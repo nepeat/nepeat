@@ -23,13 +23,19 @@ Serve `dist` over HTTPS or from localhost, or open `index.html` from the disk.
 
 ## Simulator
 
-Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behind a cradle. Its panel scans example codes, sleeps, goes out of range and turns into a model with a camera.
+Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behind a cradle. Its panel holds the trigger, scans example codes, sleeps, goes out of range and turns into a model with a camera.
 
 ## Connection
 
 `src/client/lab.ts` holds the one connection for all pages: the HID device for reports, its USB interface for pictures, or one serial port. Nothing else asks for devices or opens them. The picture interface stays open for all pages, and everything comes back after unplugging.
 
 WebUSB has its own permission, which a WebHID permission does not cover. So Chrome asks once more before the first picture, with only that product in the list. After that the permission is reused.
+
+## Photo mode
+
+**Photo** on the Imager page keeps the scanner in a picture mode: holding its trigger aims, letting go takes one picture. **Take picture** does the same with the mouse, a finger, Space or Enter; letting go outside it or pressing Escape takes none. Leaving the page, hiding the tab, unplugging and errors put the scanner back to barcodes, and after a page that was closed hard the next connection does. [PROTOCOL.md](PROTOCOL.md#photo-mode) says how this works on the wire.
+
+Zebra's guide says that the DS2278 sends no pictures, so this needs another model. Only the simulator has run it.
 
 ## Probe page
 

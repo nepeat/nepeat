@@ -58,6 +58,27 @@ export function borrowed(scanner: Scanner): Borrowed {
   return one;
 }
 
+/** Goes on after a failure and throws the first one at the end. */
+export async function every(steps: (() => Promise<unknown>)[]): Promise<void> {
+  let failure: unknown;
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure) throw failure;
+}
+
+/** Trigger and aim off, barcodes, and these borrowed settings as they were. */
+export const backToBarcodes = (scanner: Scanner, settings: number[]) => every([
+  () => scanner.trigger(false),
+  () => scanner.aim(false),
+  () => scanner.mode('barcode'),
+  () => borrowed(scanner).restore(settings),
+]);
+
 const queues = new WeakMap<Scanner, Promise<unknown>>();
 
 /** One after the other for each scanner, also across a page that was left and opened again. */

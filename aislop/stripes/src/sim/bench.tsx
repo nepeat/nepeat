@@ -83,7 +83,12 @@ export function Bench() {
       <button aria-pressed={sound} onClick={toggleSound}>{sound ? 'Sound on' : 'Muted'}</button>
       <button aria-label="Fold" onClick={() => setOpen(false)}><Glyph path={paths.close} /></button>
     </div>
-    <button class="block bg-ground" aria-label="Pull the trigger" onClick={() => simulator().press()}><Drawing {...state} /></button>
+    <button class="block touch-none bg-ground select-none [-webkit-touch-callout:none]" aria-label="Pull the trigger"
+      onPointerDown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); simulator().hold(true); } }}
+      onLostPointerCapture={() => simulator().hold(false)}
+      onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); simulator().hold(true); } }}
+      onKeyUp={() => simulator().hold(false)} onBlur={() => simulator().hold(false)}
+      onContextMenu={event => event.preventDefault()}><Drawing {...state} /></button>
     <div class="grid grid-cols-2 gap-2">
       {EXAMPLES.map(([name, type, text]) => <button key={name} onClick={() => simulator().scan(text, type)}>{name}</button>)}
       <button onClick={() => void simulator().signature()}>Capture box</button>
