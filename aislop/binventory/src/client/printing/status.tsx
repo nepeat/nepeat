@@ -2,6 +2,7 @@ import type { PrinterTarget } from '../../shared/printers.js';
 import { SILENT_TAB, type PrintOverview } from '../../shared/printing.js';
 import { PAUSED } from '../../shared/tspl.js';
 import { Icon } from '../icons.js';
+import { mayWrite } from '../rights.js';
 
 const states = { ready: 'Ready to print', attention: 'Needs attention', offline: 'Offline' };
 const tones = { ready: 'text-good', attention: 'text-warn', offline: 'text-quiet' };
@@ -23,7 +24,7 @@ export function printerState(printer: PrinterTarget) {
 
 function reason(printer: PrinterTarget, overview: PrintOverview, link: boolean) {
   const { connection, problem } = printer;
-  const settings = (text: string) => link ? <a href="/printer">{text}</a> : text;
+  const settings = (text: string) => link && mayWrite() ? <a href="/printer">{text}</a> : text;
   if (connection === 'browser' && !printer.online) {
     return settings(problem === SILENT_TAB ? 'Wake the printer tab.' : 'No computer online.');
   }

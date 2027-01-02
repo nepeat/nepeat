@@ -11,6 +11,7 @@ import { queries, useOwn } from '../server.js';
 import { Field, Problem, Section, Stepper } from '../ui.js';
 import { canPrintNow } from './jobs.js';
 import { readSent, saveSent, SizeChoice, useLabelLength } from './label.js';
+import { mayWrite } from '../rights.js';
 
 interface Props {
   mode: 'reprint' | 'custom';
@@ -134,7 +135,8 @@ function printName({ custom, thing, consumable, stickerName, pole }: PrintedLabe
 }
 
 function Recent({ printer, busy, send, printed, status }: Task & { printed: string }) {
-  const { data, error, loadAnew } = useOwn(queries.recentLabels(printed), undefined, `printed:${printed}`);
+  const { data: all, error, loadAnew } = useOwn(queries.recentLabels(printed), undefined, `printed:${printed}`);
+  const data = all?.filter((row) => mayWrite() || (!row.custom && !row.stickerId));
   const [chosen, choose] = useState<number[]>([]);
   const compatible = (row: PrintedLabel) => (row.length === 25) === (printer.media === '2x1');
   const selected = data?.filter((row) => !row.removed && compatible(row) && chosen.includes(row.id)).map(({ id }) => id) ?? [];

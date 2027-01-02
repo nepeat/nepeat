@@ -13,6 +13,7 @@ import { sendNewLabel } from '../printing/new-label.js';
 import { ScriptOffer } from '../script-offer.js';
 import { Tabs } from '../tabs.js';
 import { NoTypes } from '../type-list.js';
+import { WritersOnly } from '../rights.js';
 import { NameLink, Names, Notice, PendingPage, Problem, ReloadButton } from '../ui.js';
 import { Desk } from '../wide/desk.js';
 import { useWide } from '../wide/use-wide.js';
@@ -62,6 +63,7 @@ export const Messages = () => (
     <Block name="No connection"><Screen class="ux-note"><div class="connection-note" role="status">Offline · Stay here. Save when back online.</div></Screen></Block>
     <Block name="Loading"><PendingPage error={undefined} /></Block>
     <Block name="Page that failed"><PendingPage error="The server did not answer as expected." /></Block>
+    <Block name="Page for writers"><WritersOnly /></Block>
     <Block name="Empty, first page"><FirstPlace /></Block>
     <Block name="Empty list"><LoanList loans={[]} opened={null} /></Block>
     <Block name="Empty, types"><NoTypes types={[]} shown={[]} /></Block>

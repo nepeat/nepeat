@@ -6,6 +6,7 @@ import { WaitingInvoices } from './invoice.js';
 import { usePaged } from '../pages.js';
 import { queries, useOnce } from '../server.js';
 import { Arrived, Name, Notice, Problem, useTitle } from '../ui.js';
+import { ForWriters } from '../rights.js';
 
 export const OrderList = ({ orders, address }: { orders: readonly OrderSummary[]; address: (id: number) => string }) => (
   <ul class="lists orders">
@@ -40,12 +41,14 @@ export function OrdersPage({ link }: { link: string | null }) {
       ) : (
         <>
           <p>Purchase orders and receipts, and how much of them has arrived.</p>
-          <div class="buttons">
-            <a class="button primary" href="/orders/new">
-              Add an order
-            </a>
-          </div>
-          <WaitingInvoices />
+          <ForWriters>
+            <div class="buttons">
+              <a class="button primary" href="/orders/new">
+                Add an order
+              </a>
+            </div>
+            <WaitingInvoices />
+          </ForWriters>
         </>
       )}
       <Problem text={error} />

@@ -14,6 +14,7 @@ import { useOnce } from './server.js';
 import { AddDialog } from './pages/edit.js';
 import { stowAgain, usedUpTwin } from './stow-again.js';
 import { Field, Name, Problem, ThingList } from './ui.js';
+import { ForWriters, mayWrite } from './rights.js';
 
 interface PanelProps {
   data: ThingDetail;
@@ -31,9 +32,9 @@ export function Compartments({ data, refresh, marked }: PanelProps & { marked?: 
   const next = names.slice(names.indexOf(spot!) + 1).find((name) => !full.has(name));
   return (
     <section class="drawer-panel mt-2">
-      <div class="section-head">
+      <div class="section-head min-h-touch">
         <h2>Compartments <small>{full.size} of {names.length}</small></h2>
-        <button type="button" class="link" onClick={() => setArranging(true)}>Dividers</button>
+        <ForWriters><button type="button" class="link" onClick={() => setArranging(true)}>Dividers</button></ForWriters>
       </div>
       <CaseDrawing grid={grid} binColor={thing.binColor} things={contents} marked={marked} choose={setSpot} />
       {spot && <SpotDialog key={spot} data={data} refresh={refresh} spot={spot} next={next} onNext={setSpot} onClose={() => setSpot(undefined)} />}
@@ -121,6 +122,12 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
     );
   }
   const stow = `/stow/${place.code}${spot ? `?compartment=${spot}` : ''}`;
+  const looseThings = spot && loose.length > 0 && (
+    <>
+      <h3 class="mt-2 mb-0 [font:600_1.05rem_var(--condensed)]">Loose in the case</h3>
+      <ThingList things={loose} showPath={false} onChoose={(thing) => put([thing], spot)} />
+    </>
+  );
   return (
     <div class="form drawer-actions">
       {inside.length > 0 ? (
@@ -128,15 +135,20 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
           <ThingList things={inside.map(withoutSpot)} showPath={false} canTake open={(thing) => `/${thing.code}?in=${place.code}`} />
           <div class="buttons">
             <a class="button primary" href={stow}>Stow here</a>
-            <button type="button" onClick={addOther}>New item</button>
+            <ForWriters><button type="button" onClick={addOther}>New item</button></ForWriters>
             {spot && present.length > 0 && <button type="button" onClick={() => setMoving(true)}>Move {present.length > 1 ? 'all' : 'it'}</button>}
           </div>
         </>
       ) : !spot ? (
         <div class="buttons">
           <a class="button primary" href={stow}>Stow here</a>
-          <button type="button" onClick={addOther}>New item</button>
+          <ForWriters><button type="button" onClick={addOther}>New item</button></ForWriters>
         </div>
+      ) : !mayWrite() ? (
+        <>
+          <div class="buttons"><a class="button primary" href={stow}>Stow here</a></div>
+          {looseThings}
+        </>
       ) : (
         <form
           class="grid grid-cols-1 gap-3 [&_.field]:m-0 [&>.buttons]:m-0"
@@ -157,12 +169,7 @@ function SpotForm({ data, spot, next, close, addOther, done }: SpotFormProps) {
             <a class="button" href={stow}>Stow here</a>
             <button type="button" disabled={busy} onClick={addOther}>Other item</button>
           </div>
-          {loose.length > 0 && (
-            <>
-              <h3 class="mt-2 mb-0 [font:600_1.05rem_var(--condensed)]">Loose in the case</h3>
-              <ThingList things={loose} showPath={false} onChoose={(thing) => put([thing], spot)} />
-            </>
-          )}
+          {looseThings}
         </form>
       )}
       <Problem text={error} />

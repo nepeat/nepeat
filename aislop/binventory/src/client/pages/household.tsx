@@ -1,6 +1,6 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Membership } from '../../shared/households.js';
+import type { GivenRole, Membership } from '../../shared/households.js';
 import type { Household, HouseholdInvite, NewInvite } from '../../shared/types.js';
 import { accountId, householdId, setMultipleHomes } from '../account-storage.js';
 import { api, leaveAfter } from '../api.js';
@@ -10,7 +10,8 @@ import { useAction } from '../hooks.js';
 import { queries, useOwn, useServer } from '../server.js';
 import { Icon } from '../icons.js';
 import { isPlainClick } from '../router.js';
-import { Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { followRole, ForWriters } from '../rights.js';
+import { Choice, Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { useWide } from '../wide/use-wide.js';
 import { OwnSignIn } from './household-sign-in.js';
 import './household.css';
@@ -23,6 +24,12 @@ const when = (at: number) => <time dateTime={new Date(at).toISOString()}>{day.fo
 const card = 'rounded-md bg-surface px-4';
 const line = 'flex items-center justify-between gap-2';
 const digits = 'tracking-[0.06em] tabular-nums';
+
+const ROLES = { member: 'Member', writer: 'Writer' } as const;
+const CAN: Record<GivenRole, string> = {
+  member: 'Can look, move, count and lend.',
+  writer: 'Can see and change everything, including factory logins.',
+};
 
 const grouped = (code: string) => code.match(/.../g)!.join(' ');
 
@@ -67,6 +74,8 @@ export function Households({ children }: { children: ComponentChildren }) {
   const { data } = useServer({ ...queries.session, enabled: !!householdId });
   const homes = data?.households ?? initial;
   useLayoutEffect(() => setMultipleHomes(homes.length > 1), [homes]);
+  const role = data?.households?.find(({ id }) => String(id) === householdId)?.role;
+  useLayoutEffect(() => { if (role) followRole(role); }, [role]);
   return <Homes.Provider value={homes}>{!wide && <CurrentHousehold />}{children}</Homes.Provider>;
 }
 
@@ -126,7 +135,7 @@ export function HouseholdList() {
 export const RECENT_INVITES = 4;
 
 function InviteRow({ invite, cancel }: { invite: HouseholdInvite; cancel?: () => void }) {
-  const { id, createdAt, createdBy, expiresAt, usedBy, code, link, status } = invite;
+  const { id, createdAt, createdBy, expiresAt, usedBy, code, link, status, role } = invite;
   const open = status === 'open';
   return (
     <li class="py-4 wrap-anywhere">
@@ -135,7 +144,7 @@ function InviteRow({ invite, cancel }: { invite: HouseholdInvite; cancel?: () =>
           {!code && <b>Code not saved</b>}
           {code && !open && <strong class={digits}>{grouped(code)}</strong>}
           {open && <b>Open until {when(expiresAt)}</b>}
-          <small>By <bdi>{createdBy}</bdi> · {when(createdAt)}</small>
+          <small>{role && `${ROLES[role]} · `}By <bdi>{createdBy}</bdi> · {when(createdAt)}</small>
         </div>
         {open && cancel && <button type="button" onClick={cancel}>Cancel</button>}
         {!open && <span class="text-sm text-quiet">{status === 'used' ? <>Used by <bdi>{usedBy}</bdi></> : status === 'expired' ? 'Expired' : 'Canceled'}</span>}
@@ -201,12 +210,18 @@ function InviteHistory({ owner, onlyOpen }: { owner: boolean; onlyOpen: boolean 
 function Invites({ data, shortcut = false }: { data: Household; shortcut?: boolean }) {
   const { busy, error, run } = useAction();
   const owner = data.role === 'owner';
+  const [role, setRole] = useState<GivenRole>('member');
   return (
     <Section title={shortcut ? 'Space' : 'Invites'} action={owner &&
-      <button type="button" class="primary" disabled={busy} onClick={() => run(api.invite)}>Create invite</button>
+      <button type="button" class="primary" disabled={busy} onClick={() => run(() => api.invite(role))}>Create invite</button>
     }>
       {shortcut && <HouseholdLink data={data} />}
-      {owner && <small class="mt-3 block">One person, valid for 7 days. They can see and edit everything{householdId === '1' && ', including factory logins'}.</small>}
+      {owner && (
+        <div class="mt-3">
+          <Choice label="Invite as" value={role} options={[['member', ROLES.member], ['writer', ROLES.writer]]} onChange={setRole} />
+          <small class="mt-2 block">{CAN[role]} One person, valid for 7 days.</small>
+        </div>
+      )}
       <Problem text={error} reveal />
       {(!shortcut || data.invites.length > 0) && <InviteHistory owner={owner} onlyOpen={shortcut} />}
     </Section>
@@ -267,22 +282,25 @@ type Person = Household['people'][number];
 
 function ManagePerson({ person, home, onClose }: { person: Person; home: string; onClose: () => void }) {
   const { busy, error, run } = useAction();
-  const { id, name, admin } = person;
-  const manage = async (action: 'remove' | 'handover' | 'promote') => {
+  const { id, name, admin, restricted } = person;
+  const manage = async (action: 'remove' | 'handover' | 'promote' | GivenRole) => {
     const choice = {
       remove: {
         question: `Remove ${name} from ${home}?`, note: 'Their changes will stay in History. Their other spaces won’t change. Open invites will be canceled.', yes: 'Remove',
       },
+      member: { question: `Make ${name} a member?`, note: CAN.member, yes: 'Make member' },
+      writer: { question: `Make ${name} a writer?`, note: CAN.writer, yes: 'Make writer' },
       promote: {
         question: `Make ${name} an owner?`, note: 'You’ll both be able to invite and remove people, manage printers and close the space.', yes: 'Make owner',
       },
       handover: {
-        question: `Hand over ${home} to ${name}?`, note: 'You’ll become a member. Your unused invites will be canceled.', yes: 'Hand over',
+        question: `Hand over ${home} to ${name}?`, note: 'You’ll become a writer. Your unused invites will be canceled.', yes: 'Hand over',
       },
     }[action];
     if (!await ask(choice)) return;
     void run(async () => {
       if (action === 'remove') await api.removePerson(id);
+      else if (action === 'member' || action === 'writer') await api.changeHousehold({ action: 'role', person: id, role: action });
       else await api.changeHousehold({ action, person: id });
       onClose();
     });
@@ -292,7 +310,12 @@ function ManagePerson({ person, home, onClose }: { person: Person; home: string;
       {(close) => (
         <>
           <Problem text={error} reveal />
-          {!admin && <button type="button" class="wide" disabled={busy} onClick={() => manage('promote')}>Make owner</button>}
+          {!admin && (
+            <>
+              <button type="button" class="wide" disabled={busy} onClick={() => manage(restricted ? 'writer' : 'member')}>{restricted ? 'Make writer' : 'Make member'}</button>
+              <button type="button" class="wide" disabled={busy} onClick={() => manage('promote')}>Make owner</button>
+            </>
+          )}
           <button type="button" class="wide" disabled={busy} onClick={() => manage('handover')}>Hand over ownership</button>
           <button type="button" class="wide text-bad" disabled={busy} onClick={() => manage('remove')}>Remove from this space</button>
           <button type="button" class="wide link" onClick={close}>Cancel</button>
@@ -333,13 +356,13 @@ export function HouseholdPage({ outcome }: { outcome: string | null }) {
       <Problem text={error || problem} reveal />
       <Section title="People">
         <ul class={`mt-3 divide-y divide-line ${card}`}>
-          {data.people.map(({ id, name, admin, emails }) => {
+          {data.people.map(({ id, name, admin, restricted, emails }) => {
             const me = String(id) === accountId;
             return (
               <li key={id} class="flex min-h-touch items-center gap-3 py-3">
                 <div class="min-w-0 flex-1 wrap-anywhere">
                   <b><bdi>{name}</bdi></b>{me && ' (you)'}
-                  <small class="block">{admin ? 'Owner' : 'Member'}{emails.length > 0 && ` · ${emails.join(', ')}`}</small>
+                  <small class="block">{admin ? 'Owner' : restricted ? 'Member' : 'Writer'}{emails.length > 0 && ` · ${emails.join(', ')}`}</small>
                 </div>
                 {owner && !me && <button type="button" aria-label={`Manage ${name}`} onClick={() => setChosen(id)}>Manage</button>}
               </li>
@@ -347,7 +370,7 @@ export function HouseholdPage({ outcome }: { outcome: string | null }) {
           })}
         </ul>
       </Section>
-      <Invites data={data} />
+      <ForWriters><Invites data={data} /></ForWriters>
       {owner && <OwnSignIn />}
       <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line py-4">
         {!canLeave && data.people.length > 1 && <small>To leave, hand over ownership first.</small>}

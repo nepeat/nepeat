@@ -14,6 +14,7 @@ export interface Loan extends LoanTerms {
   id: number;
   root: Reference;
   since: number;
+  lender: number;
   remaining?: number;
   home: Reference | null;
 }

@@ -35,6 +35,7 @@ import { takeFocus } from './keys.js';
 import { useRowOrder } from './order.js';
 import { paneTitle, Tree } from './tree.js';
 import { useLayout } from './use-wide.js';
+import { ForWriters, mayWrite } from '../rights.js';
 
 function PageTitle({ title }: { title: string }) {
   useTitle(title);
@@ -111,7 +112,7 @@ export function SearchPane({ query, opened, scanned }: { query: string; opened: 
       {results?.length === 0 && hints.hits?.length === 0 && (
         <div class="empty">
           <p>Nothing matches “{query}”.</p>
-          <div class="buttons">
+          <ForWriters><div class="buttons">
             {(pieceLabel(query) || LOOKS_LIKE_A_CODE.test(query)) && !containsPairing(query) && (
               <a class="button" href={addFromScan(query)}>
                 {pieceLabel(query) ? 'Add this piece' : isProductCode(query) ? 'Add an item with this product number' : 'Add an item with this serial number'}
@@ -120,7 +121,7 @@ export function SearchPane({ query, opened, scanned }: { query: string; opened: 
             <a class="button" href="/new">
               Add an item
             </a>
-          </div>
+          </div></ForWriters>
         </div>
       )}
     </Pane>
@@ -354,7 +355,7 @@ export function HomePane({ overview }: { overview: Overview | undefined }) {
         {others.map(panel)}
         {overview?.empty ? <FirstPlace /> : overview && !(overview.home?.hasPlaces ?? overview.places.length) && (
           <p class="empty">
-            Start with the biggest place, such as your house. <a href="/new?as=location">Add a location</a>
+            {mayWrite() ? <>Start with the biggest place, such as your house. <a href="/new?as=location">Add a location</a></> : 'No places yet.'}
           </p>
         )}
       </div>

@@ -77,8 +77,23 @@ docker compose exec app node dist/server/users.js approve Ada ada@example.org
 Then open **Account → People and settings** and change the name from `Home` to yours, and the country.
 
 Everybody else needs an invite: **Account → Create invite**. Each link works for one person and seven
-days. The group in Authentik alone lets nobody in. Members can see and change everything, including saved
-factory logins. Only owners can invite, remove people and set up printers, so have two owners.
+days. The group in Authentik alone lets nobody in.
+
+The invite makes somebody a member or a writer, and an owner can change that later under **People and settings**:
+
+| | Member | Writer | Owner |
+| --- | --- | --- | --- |
+| Look at and search everything | yes | yes | yes |
+| Move things, count, take stock and put it back | yes | yes | yes |
+| Lend things and bring them back | yes | yes | yes |
+| Print the label of something that exists | yes | yes | yes |
+| Undo | their own | everybody's | everybody's |
+| Create, edit, split, merge, sell, throw away or delete | no | yes | yes |
+| Types, orders, photos, receipts, tags, scripts | no | yes | yes |
+| See factory logins, pairing codes, receipts and the addresses on orders | no | yes | yes |
+| Invite and remove people, set roles, set up printers and sign-in | no | no | yes |
+
+Members do see orders with their sellers and prices. Have two owners, so that one can stand in for the other.
 
 When somebody leaves, remove them under **People and settings**. Taking them out of the group is not
 enough: a browser that is signed in stays signed in for up to 30 days.

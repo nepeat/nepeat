@@ -50,13 +50,13 @@ const found = [drill, server, screws, put(inHall, thing('Impact driver', { seria
 const places = [house, garage, basement, kitchen, car, cables, inHall, standing(shelf) as typeof cables, ...shelf.levels.map(({ level }) => level)];
 
 const entry = (about: typeof drill, more: Partial<PickEntry> = {}): PickEntry =>
-  ({ id: about.id, name: about.name, thing: about, requested: 1, gathered: 0, markedBy: null, markedAt: null, revision: 1, ...more });
+  ({ id: about.id, name: about.name, thing: about, requested: 1, gathered: 0, marker: null, markedBy: null, markedAt: null, revision: 1, ...more });
 export const ENTRIES = [
   entry(drill, { gathered: 1, markedBy: 'Kim', markedAt: ago(0.1) }), entry(screws, { requested: 20 }), entry(cables), entry(server, { markedBy: 'Robin', markedAt: ago(0.2) }), entry(lent),
 ];
 export const PICKS: PickList = {
   id: 1, name: 'Bring upstairs', createdBy: 'Kim', createdAt: ago(2), closedAt: null, revision: 1, entries: ENTRIES,
-  finishes: [{ action: { kind: 'in_use' }, lines: ['Cordless drill is in use'], actor: 'Kim', at: ago(1), marks: [{ name: drill.name, code: drill.code, quantity: 1, by: 'Kim', at: ago(1) }] }],
+  finishes: [{ action: { kind: 'in_use' }, lines: ['Cordless drill is in use'], actor: 'Kim', finisher: 1, at: ago(1), marks: [{ name: drill.name, code: drill.code, quantity: 1, by: 'Kim', at: ago(1) }] }],
 };
 
 const PICTURE = { id: `..${photo}`, kind: 'photo' as const, name: 'photo.svg', contentType: 'image/svg+xml', size: 900 };

@@ -18,6 +18,7 @@ import { queries, useServer } from './server.js';
 import { ScanPanel } from './scanner.js';
 import { Share } from './share.js';
 import { Name, Names, Notice, PendingPage, Problem, ThingList, useTitle } from './ui.js';
+import { isOwn, useMayWrite } from './rights.js';
 
 function GatherScan({ found }: { found: (thing: Thing) => void }) {
   const [choices, setChoices] = useState<Thing[]>();
@@ -51,6 +52,7 @@ export function PickListPage({ id }: { id: number }) {
   const [other, setOther] = useState<Thing>();
   const [adding, setAdding] = useState<Thing>();
   const [review, setReview] = useState<PickList>();
+  const writes = useMayWrite();
   const marks = usePendingMarks(id);
   const pending = new Set(marks.filter((m) => !m.refusal).map((m) => m.mark.id));
   useTitle(list?.name ?? 'Pick list');
@@ -67,6 +69,7 @@ export function PickListPage({ id }: { id: number }) {
   if (!list) return <PendingPage error={error} />;
   if (review) return <FinishPicks list={review} close={close} />;
   const closed = list.closedAt !== null;
+  const mine = writes || isOwn(list.creator ?? null);
   const picked = list.entries.filter((entry) => entry.gathered > 0);
   const rest = list.entries.filter((entry) => !entry.gathered);
   const mark = (entry: PickEntry, quantity: number | null) => void run(async () => {
@@ -87,7 +90,7 @@ export function PickListPage({ id }: { id: number }) {
       <div class="-mt-2 flex items-center gap-4">
         <a class="inline-flex min-h-touch min-w-0 flex-1 items-center gap-2 text-quiet no-underline" href="/picks"><Icon name="back" /> Pick lists</a>
         {closed ? <small>Closed {ago(list.closedAt!)}</small> : (
-          scanning ? <button class="link" onClick={close}>Cancel</button> : (
+          scanning ? <button class="link" onClick={close}>Cancel</button> : mine && (
             <>
               <button class="link" onClick={() => setMode('edit')}>Edit list</button>
               <button class="px-3" onClick={() => setMode('add')}><Icon name="add" /> Add</button>
@@ -119,7 +122,7 @@ export function PickListPage({ id }: { id: number }) {
           {!other.loan && other.quantity === 0 && 'None left.'}
           <div class="buttons">
             {other.loan && <a class="button" href={`/${other.loan.root.code}`}>It is back</a>}
-            {canAddToPicks(other) && other.quantity !== 0 && <button onClick={() => setAdding(other)}>Add to this list</button>}
+            {mine && canAddToPicks(other) && other.quantity !== 0 && <button onClick={() => setAdding(other)}>Add to this list</button>}
             <button onClick={close}>Dismiss</button>
           </div>
         </Notice>
@@ -131,8 +134,8 @@ export function PickListPage({ id }: { id: number }) {
         <>
           {!list.entries.length && !closed && (
             <div class="empty">
-              <p>This list is empty. Add things for anyone in this space to gather.</p>
-              <button class="primary" onClick={() => setMode('add')}>Find or scan a thing</button>
+              <p>This list is empty.{mine && ' Add things for anyone in this space to gather.'}</p>
+              {mine && <button class="primary" onClick={() => setMode('add')}>Find or scan a thing</button>}
             </div>
           )}
           <PickStops entries={rest} {...controls} />
@@ -156,7 +159,7 @@ export function PickListPage({ id }: { id: number }) {
       {adding && <AddPicksDialog listId={id} things={[adding]} close={close} added={close} />}
       {details && (
         <PickDetails entry={details} close={close} mark={mark} readOnly={closed || pending.has(details.id)}
-          remove={() => void run(async () => {
+          remove={mine && (() => void run(async () => {
             close();
             try {
               await api.changePick(id, { kind: 'remove', id: details.id, revision: details.revision }, crypto.randomUUID());
@@ -164,7 +167,7 @@ export function PickListPage({ id }: { id: number }) {
               dispatchEvent(new Event(RETURNED));
               throw failure;
             }
-          })} />
+          }))} />
       )}
     </main>
   );

@@ -8,6 +8,7 @@ import { Snack } from './cat.js';
 import { HouseholdList } from './pages/household.js';
 import { Icon, type IconName } from './icons.js';
 import { useLayout, useLongBar, useStandalone } from './wide/use-wide.js';
+import { isForWriters, useMayWrite } from './rights.js';
 
 type Entry = readonly [address: string, icon: IconName, label: string];
 
@@ -21,6 +22,7 @@ const TABS: readonly Entry[] = [
   ['/move', 'move', 'Move'],
 ];
 const RAIL_TABS = [...TABS, COUNT];
+const MEMBER_TABS = TABS.map((entry) => entry[0] === NEW ? COUNT : entry);
 const STOW: Entry = ['/stow', 'stow', 'Stow'];
 const OTHERS: readonly Entry[] = [
   ['/orders', 'orders', 'Orders'],
@@ -77,8 +79,9 @@ export function Tabs({ url, update, setMore }: { url: URL; update: boolean; setM
   const inset = useInsetRail(installed);
   const layout = useLayout();
   const isLong = useLongBar() && (!inset || layout === 'pair');
-  const tabs = isLong ? RAIL_TABS : TABS;
-  const more = isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
+  const writes = useMayWrite();
+  const tabs = !writes ? MEMBER_TABS : isLong ? RAIL_TABS : TABS;
+  const more = !writes ? [STOW, ...OTHERS.filter(([address]) => !isForWriters(address))] : isLong ? [STOW, ...OTHERS] : [STOW, COUNT, ...OTHERS];
   const mark = (entry: Entry) => (isOpen(entry, url) ? 'page' : undefined);
 
   const close = () => {

@@ -14,14 +14,14 @@ export const shelf = rackOf(FRAMES[0]!, 4);
 
 export const HOMES = [{ id: 1, name: 'Maple Lodge', role: 'owner' as const }, { id: 2, name: 'Cedar Cottage', role: 'member' as const }];
 export const INVITES = as('invites', page([
-  { id: 1, code: 'K7QF3X', link: 'https://binventory.example.com/auth/invite#K7QF3X', createdBy: 'Kim', createdAt: ago(1), expiresAt: ago(-6), status: 'open', usedBy: null },
-  { id: 2, code: 'P4TN8R', link: null, createdBy: 'Kim', createdAt: ago(20), expiresAt: ago(13), status: 'used', usedBy: 'Robin' },
+  { id: 1, code: 'K7QF3X', link: 'https://binventory.example.com/auth/invite#K7QF3X', createdBy: 'Kim', createdAt: ago(1), expiresAt: ago(-6), status: 'open', role: 'member', usedBy: null },
+  { id: 2, code: 'P4TN8R', link: null, createdBy: 'Kim', createdAt: ago(20), expiresAt: ago(13), status: 'used', role: 'writer', usedBy: 'Robin' },
   { id: 3, code: 'H9VC5D', link: null, createdBy: 'Kim', createdAt: ago(40), expiresAt: ago(33), status: 'expired', usedBy: null },
   { id: 4, code: 'M2JB7S', link: null, createdBy: 'Kim', createdAt: ago(41), expiresAt: ago(34), status: 'canceled', usedBy: null },
 ]));
 export const LISTS = as('pickLists', [
-  { id: 1, name: 'Bring upstairs', closedAt: null, entries: [drill.id], gathered: 1, total: 4 },
-  { id: 2, name: 'Camping trip', closedAt: null, entries: [], gathered: 0, total: 0 },
+  { id: 1, name: 'Bring upstairs', creator: 1, closedAt: null, entries: [drill.id], gathered: 1, total: 4 },
+  { id: 2, name: 'Camping trip', creator: 1, closedAt: null, entries: [], gathered: 0, total: 0 },
 ]);
 
 const ANSWERS: Record<string, unknown> = {
@@ -51,7 +51,7 @@ const ANSWERS: Record<string, unknown> = {
   '/api/history': as('history', history),
   '/api/household/people': as('household', {
     name: HOMES[0]!.name, country: 'Canada', role: 'owner', invites: [{ id: 1, expiresAt: ago(-6) }],
-    people: [{ id: 1, name: 'Kim', admin: true, emails: ['kim@example.com'] }, { id: 2, name: 'Robin', admin: false, emails: ['robin@example.com'] }],
+    people: [{ id: 1, name: 'Kim', admin: true, emails: ['kim@example.com'] }, { id: 2, name: 'Robin', admin: false, emails: ['robin@example.com'] }, { id: 3, name: 'Alex', admin: false, restricted: true, emails: ['alex@example.com'] }],
   }),
   '/api/household/invites': INVITES,
   '/api/household/sign-in': as('ownSignIn', {

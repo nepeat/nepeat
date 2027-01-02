@@ -27,7 +27,7 @@ import { ATTRIBUTE_HISTORY_HEADER, DAY_HEADER, LOT_HISTORY_HEADER, PAGE_HEADER, 
 import { today, type LotChange, type LotRestock } from '../shared/lots.js';
 import type { AdminOverview, HouseholdAction, ManagedPerson, StartInvites } from '../shared/operator.js';
 import type { HouseholdSignIn, HouseholdSignInInput } from '../shared/household-sign-in.js';
-import type { HouseholdChange } from '../shared/households.js';
+import type { GivenRole, HouseholdChange } from '../shared/households.js';
 import { accountId, householdId } from './account-storage.js';
 import type { ZebraFleet, ZebraRequest, ZebraStatus } from '../shared/zebra.js';
 import type { Attribute, AttributeType } from '../shared/attributes.js';
@@ -235,7 +235,7 @@ export const api = {
   household: () => get<Household>('/api/household/people'),
   invites: (limit: number, onlyOpen: boolean) => get<Page<HouseholdInvite>>(`/api/household/invites?limit=${limit}${onlyOpen ? '&open=1' : ''}`),
   changeHousehold: (input: HouseholdChange) => send<void>('POST', '/api/household', input, crypto.randomUUID()),
-  invite: () => call<NewInvite>('POST', '/api/household/invites'),
+  invite: (role: GivenRole) => send<NewInvite>('POST', '/api/household/invites', { role }),
   cancelInvite: (id: number) => remove(`/api/household/invites/${id}`),
   removePerson: (id: number) => call<void>('DELETE', `/api/household/people/${id}`, undefined, undefined, { requestId: crypto.randomUUID() }),
   invalidCodes: (before: string) => get<InvalidCodes>(`${service()}/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),

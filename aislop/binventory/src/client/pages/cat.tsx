@@ -5,6 +5,7 @@ import { CatSound, Emma, moods, Pet } from '../cat.js';
 import { Dialog } from '../dialog.js';
 import { useAction } from '../hooks.js';
 import { Field, PendingPage, Problem, Section, useTitle } from '../ui.js';
+import { ForWriters } from '../rights.js';
 
 const titles = [
   'Apprentice loaf', 'Crumb detective', 'Junior box inspector', 'Keeper of the tape', 'Paw clerk',
@@ -33,7 +34,7 @@ export function CatPage() {
     <main class="tabular-nums low:[&_section]:mt-4">
       <div class="section-head">
         <h1 class="min-w-0">{cat.name}</h1>
-        <button type="button" class="link" onClick={() => rename(cat.name)}>Rename</button>
+        <ForWriters><button type="button" class="link" onClick={() => rename(cat.name)}>Rename</button></ForWriters>
       </div>
       {name !== undefined && <Dialog title="Rename the cat" onClose={() => rename(undefined)}>
         {(_, finish) => <form onSubmit={(e) => {
@@ -64,7 +65,7 @@ export function CatPage() {
         <div><h2>Today’s mission</h2>{cat.task}</div>
         <b class="font-condensed text-xl leading-tight text-good">{done === goal ? '✓ Done' : `${done} / ${goal}`}</b>
       </div>
-      <Section title="Cat things">
+      <ForWriters><Section title="Cat things">
         <div class="cat-seats grid grid-cols-5 gap-2">
           {(Object.keys(seats) as Seat[]).map((key) => {
             const locked = level < seats[key];
@@ -75,7 +76,7 @@ export function CatPage() {
             </button>;
           })}
         </div>
-      </Section>
+      </Section></ForWriters>
       <CatSound />
     </main>
   );

@@ -10,6 +10,7 @@ import { useAction, useDraft, useRepeatedSave } from './hooks.js';
 import { followTop, navigate, searchLink } from './router.js';
 import { queries, useServer } from './server.js';
 import { Field, Problem, ThingList, useTitle } from './ui.js';
+import { ForWriters } from './rights.js';
 
 const keyOf = (name: string) => householdTagName(name).toLowerCase();
 const tagLink = (name: string, query = '') => `${searchLink(query, '/tags')}${query ? '&' : '?'}tag=${encodeURIComponent(name)}`;
@@ -154,10 +155,10 @@ function Tagged({ tag, query }: { tag: HouseholdTag; query: string }) {
     <>
       <div class="section-head mb-3 items-center!">
         <h1 class="min-w-0 wrap-anywhere">{name}</h1>
-        <div class="flex shrink-0 gap-2">
+        <ForWriters><div class="flex shrink-0 gap-2">
           <button type="button" disabled={busy} onClick={() => setEditing(true)}>Rename</button>
           <button type="button" disabled={busy} onClick={remove}>Delete</button>
-        </div>
+        </div></ForWriters>
       </div>
       <Problem text={error ?? failed} />
       {(count > 0 || query) && <div class="[&>.place-filter]:max-w-none">

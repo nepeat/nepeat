@@ -16,6 +16,7 @@ import { History, Names, Problem, Section, ThingList, useTitle } from '../ui.js'
 import { useRoomy } from '../wide/use-wide.js';
 import { useHistory } from './history.js';
 import { LIST_TITLES } from './list.js';
+import { ForWriters, mayWrite, useMayWrite } from '../rights.js';
 
 export const LIST_ORDER: List[] = ['missing', 'low', 'dates', 'to_scan', 'in_use', 'unplaced', 'for_sale', 'gone'];
 
@@ -65,9 +66,9 @@ export function HomePage({ query, scanned = false }: { query: string; scanned?: 
           {results?.length === 0 && hints.hits?.length === 0 && (
             <div class="empty">
               <p>Nothing matches “{query.trim()}”.</p>
-              <a class="button" href={pieceLabel(query) || clearAsin(query) ? addFromScan(query) : '/new'}>
+              <ForWriters><a class="button" href={pieceLabel(query) || clearAsin(query) ? addFromScan(query) : '/new'}>
                 Add an item
-              </a>
+              </a></ForWriters>
             </div>
           )}
         </>
@@ -96,7 +97,7 @@ export function DateFlag({ dates }: { dates: Overview['dates'] }) {
   );
 }
 
-export const FirstPlace = () => <p class="empty">Start by <a href="/new?as=location">adding a room</a> or <a href="/new?as=bin">a bin</a>.</p>;
+export const FirstPlace = () => !mayWrite() ? <p class="empty">Nothing here yet.</p> : <p class="empty">Start by <a href="/new?as=location">adding a room</a> or <a href="/new?as=bin">a bin</a>.</p>;
 
 export function HomeReminders({ overview }: { overview: Overview | undefined }) {
   return (
@@ -117,6 +118,7 @@ export function HomeReminders({ overview }: { overview: Overview | undefined }) 
 
 function Overview() {
   const isRoomy = useRoomy();
+  const writes = useMayWrite();
   const { data, error } = useServer(queries.home);
   const queue = data ? countQueue(data.places) : [];
   const [next] = queue;
@@ -133,10 +135,13 @@ function Overview() {
             <Icon name="stow" />
             Stow
           </a>
-          <a class="action" href="/new">
+          {writes ? <a class="action" href="/new">
             <Icon name="add" />
             Add
-          </a>
+          </a> : <a class="action" href="/count">
+            <Icon name="count" />
+            Count
+          </a>}
         </div>
         <Problem text={error} />
         {data?.empty && <FirstPlace />}

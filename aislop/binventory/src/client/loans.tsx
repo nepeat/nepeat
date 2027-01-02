@@ -15,6 +15,7 @@ import { lotOptions } from './lot-fields.js';
 import { RETURNED } from './returns.js';
 import { usePortion } from './pages.js';
 import { Choice, Field, isPlace, Name, Names, Problem } from './ui.js';
+import { isOwn } from './rights.js';
 
 const card = 'mt-4 rounded-md bg-surface wrap-anywhere';
 const line = 'flex flex-wrap items-center gap-x-4';
@@ -238,7 +239,7 @@ export function LoanPanel({ detail, loan, children }: LoanProps & { children: Co
         {root ? (
           <>
             <button type="button" class="primary" disabled={busy} onClick={() => setReturning({ detail, loan })}>It is back</button>
-            {loan.remaining === loan.quantity && (
+            {loan.remaining === loan.quantity && isOwn(loan.lender) && (
               <button type="button" class="link" disabled={busy} onClick={() => run(() => undo((key) => api.undoLoan(thing.id, { loan: loan.id }, key)))}>
                 Undo loan
               </button>

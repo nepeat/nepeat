@@ -13,6 +13,7 @@ import { queries, useServer } from '../server.js';
 import { Reach } from '../rack.js';
 import { History, Name, Path, Problem, Stepper, useTitle } from '../ui.js';
 import { useHistory } from './history.js';
+import { useMayWrite } from '../rights.js';
 
 interface Row {
   item: Thing;
@@ -50,6 +51,7 @@ interface Actions {
 }
 
 function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) {
+  const writes = useMayWrite();
   const [part, setPart] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const amount = part ? quantity : lot.quantity;
@@ -62,7 +64,7 @@ function DateRow({ row: { item, lot }, busy, dispose }: { row: Row } & Actions) 
         {lot.number && <small>Lot {lot.number}</small>}
         {item.loan && <small>{describeStock(item)}</small>}
       </a>
-      {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : <div class={`${buttons} ${!part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''} ${item.food && !part ? 'shrink-0' : ''}`}>
+      {item.loan ? <div class={buttons}><a class="button" href={`/${item.code}`}>It is back</a></div> : writes && <div class={`${buttons} ${!part && lot.quantity > 1 ? '@max-[26rem]/dates:flex-col @max-[26rem]/dates:items-stretch' : ''} ${item.food && !part ? 'shrink-0' : ''}`}>
         {part && <Stepper label="How many to throw out" most={lot.quantity} value={quantity} onChange={setQuantity} />}
         <ConfirmButton question={item.food ? `Throw out ${amount}?` : undefined} class={`text-bad ${action}`} disabled={busy} onClick={() => dispose({ item, lot }, amount)}>
           Throw out {amount}

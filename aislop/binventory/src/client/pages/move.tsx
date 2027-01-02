@@ -15,6 +15,7 @@ import { MoveQuestion } from '../move-question.js';
 import { isPlace, Name, NameLink, Names, Notice, Path, ThingRow, useTitle } from '../ui.js';
 import { reveal } from '../wide/kept-place.js';
 import { previousPlace } from '../used-up.js';
+import { moveRefusal } from '../rights.js';
 
 /** Whether a place asks where in it something goes: a drawer, a slot for a case or a compartment. */
 const step = "border-t-4 border-line pt-2 text-quiet [counter-increment:step] before:content-[counter(step)_'._'] aria-[current]:border-label aria-[current]:font-semibold aria-[current]:text-ink";
@@ -74,7 +75,7 @@ function Move({ from }: { from: string | null }) {
     setFlow(back ? startMove : problem);
   });
   const problemAt = (thing: Thing) => {
-    if (flow.step === 'source') return loanProblem(thing);
+    if (flow.step === 'source') return loanProblem(thing) ?? moveRefusal(thing);
     const problem = destinationProblem(flow.source, thing);
     return problem?.alreadyThere && asksWhere(flow.source, thing) ? null : problem;
   };
@@ -84,6 +85,8 @@ function Move({ from }: { from: string | null }) {
     if (flow.step === 'destination' && asksWhere(flow.source, thing) && !problemAt(thing)) {
       return setFlow({ step: 'ready', source: flow.source, destination: thing });
     }
+    const refusal = flow.step === 'source' && thing && !thing.slot && moveRefusal(thing);
+    if (refusal) return setFlow(reportProblem(startMove, refusal));
     const next = chooseThing(flow, thing);
     if (next.step === 'ready' && !moveQuestion(next.source, next.destination)) return save(next);
     if (next.step === 'destination' && flow.step === 'source') {
@@ -115,7 +118,9 @@ function Move({ from }: { from: string | null }) {
       try {
         const matches = await api.scan(from);
         const thing = settle(from, matches, { host: location.host });
-        if (thing) setFlow(chooseThing(startMove, thing));
+        const refusal = thing && !thing.slot && moveRefusal(thing);
+        if (refusal) setFlow(reportProblem(startMove, refusal));
+        else if (thing) setFlow(chooseThing(startMove, thing));
         else setFlow(reportProblem(startMove, matches.length ? { text: 'Choose what to move by its full code.' } : unknownCode(from)));
       } catch (failure) {
         setFlow(reportProblem(flow, { text: messageOf(failure) }));

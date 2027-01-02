@@ -15,6 +15,7 @@ import { adjust } from './rack-scan/adjust.js';
 import { boxesOf } from './rack-scan/track.js';
 import { navigate } from './router.js';
 import { Name, Names, Notice, Problem } from './ui.js';
+import { ForWriters, mayWrite } from './rights.js';
 import './rack-photo.css';
 
 const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
@@ -294,7 +295,7 @@ function Saved({ rack, photo, initial, onClose }: { rack: RackView; photo: RackP
         {lit && <a class="button primary" href={`/${lit.bin.code}`} onClick={close}>Open <Name of={lit.bin} /></a>}
         <div class={footer}>
           <small>{date.format(photo.at)} · {boxes.length} placed</small>
-          {photo.revision && <button type="button" class="link" onClick={() => edit(true)}>Adjust outlines</button>}
+          {photo.revision && mayWrite() && <button type="button" class="link" onClick={() => edit(true)}>Adjust outlines</button>}
           <button type="button" onClick={close}>Close</button>
         </div>
       </div>}
@@ -317,9 +318,9 @@ function RackTools({ rack, marked }: { rack: RackView; marked?: string | undefin
   });
   return (
     <div class={tools}>
-      <PhotoButton icon disabled={busy} onFiles={([file]) => setScan({ rack, file })}>Take rack photo</PhotoButton>
+      <ForWriters><PhotoButton icon disabled={busy} onFiles={([file]) => setScan({ rack, file })}>Take rack photo</PhotoButton></ForWriters>
       {boxesOf(rack).length > 0 && <CameraButton rack={rack} target={target?.id} />}
-      {latest && <button type="button" class="link" disabled={busy} onClick={undo}>Undo last photo</button>}
+      {latest && mayWrite() && <button type="button" class="link" disabled={busy} onClick={undo}>Undo last photo</button>}
       {photos.length > 0 && <div class="rack-roll flex basis-full items-center gap-3 overflow-x-auto">
         {photos.map((photo) => <button key={photo.photo} type="button" class="px-3 pt-1 pb-2 text-sm whitespace-nowrap" onClick={() => setShow(photo)}>
           <img class="size-touch rounded-sm object-cover" loading="lazy" src={`/files/${photo.photo}`} alt="" />{date.format(photo.at)}

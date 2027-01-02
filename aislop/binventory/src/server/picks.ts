@@ -12,21 +12,21 @@ import { findThings, getThing } from './things.js';
 const RECENT = 30 * 24 * 60 * 60 * 1000;
 const changed = () => fail(409, 'The list changed. Check it again before continuing.');
 type Header = Omit<PickList, 'entries' | 'finishes'> & { creator: number };
-type Entry = Omit<PickEntry, 'thing'> & { actor: number | null };
+type Entry = Omit<PickEntry, 'thing' | 'marker'> & { actor: number | null };
 type Receipt = { inventory: GatherReceipt; entries: Entry[] };
 
 export async function pickLists(db: Queries): Promise<PickSummary[]> {
-  const rows = await db.all<Pick<PickSummary, 'id' | 'name' | 'closedAt'> & { thing: string | null; amount: number }>(
-    `SELECT l.id, l.name, l.closed_at AS "closedAt", e.thing_id AS thing, e.gathered AS amount
+  const rows = await db.all<Pick<PickSummary, 'id' | 'name' | 'creator' | 'closedAt'> & { thing: string | null; amount: number }>(
+    `SELECT l.id, l.name, l.created_by AS creator, l.closed_at AS "closedAt", e.thing_id AS thing, e.gathered AS amount
      FROM pick_lists l LEFT JOIN pick_entries e ON e.list_id = l.id
      WHERE l.closed_at IS NULL OR l.closed_at >= ?
      ORDER BY l.closed_at DESC NULLS FIRST, l.id DESC`, Date.now() - RECENT,
   );
   const lists = new Map<number, PickSummary>();
-  for (const { id, name, closedAt, thing, amount } of rows) {
+  for (const { id, name, creator, closedAt, thing, amount } of rows) {
     let list = lists.get(id);
     if (!list) {
-      list = { id, name, closedAt, entries: [], gathered: 0, total: 0 };
+      list = { id, name, creator, closedAt, entries: [], gathered: 0, total: 0 };
       lists.set(id, list);
     }
     if (thing) {
@@ -69,14 +69,14 @@ export async function pickList(db: Queries, id: number): Promise<PickList> {
   const list = await header(db, id, true);
   const rows = await entries(db, id);
   const things = await thingsById(db, rows.map((row) => row.id));
-  const finished = await db.all<{ summary: string; actor: string; at: number }>(
-    `SELECT f.summary, u.name AS actor, f.at FROM pick_finishes f JOIN users u ON f.actor = u.id
+  const finished = await db.all<{ summary: string; actor: string; finisher: number; at: number }>(
+    `SELECT f.summary, u.name AS actor, f.actor AS finisher, f.at FROM pick_finishes f JOIN users u ON f.actor = u.id
      WHERE f.list_id = ? ORDER BY f.revision DESC`, id,
   );
   return {
     ...list,
-    entries: rows.map(({ actor: _, ...row }) => ({ ...row, thing: things.get(row.id) ?? null })),
-    finishes: finished.map(({ summary, actor, at }) => ({ ...JSON.parse(summary) as PickFinish, actor, at })),
+    entries: rows.map(({ actor: marker, ...row }) => ({ ...row, marker, thing: things.get(row.id) ?? null })),
+    finishes: finished.map(({ summary, actor, finisher, at }) => ({ ...JSON.parse(summary) as PickFinish, actor, finisher, at })),
   };
 }
 

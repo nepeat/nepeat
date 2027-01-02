@@ -25,6 +25,7 @@ export type PickMark = Extract<PickChange, { kind: 'mark' }>;
 export interface PickSummary {
   id: number;
   name: string;
+  creator: number;
   closedAt: number | null;
   entries: string[];
   gathered: number;
@@ -38,6 +39,7 @@ export interface PickEntry {
   requested: number;
   gathered: number;
   markedBy: string | null;
+  marker: number | null;
   markedAt: number | null;
   revision: number;
 }
@@ -46,6 +48,7 @@ export interface PickFinish {
   action: GatherAction;
   lines: string[];
   actor: string;
+  finisher: number;
   at: number;
   marks: { name: string; code: string; quantity: number; by: string; at: number }[];
 }

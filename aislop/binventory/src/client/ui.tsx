@@ -24,6 +24,7 @@ import { ToolboxSketch } from './toolbox.js';
 import { reveal } from './wide/kept-place.js';
 import type { ThingHeading } from './wide/order.js';
 import { useWide } from './wide/use-wide.js';
+import { mayWrite } from './rights.js';
 
 /** The code as it stands on a label, for where the two are compared. */
 export const Tag = ({ code }: { code: string }) => (
@@ -507,7 +508,7 @@ function PlainRow(props: RowProps) {
           {problem && thing.loan ? (
             <a class={belowRow} href={`/${thing.loan.root.code}`}>It is back</a>
           ) : problem?.open && (
-            <a class={belowRow} href={`/${problem.open}/edit`}>
+            <a class={belowRow} href={`/${problem.open}${mayWrite() ? '/edit' : ''}`}>
               {problem.open === thing.code ? 'Open it' : `Open the ${thing.slot ? 'bin' : 'shelf'}`}
             </a>
           )}

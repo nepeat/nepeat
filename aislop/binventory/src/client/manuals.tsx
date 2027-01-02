@@ -11,6 +11,7 @@ import { queries, useServer } from './server.js';
 import { usePortion } from './pages.js';
 import { ScanPanel } from './scanner.js';
 import { Badges, Choice, Name, Notice, PickerEntry, Problem, Section, ThingRow, Whereabouts } from './ui.js';
+import { mayWrite, useMayWrite } from './rights.js';
 
 const list = 'manual-list divide-y divide-line rounded-md bg-surface';
 const line = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 wrap-anywhere [&_.notice]:col-span-full';
@@ -88,6 +89,8 @@ function LinkPicker({ start, close, finish, refresh }: Refresh & { start: Start;
 
 function LinkButton({ start, ...rest }: Refresh & { start: Start }) {
   const [open, setOpen] = useState(false);
+  const writes = useMayWrite();
+  if (!writes) return null;
   const title = 'manual' in start ? 'Link to a thing or type' : 'Link a manual';
   return (
     <>
@@ -103,6 +106,8 @@ function LinkButton({ start, ...rest }: Refresh & { start: Start }) {
 
 function Unlink({ manual, owner, refresh }: Refresh & { manual: Thing; owner: Owner }) {
   const { busy, error, run } = useAction();
+  const writes = useMayWrite();
+  if (!writes) return null;
   const name = 'thing' in owner ? owner.thing.name : `every ${describeProduct(owner.product)}`;
   return (
     <>
@@ -159,7 +164,7 @@ export function ThingManuals({ data, ...rest }: Refresh & { data: ThingDetail })
   const belongs = forThings?.length || forTypes?.length;
   return (
     <>
-      {rest.refresh && (!hasManuals || (thing.oneOffKind && !belongs)) && (
+      {rest.refresh && mayWrite() && (!hasManuals || (thing.oneOffKind && !belongs)) && (
         <div class="buttons">
           {thing.oneOffKind && !belongs && <LinkButton start={{ manual: thing }} {...rest} />}
           {!hasManuals && <LinkButton start={{ thing }} {...rest} />}
