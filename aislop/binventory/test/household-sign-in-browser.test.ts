@@ -51,6 +51,12 @@ it('is allowed by the admin, set up by the owner, turned on after a test and rem
   await page.getByLabel('Issuer').fill(issuer);
   await answer('Save');
   await page.getByText('Off, not tested').waitFor();
+  await page.getByText('Everybody it lets in joins').waitFor();
+  await button('Edit').last().click();
+  await page.getByLabel('Everybody it lets in joins this space').uncheck();
+  await page.getByLabel('Group needed (optional)').fill('members');
+  await answer('Save');
+  await page.getByText('Only invited people · Group members').waitFor();
   expect(await button('Turn on').count()).toBe(0);
 
   await page.route(`${issuer}authorize*`, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>The sign-in service</h1>' }));
@@ -80,4 +86,15 @@ it('asks for a fresh sign-in before the form opens', async () => {
   await button('Set up').click();
   expect(new URL((await asked).url()).searchParams.get('to')).toBe('/account/household?sign-in=confirmed');
   await page.getByText('You signed in again.').waitFor();
+});
+
+it('lists whom an owner has removed, and lets them in again', async () => {
+  const { db } = app.running;
+  await page.route('**/api/household/removed', async (route) => (route.request().method() === 'GET'
+    ? route.fulfill({ json: await db.all('SELECT name, removed_at AS at FROM removed_people') }) : route.continue()));
+  await db.run("INSERT INTO removed_people (household_id, issuer, subject, name, removed_at) VALUES (1, 'x', 'y', 'robin', 1)");
+  await page.goto('/account/household');
+  await button('Let robin in again').click();
+  await page.getByRole('heading', { name: 'Removed' }).waitFor({ state: 'detached' });
+  expect(await db.all('SELECT 1 FROM removed_people')).toEqual([]);
 });

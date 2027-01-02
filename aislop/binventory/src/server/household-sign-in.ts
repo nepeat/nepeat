@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { Hono } from 'hono';
 import * as oidc from 'openid-client';
 import { ID_CHARACTERS } from '../shared/codes.js';
@@ -8,6 +8,7 @@ import { requireHousehold } from './households.js';
 import { isAdmin } from './invites.js';
 import { limitCalls } from './limit-calls.js';
 import { publicFetch } from './public-fetch.js';
+import { seal, unseal } from './sealed.js';
 import { securityEvent } from './security-events.js';
 import { isRecent } from './sessions.js';
 import type { Provider, SignInSettings } from './settings.js';
@@ -30,6 +31,9 @@ interface Row {
   revision: number;
   tested_revision: number | null;
   enabled_at: number | null;
+  is_open: number | null;
+  member_group: string | null;
+  writer_group: string | null;
 }
 
 export const ANSWERS_WITHIN_SECONDS = 10;
@@ -37,34 +41,18 @@ export const HOUSEHOLD_CONFIRMED = '/account/household?sign-in=confirmed';
 const ANOTHER = 'household:';
 
 /** A secret that is moved to another household, issuer or client cannot be read. */
-const bound = (row: Pick<Row, 'household_id' | 'issuer' | 'client_id'>) => Buffer.from(JSON.stringify([row.household_id, row.issuer, row.client_id]));
-
-function seal(secret: string, key: Buffer, row: Parameters<typeof bound>[0]) {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce).setAAD(bound(row));
-  return `v1:${Buffer.concat([nonce, cipher.update(secret, 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64url')}`;
-}
-
-function open(row: Row, key: Buffer) {
-  try {
-    const bytes = Buffer.from(row.sealed_secret.slice('v1:'.length), 'base64url');
-    const cipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12)).setAAD(bound(row));
-    cipher.setAuthTag(bytes.subarray(-16));
-    return Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]).toString();
-  } catch {
-    return null;
-  }
-}
+const bound = (row: Pick<Row, 'household_id' | 'issuer' | 'client_id'>) => [row.household_id, row.issuer, row.client_id];
 
 const callbackOf = (household: number) => `/auth/callback/home/${household}`;
 
 function providerOf(row: Row | undefined, settings: SignInSettings): HouseholdProvider | null {
-  const secret = row && settings.households && open(row, settings.households.key);
+  const secret = row && settings.households && unseal(row.sealed_secret, settings.households.key, bound(row));
   if (!row || !secret) return null;
   return {
     id: `${ANOTHER}${row.household_id}:${row.revision}`, name: row.name, issuer: row.issuer, key: householdIssuer(row.household_id, row.issuer),
     clientId: row.client_id, clientSecret: secret, callback: callbackOf(row.household_id),
-    household: row.household_id, revision: row.revision, address: row.address,
+    household: row.household_id, revision: row.revision, address: row.address, isAsked: true,
+    ...(row.is_open === 1 && { opens: row.household_id }), ...(row.member_group && { memberGroup: row.member_group }), ...(row.writer_group && { writerGroup: row.writer_group }),
   };
 }
 
@@ -148,7 +136,7 @@ export function householdSignInRoutes({ db, settings, fetch, confirmPath }: Opti
     );
     return c.json<HouseholdSignIn>({
       provider: row.issuer ? {
-        name: row.name, issuer: row.issuer, clientId: row.client_id,
+        name: row.name, issuer: row.issuer, clientId: row.client_id, isOpen: row.is_open === 1, group: row.member_group ?? '', writers: row.writer_group ?? '',
         state: row.enabled_at !== null ? 'on' : row.tested_revision === row.revision ? 'tested' : 'untested',
       } : null,
       callback: settings.publicUrl + callbackOf(household), page: `${settings.publicUrl}/auth/home/${row.address}`,
@@ -157,23 +145,29 @@ export function householdSignInRoutes({ db, settings, fetch, confirmPath }: Opti
     });
   });
 
-  const save = async (person: number, household: number, { name, clientId, secret, issuer: typed }: HouseholdSignInInput) => {
+  const save = async (person: number, household: number, { name, clientId, secret, issuer: typed, isOpen, group, writers }: HouseholdSignInInput) => {
     const before = await readProvider(db, household, settings);
+    const { revision } = (await db.first<{ revision: number }>('SELECT revision FROM household_sign_in WHERE household_id = ?', household))!;
     const issuer = before?.issuer === typed ? typed : await findIssuer(typed, fetch ?? fetchFor(household, settings), clientId);
     const isSame = before?.issuer === issuer && before.clientId === clientId;
     if (!secret && !isSame) throw fail(400, 'Enter the client secret.');
-    const sealed = secret && seal(secret, key!, { household_id: household, issuer, client_id: clientId });
+    const sealed = secret && seal(secret, key!, bound({ household_id: household, issuer, client_id: clientId }));
     await db.transaction(async (tx) => {
       if (!await isAdmin(tx, person)) throw fail(403, 'Only owners can change how people sign in.');
-      const saved = await tx.first('UPDATE household_sign_in SET name = ? WHERE household_id = ? AND revision = ? RETURNING household_id', name, household, before?.revision ?? 0);
-      if (!saved && before) throw fail(409, 'Somebody else changed this. Open it again.');
-      if (!saved || sealed) {
+      // With a new revision, a sign-in that is under way under the old rules ends. What was tested stays so.
+      const saved = await tx.first(
+        `UPDATE household_sign_in SET name = ?, is_open = ?, member_group = ?, writer_group = ?, revision = revision + 1,
+           tested_revision = CASE WHEN tested_revision = revision THEN revision + 1 END WHERE household_id = ? AND revision = ? RETURNING household_id`,
+        name, isOpen ? 1 : 0, group || null, writers || null, household, revision,
+      );
+      if (!saved) throw fail(409, 'Somebody else changed this. Open it again.');
+      if (sealed) {
         await turnOff(tx, household);
         // Whoever was known to the old one is somebody else to the new one.
         await tx.run('DELETE FROM logins WHERE only_household_id = ? AND issuer <> ?', household, householdIssuer(household, issuer));
         await tx.run(
           'UPDATE household_sign_in SET name = ?, issuer = ?, client_id = ?, sealed_secret = ?, revision = revision + 1, changed_by = ? WHERE household_id = ?',
-          name, issuer, clientId, sealed!, person, household,
+          name, issuer, clientId, sealed, person, household,
         );
       }
     });
@@ -218,6 +212,6 @@ export async function removeProvider(db: Queries, household: number) {
   await turnOff(db, household);
   await db.run('DELETE FROM logins WHERE only_household_id = ?', household);
   await db.run(
-    'UPDATE household_sign_in SET name = NULL, issuer = NULL, client_id = NULL, sealed_secret = NULL, revision = revision + 1, changed_by = NULL WHERE household_id = ?', household,
+    'UPDATE household_sign_in SET name = NULL, issuer = NULL, client_id = NULL, sealed_secret = NULL, is_open = NULL, member_group = NULL, writer_group = NULL, revision = revision + 1, changed_by = NULL WHERE household_id = ?', household,
   );
 }

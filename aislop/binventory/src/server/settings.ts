@@ -11,6 +11,13 @@ export interface Provider {
   callback: string;
   /** Counts its addresses as verified whatever it says, where people cannot choose their own. */
   trustEmails?: boolean;
+  /** Asked again about its people while they are signed in. */
+  isAsked?: boolean;
+  /** The household that everybody whom it lets in becomes a member of. */
+  opens?: number;
+  /** In the claim `groups`: who has to have it to get in and to stay, and who may change everything after joining. */
+  memberGroup?: string;
+  writerGroup?: string;
 }
 
 export interface SignInSettings {
@@ -56,6 +63,13 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
     if (value && !isPrivate(value)) problems.push(`${name} must be an https address`);
     return value;
   };
+  const readJoining = (prefix: string) => {
+    if (env[`${prefix}EVERYBODY_JOINS`]?.trim() !== '1') return {};
+    // Everybody in the world has an account there.
+    if (env[`${prefix}ISSUER`]?.trim().replace(/\/+$/, '') === GOOGLE) problems.push(`${prefix}EVERYBODY_JOINS cannot be used with Google`);
+    const [memberGroup, writerGroup] = [env[`${prefix}GROUP`]?.trim(), env[`${prefix}WRITER_GROUP`]?.trim()];
+    return { isAsked: true, opens: 1, ...(memberGroup && { memberGroup }), ...(writerGroup && { writerGroup }) };
+  };
   const readProvider = (id: string, prefix: string, callback: string): Provider => {
     const issuer = readUrl(`${prefix}ISSUER`);
     const host = URL.canParse(issuer) ? new URL(issuer).host : issuer;
@@ -68,6 +82,7 @@ export function readSignInSettings(env: Environment): { settings: SignInSettings
       clientSecret: read(`${prefix}CLIENT_SECRET`),
       callback,
       ...(env[`${prefix}TRUST_EMAILS`]?.trim() === '1' && { trustEmails: true }),
+      ...readJoining(prefix),
     };
   };
 

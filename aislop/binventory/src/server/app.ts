@@ -61,6 +61,7 @@ import { chooseSuggestions, suggestionChoice, suggestionCount, suggestions } fro
 import { listHistory } from './history.js';
 import { activityHistory, subjectHistory } from './subject-history.js';
 import { pace } from './pace.js';
+import { removedRoutes } from './login-checks.js';
 import { householdSignInRoutes } from './household-sign-in.js';
 import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, mayWrite, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
@@ -421,6 +422,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     keepHousehold(c, home.id);
     return c.body(null, 204);
   });
+  app.route('/api/household/removed', removedRoutes(db, signIn));
   app.route('/api/household/sign-in', householdSignInRoutes({
     db, settings: signIn, fetch: signInFetch, confirmPath: (session, to) => confirmPath(session, providers, to),
   }));

@@ -13,7 +13,7 @@ import { isPlainClick } from '../router.js';
 import { followRole, ForWriters } from '../rights.js';
 import { Choice, Field, Notice, PendingPage, Problem, Section, useTitle } from '../ui.js';
 import { useWide } from '../wide/use-wide.js';
-import { OwnSignIn } from './household-sign-in.js';
+import { OwnSignIn, RemovedPeople } from './household-sign-in.js';
 import './household.css';
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -371,6 +371,7 @@ export function HouseholdPage({ outcome }: { outcome: string | null }) {
         </ul>
       </Section>
       <ForWriters><Invites data={data} /></ForWriters>
+      {owner && <RemovedPeople />}
       {owner && <OwnSignIn />}
       <div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line py-4">
         {!canLeave && data.people.length > 1 && <small>To leave, hand over ownership first.</small>}

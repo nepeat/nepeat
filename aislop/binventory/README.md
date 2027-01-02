@@ -1093,6 +1093,8 @@ build, which stops at a package that does not name one.
 | `TRUST_TRAEFIK` | Set to `1` only behind a trusted Traefik that replaces `X-Real-IP` and is the only way to reach the app. Otherwise the invite check uses the connecting address. |
 | `FIRST_USER`, `FIRST_USER_EMAILS` | Name of the first user and the addresses approved for them, separated by commas. Read only while the database has no users. |
 | `OIDC_TRUST_EMAILS` | `1` counts the provider’s addresses as verified whatever it says, see [Users and logins](#users-and-logins) |
+| `OIDC_EVERYBODY_JOINS` | `1` makes everybody whom the provider lets in a member of the first space, see [A sign-in for one space](#a-sign-in-for-one-space). Not for Google, where everybody has an account |
+| `OIDC_GROUP`, `OIDC_WRITER_GROUP` | With it: the group in the claim `groups` that people need, and the one that joins as writers |
 | `OIDC_PROVIDERS` | Optional extra providers, see [Users and logins](#users-and-logins) |
 | `HOUSEHOLD_SIGN_IN_KEY` | 32 random bytes in base64 (`openssl rand -base64 32`). Lets spaces have [a sign-in of their own](#a-sign-in-for-one-space) |
 | `SIGN_IN_PRIVATE_HOSTS` | Hosts inside your network that the sign-in of a space may use, such as `1=auth.lan,2=sso.lan:8443` with the number of the space |
@@ -1514,9 +1516,31 @@ Its owners then find **Sign-in** on the page of the space:
 The button is only on that page, in invites to the space and in browsers that have used it. The
 general sign-in page does not say which spaces have one.
 
-Only members get in. Somebody new needs an invite to the space and can accept it with this sign-in;
-a member adds the login under **Account**. A person is known by the space, the issuer and the ID
-there, never by an address, so unverified addresses are fine.
+**Everybody it lets in joins this space** is on for a new one. Then whoever signs in there for the first
+time becomes a member, and the provider alone decides who that is. In Authentik, bind a group to the
+application. Off, somebody new needs an invite to the space and can accept it with this sign-in. Who is a
+member already adds the login under **Account**; signing in there without doing so first makes a
+second person. A person is known by the space, the issuer and the ID there, never by an address, so unverified
+addresses are fine.
+
+**Group needed** is the name of a group in the claim `groups`. Without it nobody gets in, or stays in. Who has the
+**group that joins as writers** may change everything from the start; an owner can change that later for each person.
+
+While somebody is signed in or has an assistant connected, the server asks the provider about them every 15
+minutes, with a refresh token. Who is disabled there, or no longer has the group needed, is signed out and their
+assistants are disconnected. They stay in the list of people until an owner removes them. This needs:
+
+- the scope `offline_access` and the grant type **Refresh Token** for the application. Without them a sign-in counts
+  for 24 hours, for assistants too.
+- **Group needed**, for people who only leave a group. Authentik keeps answering for them and sends the groups, but does not
+  look at the bindings of the application again.
+
+If the provider does not answer, people stay in for 24 hours after its last yes. Then they are held back, with their
+assistants, until it answers again. Somebody with another login still gets in with that one.
+
+Whom an owner removes does not come back by signing in again, also not with another account of the same address. They are
+listed under **Removed** on the page of the space, where an owner can let them in again. An invite does that too. Who leaves
+by themselves can come back, and joins like somebody new.
 
 Who signs in this way sees only this space, and as a member even if they own it. They cannot see
 open invites, change other logins or open Admin, because whoever runs the provider could sign in as

@@ -47,20 +47,22 @@ Tested with Authentik 2026.11.1 as the only provider.
 3. Choose **OAuth2/OpenID Provider**, then:
    - Authorization flow: `default-provider-authorization-implicit-consent`
    - Client type: **Confidential**
-   - Grant types: **Authorization Code** is enough
+   - Grant types: **Authorization Code** and **Refresh Token**
    - Redirect URI: **Strict**, `https://inventory.example.org/auth/callback`
    - Signing key: `authentik Self-signed Certificate`. It must not be empty.
-   - Scopes: keep `openid` and `email`
-4. **Configure Bindings**: bind the group `inventory-members`. Without a binding, everybody in
-   Authentik passes this step.
+   - Scopes: `openid`, `email`, `profile` and `offline_access`
+4. **Configure Bindings**: bind the group `inventory-members`.
 5. Copy the client ID and secret to `.env`. The issuer is
    `https://auth.example.org/application/o/inventory/`, with the slash at the end.
+6. `OIDC_GROUP=inventory-members` in `.env` is the same group again. Authentik looks at the binding only when somebody
+   signs in; with this, inventory also notices when somebody leaves the group.
 
 Authentik calls every email address unverified, and inventory accepts only verified ones for the first
 owner and for invites. `OIDC_TRUST_EMAILS=1` in `.env` changes that. Set it only if people cannot change
 their own address in Authentik: **System → Settings → Allow users to change email** must be off.
 
-**Other providers.** Create a web client with the same redirect URI, and put its issuer, ID and secret in
+**Other providers.** `OIDC_EVERYBODY_JOINS` lets in everybody who has an account there, so leave it empty unless only your
+people do. With Google it does not start. Create a web client with the same redirect URI, and put its issuer, ID and secret in
 `.env`. Remove `OIDC_TRUST_EMAILS` if the provider verifies addresses itself. For Google the issuer is
 `https://accounts.google.com`. These are not tested with this folder.
 
@@ -76,10 +78,8 @@ docker compose exec app node dist/server/users.js approve Ada ada@example.org
 
 Then open **Account → People and settings** and change the name from `Home` to yours, and the country.
 
-Everybody else needs an invite: **Account → Create invite**. Each link works for one person and seven
-days. The group in Authentik alone lets nobody in.
-
-The invite makes somebody a member or a writer, and an owner can change that later under **People and settings**:
+Everybody else who is in the group just signs in and becomes a member. `OIDC_WRITER_GROUP` names a group whose people join
+as writers instead. An owner can change that later for each person under **People and settings**:
 
 | | Member | Writer | Owner |
 | --- | --- | --- | --- |
@@ -95,8 +95,15 @@ The invite makes somebody a member or a writer, and an owner can change that lat
 
 Members do see orders with their sellers and prices. Have two owners, so that one can stand in for the other.
 
-When somebody leaves, remove them under **People and settings**. Taking them out of the group is not
-enough: a browser that is signed in stays signed in for up to 30 days.
+To let people in only with an invite, set `OIDC_EVERYBODY_JOINS=` to nothing: **Account → Create invite**. Each link works
+for one person and seven days, and makes them a member or a writer. The group is then no longer checked.
+
+**When somebody leaves,** take them out of the group or disable them in Authentik. Within about 15 minutes they are signed out
+of inventory, and their assistants are disconnected. They stay in the list of people until you remove them. Whom you remove
+only in inventory does not come back by signing in again; they are listed under **Removed**, where you can let them in again.
+
+**When Authentik is down,** nobody can sign in, and who is signed in stays so for 24 hours after its last answer. After
+that they wait until it is back. Nothing is lost.
 
 ## Backup
 

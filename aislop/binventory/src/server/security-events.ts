@@ -7,6 +7,8 @@ type Event =
   | { event: 'invite-created' | 'invite-canceled' | 'invite-used'; invite: number }
   | { event: 'person-removed'; removed: number; invite: number }
   | { event: 'pause' | 'resume' | 'restore' | 'close' | 'premium-on' | 'premium-off'; household: number }
+  | { event: 'joined' | 'let-in-again'; household: number }
+  | { event: 'provider-ended-access' }
   | { event: `sign-in-${'allowed' | 'forbidden' | 'set' | 'tested' | 'on' | 'off' | 'removed'}`; household: number }
   | { event: 'factory-login-opened'; thingId: string }
   | { event: 'station-paired' | 'station-key-created' | 'station-key-replaced' | 'station-revoked'; station: number };

@@ -29,6 +29,8 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
   const grants = new Map<string, Grant>();
   const people = new Map<string, JWTPayload>();
   const tampering: { claims?: JWTPayload; key?: CryptoKey } = {};
+  /** `tokens` has who belongs to a refresh token. Without `isOn` it gives none. */
+  const refreshing = { isOn: false, asked: 0, tokens: new Map<string, { email: string; verified: boolean }>(), isDown: false };
 
   const address = issuer.replace(/\/$/, '');
   const app = new Hono().basePath(new URL(address).pathname.replace(/\/$/, ''));
@@ -44,6 +46,7 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
       subject_types_supported: ['public'],
       id_token_signing_alg_values_supported: ['RS256'],
       code_challenge_methods_supported: ['S256'],
+      ...(refreshing.isOn && { scopes_supported: ['openid', 'email', 'profile', 'offline_access'] }),
     }),
   );
 
@@ -87,8 +90,45 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
     );
   });
 
+  const answer = async (person: { email: string; verified: boolean }, more: JWTPayload) => {
+    const now = Math.floor(Date.now() / 1000);
+    const claims: JWTPayload = {
+      iss: issuer,
+      aud: clientId,
+      sub: createHash('sha256').update(person.email).digest('hex'),
+      iat: now,
+      auth_time: now,
+      exp: now + 300,
+      email: person.email,
+      email_verified: person.verified,
+      ...more,
+      ...tampering.claims,
+    };
+    const access = randomUUID();
+    if (userinfo) {
+      people.set(`Bearer ${access}`, { sub: claims.sub!, email: claims['email'], email_verified: claims['email_verified'] });
+      delete claims['email'];
+      delete claims['email_verified'];
+    }
+    const token = await new SignJWT(claims)
+      .setProtectedHeader({ alg: 'RS256', kid: current.jwk.kid })
+      .sign(tampering.key ?? current.privateKey);
+    const refresh = refreshing.isOn ? randomUUID() : undefined;
+    if (refresh) refreshing.tokens.set(refresh, person);
+    return { access_token: access, token_type: 'Bearer', expires_in: 300, id_token: token, ...(refresh && { refresh_token: refresh }) };
+  };
+
   app.post('/token', async (c) => {
     const form = await c.req.parseBody();
+    if (form['grant_type'] === 'refresh_token') {
+      refreshing.asked++;
+      if (refreshing.isDown) return c.text('Bad gateway', 502);
+      const old = String(form['refresh_token']);
+      const person = refreshing.tokens.get(old);
+      refreshing.tokens.delete(old);
+      if (!person || form['client_secret'] !== clientSecret) return c.json({ error: 'invalid_grant' }, 400);
+      return c.json(await answer(person, {}));
+    }
     const code = String(form['code']);
     const grant = grants.get(code);
     grants.delete(code);
@@ -102,29 +142,7 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
       challenge === grant.challenge;
     if (!valid) return c.json({ error: 'invalid_grant' }, 400);
 
-    const now = Math.floor(Date.now() / 1000);
-    const claims: JWTPayload = {
-      iss: issuer,
-      aud: clientId,
-      sub: createHash('sha256').update(grant.email).digest('hex'),
-      iat: now,
-      auth_time: now,
-      exp: now + 300,
-      nonce: grant.nonce,
-      email: grant.email,
-      email_verified: grant.verified,
-      ...tampering.claims,
-    };
-    const access = randomUUID();
-    if (userinfo) {
-      people.set(`Bearer ${access}`, { sub: claims.sub!, email: claims['email'], email_verified: claims['email_verified'] });
-      delete claims['email'];
-      delete claims['email_verified'];
-    }
-    const token = await new SignJWT(claims)
-      .setProtectedHeader({ alg: 'RS256', kid: current.jwk.kid })
-      .sign(tampering.key ?? current.privateKey);
-    return c.json({ access_token: access, token_type: 'Bearer', expires_in: 300, id_token: token });
+    return c.json(await answer(grant, { nonce: grant.nonce }));
   });
 
   app.get('/userinfo', (c) => {
@@ -137,7 +155,7 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
     current = await makeKey(randomUUID());
   };
 
-  return { app, tampering, rotate };
+  return { app, tampering, refreshing, rotate };
 }
 
 export const DEMO_ACCOUNTS = [
