@@ -3,8 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { graphData, GraphError, LIMITS, validLink, group } from '../render/graph-data.js';
-import { SETTLE_MS, HOLD, cooling, slowDownAt, startPositions } from '../render/graph-layout.js';
-import { createModel } from '../render/graph-model.js';
+import { SETTLE_MS, HOLD, cooling, slowDownAt, startPositions, spread } from '../render/graph-layout.js';
+import { drawLabels } from '../render/graph-labels.js';
+import { paletteFor } from '../render/graph-style.js';
+import { createModel, focusFor } from '../render/graph-model.js';
 
 const node = id => ({ id });
 const run = text => {
@@ -166,7 +168,7 @@ test('the frame and page limits match the PHP constants', async () => {
 });
 
 test('the frame sources never reach for markup, eval, workers or the network', async () => {
-    for (const file of ['render/graph.js', 'render/graph-data.js', 'render/graph-layout.js', 'render/graph-model.js', 'render/graph-style.js', 'dokuwiki/script.js']) {
+    for (const file of ['render/graph.js', 'render/graph-data.js', 'render/graph-layout.js', 'render/graph-labels.js', 'render/graph-model.js', 'render/graph-style.js', 'dokuwiki/script.js']) {
         const source = await readFile(file, 'utf8');
         for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'DOMParser', 'new Function', 'eval(', 'new Worker', 'createObjectURL', 'WebAssembly', 'fetch(', 'XMLHttpRequest', 'importScripts', 'labelAttachments', 'allow-same-origin', 'allow-top-navigation', 'allow-popups']) {
             assert.ok(!source.includes(banned), `${file} contains ${banned}`);
@@ -203,6 +205,72 @@ test('the demo page graph block parses', async () => {
     assert.ok(graph.nodes.length >= 4);
     assert.ok(graph.edges.some(edge => edge.directed));
     assert.ok(graph.nodes.some(n => n.link === 'garden:valve'));
+});
+
+test('the railway fits wide and narrow frames with space for each circle and label', async () => {
+    const page = await readFile('test/fixtures/network.txt', 'utf8');
+    const data = graphData(page.split('<graph>')[1].split('</graph>')[0]);
+    const model = createModel(data);
+    assert.deepEqual([data.nodes.length, data.edges.length, data.groups.length], [48, 97, 9]);
+    assert.ok(data.edges.every(e => e.label));
+    const state = { model, palette: paletteFor(data, model, 'light', new Set()) };
+    const source = startPositions(data).map(p => ({ ...p, size: p.sizePx }));
+    for (const [width, height] of [[1560, 660], [330, 255]]) {
+        const points = spread(source, width, height);
+        const bounds = axis => {
+            const values = points.map(p => p[axis]);
+            return [Math.min(...values), Math.max(...values)];
+        };
+        const [left, right] = bounds('x'), [top, bottom] = bounds('y');
+        const k = Math.min((width - 48) / (right - left), (height - 48) / (bottom - top)) / 1.06;
+        assert.ok((right - left) * k > width * 0.68);
+        assert.ok((bottom - top) * k > height * 0.68);
+        const positions = new Map();
+        points.forEach(({ x, y }, i) => {
+            const radius = source[i].size * Math.min(0.76, Math.sqrt((width - 48) * (height - 48) / 48) / 48);
+            const p = { x: width / 2 + k * (x - (left + right) / 2), y: height / 2 + k * (y - (top + bottom) / 2), radius };
+            for (const other of positions.values()) {
+                assert.ok(Math.hypot(other.x - p.x, other.y - p.y) > radius + other.radius);
+            }
+            positions.set(model.keyOf(source[i].id), p);
+        });
+        const boxes = [];
+        const ctx = {
+            measureText: text => ({ width: text.length * 7 }),
+            fillText: text => assert.ok(!data.edges.some(e => e.label === text)),
+            fillRect(x, y, w, h) {
+                assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= height);
+                for (const b of boxes) assert.ok(x + w <= b.x || y + h <= b.y || x >= b.x + b.w || y >= b.y + b.h);
+                boxes.push({ x, y, w, h });
+            }
+        };
+        drawLabels(ctx, state, positions, width, height, 1);
+        assert.ok(boxes.length >= (width > 1000 ? 30 : 4));
+    }
+});
+
+test('a busy graph reveals edge names on focus and zoom without overprinting parallel edges', () => {
+    const data = graphData(JSON.stringify(Array.from({ length: 21 }, (_, i) => ['A', 'B', 'Line ' + i])));
+    const model = createModel(data);
+    const state = { model, palette: paletteFor(data, model, 'dark', new Set()) };
+    const positions = new Map([
+        [model.keyOf('A'), { x: 40, y: 100, radius: 6 }],
+        [model.keyOf('B'), { x: 560, y: 100, radius: 6 }]
+    ]);
+    const labels = [];
+    const ctx = {
+        measureText: text => ({ width: text.length * 7 }),
+        fillRect() {},
+        fillText(text) { if (text.startsWith('Line ')) labels.push(text); }
+    };
+    drawLabels(ctx, state, positions, 600, 200, 1);
+    assert.equal(labels.length, 0);
+    drawLabels(ctx, state, positions, 600, 200, 2);
+    assert.ok(labels.length > 0 && labels.length <= 3);
+    labels.length = 0;
+    state.focus = focusFor(model, model.keyOf('A'));
+    drawLabels(ctx, state, positions, 600, 200, 1);
+    assert.ok(labels.length > 0 && labels.length <= 3);
 });
 
 test('a generated graph at the limit validates quickly and one more node fails', () => {

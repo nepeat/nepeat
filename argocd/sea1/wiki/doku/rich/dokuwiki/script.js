@@ -224,9 +224,7 @@ jQuery(function () {
         }, { threshold: 0.25 });
         observer.observe(frame);
 
-        window.addEventListener('resize', function () {
-            if (document.fullscreenElement === block || block.classList.contains('rich-graph-full')) setHeight();
-        });
+        window.addEventListener('resize', setHeight);
     }
 
     document.querySelectorAll('.rich-block[data-rich]').forEach(function (block) {

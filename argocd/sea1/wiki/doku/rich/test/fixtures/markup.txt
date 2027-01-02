@@ -1,0 +1,40 @@
+====== Formatting ======
+
+<note>**Status:** [[layout:sample|Go to garden]] and `**literal** <b>`. ''wiki code''.</note>
+<tip>
+  * **First** `tip`
+  * [[https://example.org|More]]
+</tip>
+<warning>**Wait** <note>not nested</note> {{tag>ai}} <script>not markup</script></warning>
+
+**Strong `inside`** and `outside`.
+
+  * Item `listed`
+
+^ Value ^
+| `cell` |
+
+%%`escaped`%% <nowiki>`nowiki`</nowiki> ``double`` ''`native`'' `unpaired
+
+<code>
+`block`
+</code>
+
+<file>
+`file`
+</file>
+
+  `indented`
+
+<mermaid>
+graph LR
+    A["`diagram`"]
+</mermaid>
+
+===== Service `R8` =====
+
+===== Express =====
+
+===== Shuttle =====
+
+===== Local =====

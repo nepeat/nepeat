@@ -6,9 +6,10 @@ import iterate from 'graphology-layout-forceatlas2/iterate.js';
 import helpers from 'graphology-layout-forceatlas2/helpers.js';
 import { graphData, GraphError, LIMITS, PALETTE, NEUTRAL, OTHER } from './graph-data.js';
 import {
-    SETTLE_MS, paceAt,
+    SETTLE_MS, paceAt, READABLE_NODES, spread,
     CANVAS_MAX_NODES, CANVAS_MAX_EDGES, startPositions
 } from './graph-layout.js';
+import { drawLabels } from './graph-labels.js';
 import { createModel, focusFor, buildGraph } from './graph-model.js';
 import { THEME, paletteFor } from './graph-style.js';
 
@@ -182,12 +183,13 @@ class SigmaBackend {
             labelGridCellSize: LABEL_CELL,
             labelRenderedSizeThreshold: 2,
             zoomToSizeRatioFunction: ratio => Math.sqrt(ratio / this.fitRatio) / this.sizeScale,
-            renderEdgeLabels: edges <= 500,
+            renderLabels: !state.readable,
+            renderEdgeLabels: !state.readable && edges <= 500,
             hideEdgesOnMove: edges > 20000,
             hideLabelsOnMove: nodes > 20000,
             itemSizesReference: 'screen',
             minEdgeThickness: 0.5,
-            minCameraRatio: 0.01,
+            minCameraRatio: state.readable ? 0.0001 : 0.01,
             maxCameraRatio: 4,
             stagePadding: 24,
             allowInvalidContainer: true,
@@ -209,7 +211,15 @@ class SigmaBackend {
             edgeReducer
         });
 
-        this.renderer.on('afterRender', () => { this.frames++; });
+        if (state.readable) {
+            const canvas = el('canvas', { class: 'labels', 'aria-hidden': 'true' });
+            container.append(canvas);
+            this.labels = canvas.getContext('2d');
+        }
+        this.renderer.on('afterRender', () => {
+            this.frames++;
+            if (this.labels) this.drawNames();
+        });
 
         if (mode === 'gpu') {
             this.layout = new ForceAtlas2GPULayout(this.renderer, {
@@ -271,6 +281,8 @@ class SigmaBackend {
                 return;
             }
             this.state.dragging = true;
+            cancelAnimationFrame(this.transition);
+            this.original = null;
             if (this.mode === 'gpu') {
                 for (const n of allDraggedNodes) this.layout.setNodeFixed(n, true);
                 this.layout.setSettings({ slowDown: 3, iterationsPerFrame: 2 });
@@ -295,10 +307,58 @@ class SigmaBackend {
         this.renderer.on('webglContextLost', () => {
             this.state.contextLost();
         });
-        for (const type of ['wheel', 'pointerdown', 'touchstart']) {
-            container.addEventListener(type, () => { this.state.userMoved = true; }, { capture: true, passive: true });
+        container.addEventListener('wheel', event => {
+            if (event.ctrlKey || event.metaKey || this.settings.gestureTarget === 'graph') this.state.userMoved = true;
+        }, { passive: true });
+        container.addEventListener('pointermove', event => {
+            if (event.buttons && event.pointerType === 'mouse') this.state.userMoved = true;
+        });
+        container.addEventListener('touchmove', event => {
+            if (event.touches.length > 1 || this.settings.gestureTarget === 'graph') this.state.userMoved = true;
+        }, { passive: true });
+    }
+
+    drawNames() {
+        const ctx = this.labels;
+        const { width, height } = this.renderer.getDimensions();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        if (ctx.canvas.width !== Math.round(width * dpr) || ctx.canvas.height !== Math.round(height * dpr)) {
+            ctx.canvas.width = Math.round(width * dpr);
+            ctx.canvas.height = Math.round(height * dpr);
         }
-        this.renderer.on('wheel', () => { this.state.userMoved = true; });
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        if (this.layout?.isRunning() || this.cpuRunning) return;
+        const positions = new Map();
+        this.graph.forEachNode((key, attr) => {
+            const p = this.renderer.graphToViewport(attr);
+            p.radius = this.renderer.scaleSize(this.renderer.getNodeDisplayData(key).size);
+            positions.set(key, p);
+        });
+        drawLabels(ctx, this.state, positions, width, height, this.fitRatio / this.renderer.getCamera().ratio);
+    }
+
+    reframe(duration) {
+        cancelAnimationFrame(this.transition);
+        const { width, height } = this.renderer.getDimensions();
+        this.original ??= this.graph.mapNodes((key, { x, y, size }) => ({ x, y, size }));
+        const points = spread(this.original, width, height);
+        const start = performance.now();
+        const frame = () => {
+            const t = duration ? Math.min(1, (performance.now() - start) / duration) : 1;
+            const k = 1 - (1 - t) ** 2;
+            let i = 0;
+            this.graph.updateEachNodeAttributes((key, attr) => {
+                const from = this.original[i], to = points[i++];
+                const x = from.x + (to.x - from.x) * k;
+                const y = from.y + (to.y - from.y) * k;
+                this.cpu?.setPosition(key, { x, y });
+                return { ...attr, x, y };
+            }, { attributes: ['x', 'y'] });
+            if (t < 1) this.transition = requestAnimationFrame(frame);
+        };
+        frame();
+        this.fit(duration, points);
     }
 
     reduceNode(key, data) {
@@ -394,15 +454,16 @@ class SigmaBackend {
         return { x: [minX, maxX], y: [minY, maxY] };
     }
 
-    fitTarget() {
-        const box = this.graphBounds();
+    fitTarget(points) {
+        const span = values => [Math.min(...values), Math.max(...values)];
+        const box = points ? { x: span(points.map(p => p.x)), y: span(points.map(p => p.y)) } : this.graphBounds();
         const dims = this.renderer.getDimensions();
         const pad = this.renderer.getStagePadding();
         const a = this.renderer.graphToFramedGraph({ x: box.x[0], y: box.y[0] });
         const b = this.renderer.graphToFramedGraph({ x: box.x[1], y: box.y[1] });
         const spanX = Math.max(1e-9, Math.abs(b.x - a.x));
         const spanY = Math.max(1e-9, Math.abs(b.y - a.y));
-        const labelRoom = Math.min(110, dims.width * 0.18);
+        const labelRoom = this.state.readable ? 0 : Math.min(110, dims.width * 0.18);
         const usableW = Math.max(1, dims.width - pad * 2 - labelRoom);
         const usableH = Math.max(1, dims.height - pad * 2);
         const nullCamera = { x: 0.5, y: 0.5, ratio: 1, angle: 0 };
@@ -411,14 +472,14 @@ class SigmaBackend {
         const v2 = this.renderer.framedGraphToViewport({ x: 1.5, y: 0.5 }, override);
         const pxPerFramed = Math.max(1e-9, Math.abs(v2.x - v1.x));
         this.pxPerFramed = pxPerFramed;
-        const ratio = Math.min(4, Math.max(0.01, pxPerFramed * Math.max(spanX / usableW, spanY / usableH) * 1.06));
+        const ratio = Math.min(4, Math.max(this.settings.minCameraRatio, pxPerFramed * Math.max(spanX / usableW, spanY / usableH) * 1.06));
         const spacing = Math.sqrt(usableW * usableH / Math.max(1, this.state.data.nodes.length));
-        this.sizeScale = Math.min(1, Math.max(0.12, spacing / 45));
+        this.sizeScale = this.state.readable ? Math.min(0.76, spacing / 48) : Math.min(1, Math.max(0.12, spacing / 45));
         return { x: (a.x + b.x) / 2 + labelRoom / 2 * ratio / pxPerFramed, y: (a.y + b.y) / 2, ratio };
     }
 
-    fit(duration) {
-        const target = this.fitTarget();
+    fit(duration, points) {
+        const target = this.fitTarget(points);
         const camera = this.renderer.getCamera();
         this.renderer.setSettings({
             labelGridCellSize: LABEL_CELL * target.ratio,
@@ -531,17 +592,18 @@ class SigmaBackend {
     async settleHeadless(fits) {
         if (this.mode === 'gpu') {
             await this.layout.run({ duration: 1500 });
-            if (fits) this.fit(0);
+            if (fits) this.state.fitLayout(0);
             return;
         }
         const start = performance.now();
         while (performance.now() - start < 1500) this.cpu.step(1, this.cpuBase);
         this.cpu.apply();
-        if (fits) this.fit(0);
+        if (fits) this.state.fitLayout(0);
     }
 
     destroy() {
         this.destroyed = true;
+        cancelAnimationFrame(this.transition);
         this.cpuRunning = false;
         if (this.cpuRaf) cancelAnimationFrame(this.cpuRaf);
         for (const part of [this.layout, this.renderer]) {
@@ -609,6 +671,15 @@ class CanvasBackend {
         return this.cpu.bounds();
     }
 
+    reframe() {
+        const { nodes } = this.state.data;
+        this.original ??= nodes.map(node => ({ x: node.x, y: node.y, size: node.sizePx }));
+        const points = spread(this.original, this.width, this.height);
+        nodes.forEach((node, i) => this.cpu.setPosition(this.state.model.keyOf(node.id), points[i]));
+        this.applyPositions();
+        this.fit();
+    }
+
     fit() {
         this.camera = this.fitTarget();
         this.fitScale = this.camera.scale;
@@ -671,6 +742,10 @@ class CanvasBackend {
 
     radius(node) {
         const zoom = Math.sqrt(this.camera.scale / this.fitScale);
+        if (this.state.readable) {
+            const spacing = Math.sqrt((this.width - 56) * (this.height - 56) / this.state.data.nodes.length);
+            return node.sizePx * Math.min(0.76, spacing / 48) * zoom;
+        }
         return Math.max(2, Math.min(18, (2 + node.sizePx * 0.42) * zoom));
     }
 
@@ -768,6 +843,13 @@ class CanvasBackend {
         }
         ctx.globalAlpha = 1;
 
+        if (this.state.readable) {
+            if (!this.running) {
+                for (const [key, p] of positions) p.radius = this.radius(this.state.model.byKey.get(key));
+                drawLabels(ctx, this.state, positions, this.width, this.height, zoom ** 2);
+            }
+            return;
+        }
         const cell = 100;
         const grid = new Map();
         const candidates = focus ? order.filter(node => focus.nodes.has(this.state.model.keyOf(node.id))) : order;
@@ -807,7 +889,6 @@ class CanvasBackend {
         let down = null;
         let panning = false;
         canvas.addEventListener('pointerdown', event => {
-            this.state.userMoved = true;
             if (event.pointerType !== 'mouse' || event.button !== 0) return;
             down = { x: event.clientX, y: event.clientY, cx: this.camera.cx, cy: this.camera.cy };
             panning = false;
@@ -820,6 +901,7 @@ class CanvasBackend {
                 const dy = event.clientY - down.y;
                 if (!panning && dx * dx + dy * dy > 25) panning = true;
                 if (panning) {
+                    this.state.userMoved = true;
                     this.camera.cx = down.cx - dx / this.camera.scale;
                     this.camera.cy = down.cy + dy / this.camera.scale;
                     this.moved = true;
@@ -860,14 +942,15 @@ class CanvasBackend {
         });
         canvas.addEventListener('wheel', event => {
             if (!event.ctrlKey && !event.metaKey) return;
+            this.state.userMoved = true;
             event.preventDefault();
             const rect = canvas.getBoundingClientRect();
             const factor = Math.pow(1.0015, -event.deltaY);
             this.zoomAt(event.clientX - rect.left, event.clientY - rect.top, factor);
         }, { passive: false });
         canvas.addEventListener('touchstart', event => {
-            this.state.userMoved = true;
             if (event.touches.length !== 2) return;
+            this.state.userMoved = true;
             event.preventDefault();
             const rect = canvas.getBoundingClientRect();
             const [a, b] = event.touches;
@@ -901,15 +984,11 @@ class CanvasBackend {
         };
         canvas.addEventListener('touchend', endPinch);
         canvas.addEventListener('touchcancel', endPinch);
-        this.observer = new ResizeObserver(() => {
-            this.resize();
-            this.draw();
-        });
-        this.observer.observe(this.container);
     }
 
     applyPalette() { this.draw(); }
     applyFocus() { this.draw(); }
+    refreshAll() { this.draw(); }
     broken() { return false; }
     setGestureTarget() {}
     pace(k) { Object.assign(this, paceAt(k)); }
@@ -950,13 +1029,12 @@ class CanvasBackend {
             this.cpu.step(1, this.cpuBase);
         }
         this.applyPositions();
-        if (fits) this.fit(0);
+        if (fits) this.state.fitLayout(0);
         this.draw();
     }
 
     destroy() {
         this.pauseLive();
-        this.observer?.disconnect();
         this.canvas.remove();
     }
 }
@@ -1018,6 +1096,11 @@ function start(text) {
         return;
     }
     state.model = createModel(state.data);
+    state.readable = state.data.nodes.length <= READABLE_NODES;
+    state.fitLayout = duration => {
+        if (state.readable) state.backend.reframe(duration);
+        else state.backend.fit(duration);
+    };
     startPositions(state.data);
 
     const applyTheme = () => {
@@ -1205,7 +1288,8 @@ function start(text) {
         const ms = Math.round(settle.elapsed + extra);
         state.backend.stopLive();
         settle.active = false;
-        if (!state.userMoved && settle.fits) state.backend.fit(250);
+        if (!state.userMoved && settle.fits) state.fitLayout(250);
+        else state.backend.refreshAll();
         state.settledMs = ms;
         send({ type: 'settled', ms });
     };
@@ -1409,8 +1493,9 @@ function start(text) {
 
     /* ---- toolbar buttons ---- */
     fitBtn.addEventListener('click', () => {
-        state.userMoved = true;
-        state.backend?.fit(250);
+        state.userMoved = false;
+        if (state.ready && !settle.active && state.readable && !state.backend.original) state.fitLayout(250);
+        else state.backend?.fit(250);
     });
     playBtn.addEventListener('click', play);
     stopBtn.addEventListener('click', stop);
@@ -1458,6 +1543,8 @@ function start(text) {
 
     const observer = new ResizeObserver(() => {
         state.backend?.resize();
+        if (state.ready && state.readable && !settle.active && !state.dragging) state.fitLayout(0);
+        else if (state.backend?.mode === 'canvas') state.backend.draw();
     });
     observer.observe(stage);
 
@@ -1591,6 +1678,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
 .stage { position: relative; flex: 1 1 auto; min-height: 0; }
 .graph { position: absolute; inset: 0; background: var(--surface); }
 .graph canvas { display: block; touch-action: pan-x pan-y; }
+.graph .labels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rich-graph-canvas { touch-action: pan-x pan-y; }
 .overlay {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;

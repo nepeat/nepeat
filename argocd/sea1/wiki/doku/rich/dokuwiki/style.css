@@ -30,10 +30,9 @@
     padding: 0.8em 1em;
     border-left: 4px solid #356396;
     background: #f0f6fd;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-.dokuwiki .rich-callout strong {
+.dokuwiki .rich-callout > strong {
     display: block;
     margin-bottom: 0.2em;
 }

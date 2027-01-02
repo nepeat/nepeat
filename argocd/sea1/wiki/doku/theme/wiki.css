@@ -70,7 +70,7 @@ button:hover, .button:hover { filter: brightness(.94); }
 #dokuwiki__content {
     container: reader / inline-size;
     margin: auto;
-    max-width: var(--reader-width, 68rem);
+    max-width: var(--reader-width);
     padding: calc(.75rem + var(--inset-top)) calc(var(--gutter) + var(--inset-right))
         calc(var(--bar) + 1rem) calc(var(--gutter) + var(--inset-left));
     overflow-wrap: anywhere;
@@ -180,6 +180,7 @@ footer { margin: 1rem 0 0; color: var(--quiet); font-size: .8rem; }
 .table th { background: var(--ground); font-size: 1.05rem; }
 :where(.table th) { text-align: start; }
 pre, code { font-family: ui-monospace, monospace; background: var(--ground); border-radius: var(--radius); }
+.page :not(pre) > code { padding: .08em .25em; border-radius: .25em; }
 pre { padding: 1rem; font-size: .9rem; }
 .page pre.code span { color: var(--ink); }
 .page pre.code :is([class^=kw],[class^=sy]) { color: var(--code-keyword); }
@@ -203,7 +204,8 @@ pre { padding: 1rem; font-size: .9rem; }
 }
 .dokuwiki .rich-tip { --accent: var(--good); }
 .dokuwiki .rich-warning { --accent: var(--warn); }
-.rich-callout strong { color: var(--accent); }
+.rich-callout > strong { color: var(--accent); }
+.page .rich-callout > :last-child { margin-bottom: 0; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 input:not([type=checkbox],[type=radio],[type=hidden],[type=image],[type=submit]), select, textarea {
     font: inherit;
@@ -366,9 +368,10 @@ body div.notify { --accent: var(--warn); }
     :root {
         --bar: 0px;
         --side: calc(clamp(11.75rem, 28vw, 16rem) + var(--inset-left));
+        --reader-width: max(88rem, 88vw - var(--side) * .65);
         scroll-padding-top: calc(var(--inset-top) + var(--control) + 2rem);
     }
-    :root[data-sidebar=closed] { --side: 0px; --reader-width: 84rem; }
+    :root[data-sidebar=closed] { --side: 0px; }
     [data-sidebar=closed] .library { display: none; }
     [data-sidebar=closed] .quick-recent {
         @apply inline-flex items-center gap-2 rounded-md px-3 font-semibold;
@@ -433,7 +436,17 @@ body div.notify { --accent: var(--warn); }
     .explorer a:not(.idx_dir) { padding-left: calc(var(--side-pad) / 2 + var(--side-icon) + var(--side-gap)); }
     .explorer a.idx_dir { display: flex; }
     .explorer a:hover, .explorer a[aria-current] { background: var(--ground); }
-    #tools { right: calc(max(0px, (100vw - var(--side) - var(--reader-width, 68rem)) / 2) + var(--gutter) + var(--inset-right)); }
+    #tools { right: calc(max(0px, (100vw - var(--side) - var(--reader-width)) / 2) + var(--gutter) + var(--inset-right)); }
+}
+@media screen and (width >= 69rem) {
+    .mode_show .page :is(p, ul, ol, blockquote):not(:has(img, video, audio, iframe)),
+    .mode_show .section-title:has(+ div[class^=level] > :first-child:is(p, ul, ol, blockquote)):not(:has(+ div[class^=level] > :first-child :is(img, video, audio, iframe))) {
+        max-width: 68ch;
+    }
+    .mode_show .page :is(.rich-block, .table, pre),
+    .mode_show .page :is(.section-title,h1,h2,h3,h4,h5,h6):has(+ div[class^=level] > :first-child:is(.rich-block, .table, pre)) {
+        clear: right;
+    }
 }
 @media screen and (40rem <= width < 69rem) {
     .explorer { padding-block: .5rem; }

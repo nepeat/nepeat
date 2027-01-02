@@ -113,7 +113,7 @@ def layout(port, root):
                        input=base64.b64encode(data), check=True)
     graphs = pathlib.Path(__file__).parent / "rich/test/fixtures"
     docker("exec", container, "sh", "-c", "mkdir -p /data/pages/layout")
-    for name in ["graph", "graphbig", "graphbad", "graphmany", "graphhostile"]:
+    for name in ["graph", "graphbig", "graphbad", "graphmany", "graphhostile", "network", "markup"]:
         subprocess.run(["docker", "exec", "-i", container, "sh", "-c", f"base64 -d > /data/pages/layout/{name}.txt"],
                        input=base64.b64encode((graphs / f"{name}.txt").read_bytes()), check=True)
     docker("exec", container, "php84", "/wiki/bin/indexer.php")

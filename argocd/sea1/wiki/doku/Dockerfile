@@ -30,5 +30,6 @@ COPY --from=template /argocd/sea1/wiki/doku/theme/dist/ lib/tpl/aislop/dist/
 COPY rich/plugin/ lib/plugins/rich/
 COPY rich/demo.txt /demo.txt
 COPY nginx.conf fpm.conf start.sh /
+RUN touch /wiki/conf/local.php
 USER 10001:10001
 ENTRYPOINT ["sh", "/start.sh"]

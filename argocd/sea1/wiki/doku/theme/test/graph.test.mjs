@@ -57,6 +57,43 @@ const changes = async (locator, before) => {
     return false;
 };
 
+test('the railway fills the article and refits after sidebar and window changes', { skip }, async () => {
+    const { page, close } = await open('/doku.php?id=layout:network', { width: 1920, height: 1080 });
+    try {
+        const labels = page.frameLocator(block + ' iframe').locator('canvas.labels');
+        await settled(page);
+        const measure = () => page.evaluate(() => {
+            const width = selector => document.querySelector(selector).getBoundingClientRect().width;
+            return { panel: width('.page'), graph: width('.rich-graph'), prose: width('.level1 > p') };
+        });
+        const openSide = await measure();
+        assert.ok(openSide.panel > 1350 && openSide.prose < 800);
+        assert.equal(openSide.panel - openSide.graph, 64);
+        await page.locator('#wiki__toggle').click();
+        const closed = await measure();
+        assert.ok(closed.panel > openSide.panel && closed.graph > openSide.graph);
+        assert.equal(closed.prose, openSide.prose);
+        for (const width of [2560, 950]) {
+            await page.setViewportSize({ width, height: 900 });
+            const article = await measure();
+            const ink = await labels.evaluate(async (canvas, expected) => {
+                for (let n = 0; n < 60 && Math.abs(canvas.width - expected) > 2; n++) {
+                    await new Promise(requestAnimationFrame);
+                }
+                const { width, height } = canvas;
+                const ctx = canvas.getContext('2d');
+                const quarter = Math.floor(width / 4);
+                const drawn = x => ctx.getImageData(x, 0, quarter, height).data.some(value => value);
+                return { width, frameHeight: innerHeight, left: drawn(0), right: drawn(width - quarter) };
+            }, article.graph - 2);
+            assert.ok(Math.abs(ink.width - article.graph + 2) <= 2 && ink.left && ink.right, JSON.stringify(ink));
+            assert.equal(ink.frameHeight, 630);
+        }
+    } finally {
+        await close();
+    }
+});
+
 test('a graph block renders in a locked-down frame and its table closes', { skip }, async () => {
     const { page, close } = await open(graphPages.small);
     try {
