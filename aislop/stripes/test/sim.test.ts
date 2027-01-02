@@ -1,9 +1,12 @@
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { SETTINGS } from '../src/data/catalogue.js';
 import { Out, SnapiScanner, splitManagement } from '../src/protocol/snapi.js';
 import { packetSizeRequest } from '../src/protocol/rsm.js';
 import type { Picture, Scan } from '../src/protocol/types.js';
 import { simulatedLinks, simulatedScanner, simulator } from '../src/sim/index.js';
+
+/** The model from documents answers for itself. What the cradle does instead is in recorded.test.ts. */
+beforeEach(() => { simulator().personality = 'documents'; });
 
 const value = async (scanner: { getAttributes: SnapiScanner['getAttributes'] }, id: number) => (await scanner.getAttributes([id])).get(id)?.value;
 const beeps = () => {
@@ -22,7 +25,7 @@ test('lists and reads everything in the catalogue with its default', async () =>
   for (const setting of SETTINGS) {
     expect(all.get(setting.id)?.value).toBe(setting.type === 'string' ? String(setting.default ?? '') : Number(setting.default ?? 0));
   }
-  expect(all.get(533)?.value).toBe('DS2278');
+  expect(all.get(533)?.value).toBe('SIM-DOCS');
   expect(all.get(534)?.value).toMatch(/^SIM/);
   expect((await scanner.getAttributes([59999])).size).toBe(0);
   await scanner.close();
@@ -119,19 +122,20 @@ test('asleep and out of range are silent', async () => {
   await bulk.close();
 });
 
-test('a DS2278 refuses picture modes; the camera model sends pictures', async () => {
+test('a model without pictures refuses their modes; the one from documents sends pictures and films', async () => {
   vi.stubGlobal('OffscreenCanvas', class {
     getContext() {
       return new Proxy({}, { get: (_, key) => key === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : () => {}, set: () => true });
     }
     async convertToBlob() { return new Blob([new Uint8Array(40000).fill(0xff, 0, 1).fill(0xd8, 1, 2)]); }
   });
+  simulator().fault({ noPictures: true });
   let scanner = await simulatedScanner();
   await expect(scanner.mode('image')).rejects.toThrow('does not support');
   await expect(scanner.mode('video')).rejects.toThrow('does not support');
   await scanner.close();
 
-  simulator().personality = 'camera';
+  simulator().fault({ noPictures: false });
   scanner = await simulatedScanner();
   const pictures: Picture[] = [];
   scanner.on('picture', picture => pictures.push(picture));
@@ -139,6 +143,7 @@ test('a DS2278 refuses picture modes; the camera model sends pictures', async ()
   await scanner.trigger(true);
   await scanner.trigger(false);
   await vi.waitFor(() => expect(pictures).toHaveLength(1));
+  await vi.waitFor(() => expect(simulator().state.now().mode).toBe('barcode'));
   expect(pictures[0]).toMatchObject({ mode: 'image', format: 'jpeg' });
   expect(pictures[0]!.data).toHaveLength(40000);
   await scanner.mode('video');
@@ -153,7 +158,6 @@ test('a DS2278 refuses picture modes; the camera model sends pictures', async ()
   expect(pictures.filter(one => one.mode === 'video').length).toBe(frames);
   await scanner.close();
   expect(simulator().state.now().mode).toBe('barcode');
-  simulator().personality = 'ds2278';
   vi.unstubAllGlobals();
 });
 

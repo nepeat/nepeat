@@ -23,7 +23,7 @@ Serve `dist` over HTTPS or from localhost, or open `index.html` from the disk.
 
 ## Simulator
 
-Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behind a cradle. Its panel holds the trigger, scans example codes, sleeps, goes out of range and turns into a model with a camera.
+Add `?simulate` to the address, or press **Simulate**, for a DS2278 behind a cradle that answers like the recorded real pair: the cradle speaks for itself and has next to no settings. Its panel holds the trigger, scans example codes, sleeps and goes out of range. **From documents** makes it a model that answers for itself and also films, as Zebra's documents describe it; no real one was tried.
 
 ## Connection
 
@@ -31,11 +31,9 @@ Add `?simulate` to the address, or press **Simulate**, for a made-up DS2278 behi
 
 WebUSB has its own permission, which a WebHID permission does not cover. So Chrome asks once more before the first picture, with only that product in the list. After that the permission is reused.
 
-## Photo mode
+## Image mode
 
-**Photo** on the Imager page keeps the scanner in a picture mode: holding its trigger aims, letting go takes one picture. **Take picture** does the same with the mouse, a finger, Space or Enter; letting go outside it or pressing Escape takes none. Leaving the page, hiding the tab and errors put the scanner back to barcodes. After unplugging, or a page that was closed hard, the next connection does. [PROTOCOL.md](PROTOCOL.md#photo-mode) says how this works on the wire.
-
-Zebra's guide says that the DS2278 sends no pictures, so this needs another model. Only the simulator has run it.
+**Image** on the Imager page switches the scanner to image mode: each press of its own button takes and sends one picture. **Take picture** presses it from the page. **Barcode**, or leaving the page, switches back to reading barcodes. [PROTOCOL.md](PROTOCOL.md#image-mode) says how this works on the wire.
 
 ## Probe page
 
@@ -43,9 +41,9 @@ Zebra's guide says that the DS2278 sends no pictures, so this needs another mode
 
 ## What is proven
 
-On a real CR2278 cradle with a DS2278: connecting in SNAPI mode, reading attributes, also long ones. The cradle answers for itself, so the Settings page shows its settings and not those of the scanner. Signature scans arrive in parts.
+On a real CR2278 cradle with a DS2278: connecting in SNAPI mode, reading attributes, also long ones. The cradle answers for itself, so the Settings page shows its settings and not those of the scanner. Signature scans arrive in parts. Image mode, its 30 seconds and the pictures are recorded in `test/recorded.ts`, which both the page and the simulator are tested against.
 
-Everything else has only run against the simulator, which was written from the same reading of the protocol: see "Open" in [PROTOCOL.md](PROTOCOL.md).
+Everything else has only run against the simulator, where it goes by the documents: see "Open" in [PROTOCOL.md](PROTOCOL.md).
 
 ## Checks
 

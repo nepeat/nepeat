@@ -79,7 +79,7 @@ test('other TIFF files are refused', () => {
   expect(() => readTiff(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow('Not a TIFF');
 });
 
-const back = ['trigger 0', 'aim 0', 'mode barcode'];
+const back = ['mode barcode', 'trigger 0', 'aim 0'];
 
 test('a refusal and leaving end in barcode mode', async () => {
   const refusing = fake({}, { refuse: ['image', 'video'] });

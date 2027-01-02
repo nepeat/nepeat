@@ -21,16 +21,14 @@ function Large({ picture }: { picture: Picture }) {
   </figure>;
 }
 
-/** `live` takes the place of the large picture for as long as it is there. */
-export function Gallery({ pictures, live }: { pictures: readonly Picture[]; live?: Picture }) {
+export function Gallery({ pictures }: { pictures: readonly Picture[] }) {
   const [chosen, choose] = useState<Picture>();
   useEffect(() => choose(undefined), [pictures[0]]);
   const shown = chosen && pictures.includes(chosen) ? chosen : pictures[0];
   return <Panel>
     <h2>Pictures</h2>
-    {live && <div class={`${frame} *:w-full *:object-contain`}><PictureView picture={live} label="View finder" /></div>}
-    {!shown ? !live && <small>None yet</small> : <>
-      {!live && <Large key={`${shown.at}-${shown.data.length}`} picture={shown} />}
+    {!shown ? <small>None yet</small> : <>
+      <Large key={`${shown.at}-${shown.data.length}`} picture={shown} />
       {pictures.length > 1 && <ul class="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
         {pictures.map(picture => <li key={picture}>
           <button class="h-[4.5rem] w-full overflow-hidden p-1 *:max-h-full *:min-h-0 *:max-w-full *:object-contain" aria-pressed={picture === shown} onClick={() => { choose(picture === pictures[0] ? undefined : picture); }}>

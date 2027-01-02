@@ -1,4 +1,4 @@
-/** What the simulated DS2278 behind its cradle knows about itself. Every identity here is invented. */
+/** What the simulated scanner and its cradle know about themselves. Every identity here is invented. */
 import { SETTINGS, type Setting } from '../data/catalogue.js';
 import type { Attribute } from '../protocol/types.js';
 
@@ -7,9 +7,10 @@ export interface Known extends Attribute {
 }
 
 export const MODEL = 533;
-export const CAMERA_MODEL = 'SIM-CAM';
-export const PLAIN_MODEL = 'DS2278';
+export const DOCUMENTS_MODEL = 'SIM-DOCS';
 export const CRADLE_MODEL = 'CR2278-SIM';
+/** What the real cradle says in its feature reports: the firmware, and names in place of values. */
+export const FEATURES: Record<number, string> = { 0x31: 'SIMFW-001', 0x32: 'Hardware Revision', 0x33: 'Engine Code', 0x34: 'Class Code', 0x35: ':D:C:V:b:F:Q0' };
 /** What a cradle has of the attributes here. */
 export const CRADLE_IDS: ReadonlySet<number> = new Set([128, 150, 256, 258, 259, 533, 534, 535, 541, 614, 616, 670, 1281, 1297, 1299, 1354, 1713, 6000, 6002, 6004, 20004, 20008]);
 export const IN_CRADLE = 25000;
@@ -31,7 +32,7 @@ const fact = (id: number, type: Attribute['type'], value: Attribute['value'], wr
 export function factory(): Map<number, Known> {
   const all = [
     ...SETTINGS.map(setting),
-    fact(MODEL, 'S', PLAIN_MODEL),
+    fact(MODEL, 'S', CRADLE_MODEL),
     fact(534, 'S', 'SIM0000000001'),
     fact(535, 'S', '14MAR25'),
     fact(541, 'A', [0x02, 0, 0, 0, 0, 0x01]),

@@ -5,7 +5,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '@aislop/frontend/events';
 import { isCradle } from '../data/catalogue.js';
-import { settlePhoto } from '../imager/photo.js';
 import { signaturePicture } from '../imager/signature.js';
 import type { Attribute, BeepWay, BulkLink, HidLink, Picture, Scan, Scanner } from '../protocol/types.js';
 import { askForSerial, openSerial } from '../protocol/serial.js';
@@ -190,7 +189,8 @@ export async function adopt(scanner: Scanner): Promise<void> {
   });
   update({ scanner, traced: trace.lines.length > 0, attributes: new Map(), pictures: [] });
   if (scanner.can.manage) remember((await scanner.getAttributes(IDENTITY)).values());
-  void settlePhoto(scanner).catch(error => trace.note(`Photo mode of an earlier page: ${messageOf(error)}`));
+  // A page that was closed hard can have left it in image mode.
+  if (scanner instanceof SnapiScanner) void scanner.mode('barcode').catch(() => {});
   // A cradle takes the action for itself and stays quiet. The report for the beeper goes on to the scanner.
   const way = localStorage.getItem(beepKey()) ?? (cradle() ? 'report' : '');
   scanner.beepWay = scanner.beepWays.find(one => one === way) ?? scanner.beepWay;

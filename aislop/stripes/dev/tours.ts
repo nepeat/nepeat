@@ -27,6 +27,7 @@ function step(name: string, hash: string, show?: (page: Page) => Promise<unknown
 const read = (page: Page) => page.getByRole('button', { name: 'Save as profile', disabled: false }).waitFor();
 
 async function saveProfile(page: Page) {
+  await documents(page);
   await read(page);
   await button(page, 'Save as profile').click();
   const dialog = page.getByRole('dialog', { name: 'Save as profile' });
@@ -41,9 +42,15 @@ async function change(page: Page) {
   await page.locator('[data-id="1"]').getByRole('switch', { checked: false }).waitFor();
 }
 
-async function camera(page: Page) {
-  await onBench(page, 'Camera model');
-  await page.getByText('SIM-CAM').waitFor();
+/** The model that answers for itself. The cradle has next to no settings. */
+async function documents(page: Page) {
+  await onBench(page, 'From documents');
+  await page.getByText('SIM-DOCS').first().waitFor();
+}
+
+async function imageMode(page: Page) {
+  await button(page, 'Image').click();
+  await page.getByText('Ready. Press the button').waitFor();
 }
 
 async function viewer(page: Page) {
@@ -62,7 +69,9 @@ export const tours: Record<string, Step[]> = {
     }),
   ],
   settings: [
+    step('cradle', 'settings', read),
     step('list', 'settings', async page => {
+      await documents(page);
       await read(page);
       await change(page);
     }),
@@ -86,24 +95,23 @@ export const tours: Record<string, Step[]> = {
     }),
   ],
   imager: [
-    step('refused', 'imager/camera', async page => {
-      await button(page, 'Take picture').click();
-      await page.getByRole('alert').waitFor();
-    }),
-    step('aim', 'imager/camera', async page => {
-      await camera(page);
-      await button(page, 'Take picture').hover();
-      await page.mouse.down();
-      await page.getByRole('img', { name: 'View finder' }).waitFor();
-    }),
+    step('off', 'imager/camera'),
+    step('ready', 'imager/camera', imageMode),
     step('picture', 'imager/camera', async page => {
-      await camera(page);
+      await imageMode(page);
       for (const shown of ['main figure a[download]', 'main ul li:nth-child(2) img']) {
-        await button(page, 'Take picture').click({ delay: 300 });
+        await onBench(page, 'Pull the trigger');
         await page.locator(shown).waitFor();
-        await page.getByText(/^(Hold still|Picture arriving)/).waitFor({ state: 'detached' });
+        await page.getByText('Ready. Press the button').waitFor();
+        await page.waitForTimeout(200);
       }
     }),
+    step('waiting', 'imager/camera', async page => {
+      await onBench(page, 'Asleep');
+      await button(page, 'Image').click();
+      await page.getByText('Waiting for the scanner').waitFor();
+    }),
+    step('documents', 'imager/camera', documents),
     step('box', 'imager/box'),
   ],
   codes: [
@@ -124,7 +132,10 @@ export const tours: Record<string, Step[]> = {
   ],
   extras: [
     step('tunes', 'extras/tunes'),
-    step('lights', 'extras/lights', page => button(page, 'Green').click()),
+    step('lights', 'extras/lights', async page => {
+      await documents(page);
+      await button(page, 'Green').click();
+    }),
     step('dex', 'extras/dex', page => onBench(page, 'EAN-13', 'QR link')),
     step('race', 'extras/race', page => button(page, 'Start').click()),
     step('count', 'extras/count', page => onBench(page, 'EAN-13', 'Code 128')),
@@ -133,7 +144,6 @@ export const tours: Record<string, Step[]> = {
   probe: [
     { name: 'start', path: '/#probe' },
     step('checked', 'probe', async page => {
-      await onBench(page, 'Cradle answers');
       await button(page, 'In the cradle').click();
       await button(page, 'Look behind the cradle').click();
       await page.getByText('Model by flag 32').waitFor();
