@@ -235,3 +235,58 @@ final class WorldHost: SensorEngineHost, @unchecked Sendable {
     XCTAssertNotNil(status.nextAt)
   }
 }
+
+private final class MemorySecrets: SensorSecretStore, @unchecked Sendable {
+  var saved: [String: SensorSecret] = [:]
+  func load() -> [String: SensorSecret] { saved }
+  func save(_ secrets: [String: SensorSecret]) -> Bool {
+    saved = secrets
+    return true
+  }
+}
+
+final class SavedSensorTests: XCTestCase {
+  private let key = String(repeating: "ab", count: 16)
+  private var directory = URL(fileURLWithPath: "/")
+  private var file: URL { directory.appending(path: "sensors.json") }
+
+  override func setUpWithError() throws {
+    directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  }
+
+  override func tearDownWithError() throws {
+    try FileManager.default.removeItem(at: directory)
+  }
+
+  private var sensor: Sensor {
+    Sensor(
+      serial: "S1", label: "Test", activationTime: 0, state: "active", lastReadingAt: nil,
+      accountID: "a421", kAuth: key, blePin: "deadbeef")
+  }
+
+  private func assertNoSecretInTheFile() throws {
+    let text = try String(contentsOf: file, encoding: .utf8)
+    XCTAssertTrue(text.contains("S1"))
+    XCTAssertFalse(text.contains(key))
+    XCTAssertFalse(text.contains("deadbeef"))
+  }
+
+  func testKeyAndPinStayOutOfTheFileAndComeBackAfterARelaunch() async throws {
+    let secrets = MemorySecrets()
+    await LocalStore(directory: directory, secrets: secrets).saveSensors([sensor])
+    try assertNoSecretInTheFile()
+    let loaded = await LocalStore(directory: directory, secrets: secrets).loadSensors()
+    XCTAssertEqual(loaded.first?.kAuth, key)
+    XCTAssertEqual(loaded.first?.blePin, "deadbeef")
+  }
+
+  func testAnOldFileIsCleanedOnTheFirstLoad() async throws {
+    let secrets = MemorySecrets()
+    try JSONEncoder().encode([sensor]).write(to: file)
+    let loaded = await LocalStore(directory: directory, secrets: secrets).loadSensors()
+    XCTAssertEqual(loaded.first?.kAuth, key)
+    XCTAssertEqual(secrets.saved["S1"]?.blePin, "deadbeef")
+    try assertNoSecretInTheFile()
+  }
+}
