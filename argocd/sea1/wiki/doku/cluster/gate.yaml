@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: gate
-          image: hub.generalprogramming.org/library/wiki-gate:nepe509-3dcfea119a21@sha256:14725e57d1d487053baf7de27ceeca18b2273ebf7a9c1a9ef0532cdfcd36638c
+          image: hub.generalprogramming.org/library/wiki-gate:nepe509-418d27a806f1@sha256:26a6206d06225c33f1188a005a636d78ea9ce8212e95492c9bd70098130dd6a3
           env:
             - name: WIKI_HOST
               value: wiki.tail285d8f.ts.net

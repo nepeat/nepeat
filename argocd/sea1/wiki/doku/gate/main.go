@@ -13,11 +13,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
 type gate struct {
 	host      string
+	mu        sync.Mutex
+	discover  func() (*browser, error)
 	browser   *browser
 	policyDir string
 	backend   http.RoundTripper
@@ -34,13 +37,13 @@ func main() {
 	if err != nil {
 		log.Fatal("Cannot load wiki mTLS credentials")
 	}
-	browser, err := newBrowser(host, secret, &http.Client{Timeout: 15 * time.Second})
-	if err != nil {
-		log.Fatal("Cannot discover wiki OIDC provider")
+	g := &gate{host: host, policyDir: "/policy", backend: backend}
+	g.discover = func() (*browser, error) {
+		return newBrowser(host, secret, &http.Client{Timeout: 15 * time.Second})
 	}
 	server := http.Server{
 		Addr:                         ":8080",
-		Handler:                      &gate{host, browser, "/policy", backend},
+		Handler:                      g,
 		ReadHeaderTimeout:            10 * time.Second,
 		ReadTimeout:                  2 * time.Minute,
 		IdleTimeout:                  time.Minute,
@@ -99,7 +102,17 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		denied(w)
 		return
 	}
-	if g.browser.authorize(w, r) {
+	g.mu.Lock()
+	if g.browser == nil {
+		g.browser, _ = g.discover()
+	}
+	b := g.browser
+	g.mu.Unlock()
+	if b == nil {
+		http.Error(w, "Sign-in unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if b.authorize(w, r) {
 		g.proxy(w, r, "erin")
 	}
 }

@@ -125,6 +125,11 @@ func TestAgent(t *testing.T) {
 		return serve(t, g, r, code)
 	}
 	valid := sign(t, key, claims)
+	skew := maps.Clone(claims)
+	skew["iat"] = time.Now().Unix() + 5
+	post(sign(t, key, skew), 200)
+	g.discover = func() (*browser, error) { return nil, http.ErrServerClosed }
+	serve(t, g, request("GET", "/"), 503)
 	if len(post(valid, 200).Cookies()) != 0 {
 		t.Fatal("agent received cookies")
 	}
@@ -296,6 +301,13 @@ func TestBrowser(t *testing.T) {
 	serve(t, g, start(), 403)
 	username = "erin"
 	r = start()
+	firstNonce, firstChallenge := nonce, challenge
+	other := start()
+	if r.Cookies()[0].Name == other.Cookies()[0].Name {
+		t.Fatal("parallel login cookies collided")
+	}
+	r.AddCookie(other.Cookies()[0])
+	nonce, challenge = firstNonce, firstChallenge
 	res := serve(t, g, r, 303)
 	serve(t, g, r, 403)
 	if res.Header.Get("Location") != "https://"+host+target {
@@ -322,7 +334,11 @@ func TestBrowser(t *testing.T) {
 	}
 	exit := request("GET", logout)
 	exit.AddCookie(session)
-	serve(t, g, exit, 204)
+	exit.AddCookie(other.Cookies()[0])
+	serve(t, g, exit, 200)
+	if _, ok := b.logins[other.Cookies()[0].Value]; ok {
+		t.Fatal("logout left a pending login")
+	}
 	serve(t, g, page, 303)
 	b.sessions[session.Value] = time.Now().Add(-time.Second)
 	serve(t, g, page, 303)

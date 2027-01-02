@@ -43,13 +43,13 @@ func (g *gate) agent(w http.ResponseWriter, r *http.Request) string {
 	if !g.readPolicy("jwks", &keys) || token.Claims(keys, &claims) != nil {
 		return ""
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil || !json.Valid(body) {
 		return ""
 	}
 	now := time.Now()
 	expected := jwt.Expected{Issuer: baoIssuer, AnyAudience: jwt.Audience{"dokuwiki"}, Time: now}
-	if claims.ValidateWithLeeway(expected, 0) != nil || claims.Subject == "" ||
+	if claims.ValidateWithLeeway(expected, 30*time.Second) != nil || claims.Subject == "" ||
 		claims.Expiry == nil || claims.IssuedAt == nil || !now.Before(claims.Expiry.Time()) ||
 		*claims.Expiry-*claims.IssuedAt > 3600 || !agentName.MatchString(claims.Agent) {
 		return ""

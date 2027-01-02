@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,7 +18,7 @@ const (
 	issuer        = "https://auth.generalprogramming.org/application/o/wiki/"
 	callback      = "/oauth2/callback"
 	logout        = "/oauth2/logout"
-	stateCookie   = "__Host-wiki-state"
+	stateCookie   = "__Host-wiki-state-"
 	sessionCookie = "__Host-wiki-session"
 	loginTTL      = 5 * time.Minute
 	sessionTTL    = 8 * time.Hour
@@ -85,11 +86,16 @@ func (b *browser) authorize(w http.ResponseWriter, r *http.Request) bool {
 	b.mu.Lock()
 	if r.URL.Path == logout {
 		delete(b.sessions, id)
-		delete(b.logins, cookie(r, stateCookie))
+		for _, c := range r.Cookies() {
+			if strings.HasPrefix(c.Name, stateCookie) {
+				delete(b.logins, c.Value)
+				setCookie(w, c.Name, "", -time.Second)
+			}
+		}
 		b.mu.Unlock()
 		setCookie(w, sessionCookie, "", -time.Second)
-		setCookie(w, stateCookie, "", -time.Second)
-		w.WriteHeader(http.StatusNoContent)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("Signed out of the wiki. Your Authentik session may still be active."))
 		return false
 	}
 	now := time.Now()
@@ -117,15 +123,15 @@ func (b *browser) authorize(w http.ResponseWriter, r *http.Request) bool {
 	}
 	b.logins[state] = l
 	b.mu.Unlock()
-	setCookie(w, stateCookie, state, loginTTL)
+	setCookie(w, stateCookie+state, state, loginTTL)
 	target := b.config.AuthCodeURL(state, oidc.Nonce(l.nonce), oauth2.S256ChallengeOption(l.verifier))
 	http.Redirect(w, r, target, http.StatusSeeOther)
 	return false
 }
 
 func (b *browser) finish(w http.ResponseWriter, r *http.Request) bool {
-	state := cookie(r, stateCookie)
 	q, err := url.ParseQuery(r.URL.RawQuery)
+	state := cookie(r, stateCookie+q.Get("state"))
 	if r.Method != http.MethodGet || err != nil || state == "" || q.Has("error") ||
 		len(q["state"]) != 1 || q.Get("state") != state || len(q["code"]) != 1 || q.Get("code") == "" {
 		return false
@@ -134,7 +140,7 @@ func (b *browser) finish(w http.ResponseWriter, r *http.Request) bool {
 	l := b.logins[state]
 	delete(b.logins, state)
 	b.mu.Unlock()
-	setCookie(w, stateCookie, "", -time.Second)
+	setCookie(w, stateCookie+state, "", -time.Second)
 	if !time.Now().Before(l.expires) {
 		return false
 	}
