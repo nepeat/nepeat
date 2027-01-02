@@ -71,7 +71,7 @@ async fn run(home: &Home, hashes: &[String], apply: Option<&str>) -> Result<(usi
     }
     let rows: Vec<Entry> = sqlx::query_as(
         "SELECT hash,h.id,h.revision,CASE
-            WHEN h.id IS NULL THEN 'not in this home'
+            WHEN h.id IS NULL THEN 'not in this space'
             WHEN h.state<>'active' THEN h.state
             WHEN EXISTS (SELECT FROM receipt_versions WHERE scan=h.id OR digital=h.id) THEN 'linked versions'
             WHEN EXISTS (SELECT FROM home_papers WHERE paper_id=p.id AND id<>h.id)

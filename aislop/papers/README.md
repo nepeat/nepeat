@@ -1,7 +1,7 @@
 # papers
 
-Takes household papers in, reads and tags them, and keeps the originals and everything that was found, guessed and
-corrected. The [screens](web/README.md) also keep a searchable Markdown description for each paper in a home.
+Takes papers in, reads and tags them, and keeps the originals and everything that was found, guessed and
+corrected. The [screens](web/README.md) also keep a searchable Markdown description for each paper in a space, such as a home or a hackerspace.
 
 ```mermaid
 flowchart LR
@@ -286,7 +286,7 @@ To try it without Google, run `cargo run --package sign-in --example stand_in` a
 
 The Admin link appears after Connections. It needs a signed-in browser session, even in local mode.
 The API checks `RECORDS_URL`, `READER_URL` and `TAGGER_URL` at `/healthz`. The queue and collection counts
-cover the installation; only this home's failed paper numbers and actions are available. Read and tag run
+cover the installation; only this space's failed paper numbers and actions are available. Read and tag run
 the normal workers, not **Reparse**. The preview is the maximum for one Haiku send per job. A retry
 can cost extra, always subject to the shared limit. Changes to a person's answers are not part of these jobs.
 
@@ -327,15 +327,15 @@ papers asks when the paper is open.
 | `INVENTORY_TOKEN_FILE` | A Kubernetes service account token for the audience `inventory-invoices`. It is read each time, because Kubernetes replaces it |
 
 All three or none. Without them there is no button. Inventory gets the issuer, account number and address of the person who
-pressed, and puts the paper into a household only when all three match a login there.
+pressed, and puts the paper into a space only when all three match a login there.
 Papers does not offer a negative total to inventory as a purchase.
 
 ## Assistants
 
 An assistant that speaks the Model Context Protocol connects to `PUBLIC_URL/mcp` (streamable HTTP, OAuth, automatic
 registration). It leads to a page here on which a signed-in person says yes. Then it can search, list and read papers with
-their pages and originals, and add new ones, for this home only. It cannot change or delete any. `read_paper`
-returns the household's optional `description` separately from the summary and page text. Reading and tagging
+their pages and originals, and add new ones, for this space only. It cannot change or delete any. `read_paper`
+returns the optional `description` of the paper separately from the summary and page text. Reading and tagging
 never receive or replace descriptions.
 
 - **Files** go through an address that a tool hands out, with a ticket in a header: for one file, one try and 15 minutes.
@@ -539,7 +539,7 @@ Set `TAGGER_URL` on the API to the internal tagger address (`http://tagger:8080`
 credentials and internet access to Claude. For a question of several words the API searches the database as always and at
 the same time asks the tagger for search terms and filters with `POST /search`. It does not ask when the question is a
 title, stands in the name of a sender, maker or model, or has a word with five digits or more. Only the question, today's
-date and the fixed list of kinds go to Claude, not papers, results or the name of the home. Neither service logs a
+date and the fixed list of kinds go to Claude, not papers, results or the name of the space. Neither service logs a
 question, and it reaches the API in the body of a `POST`, never in an address.
 
 The terms bring in and lift papers, and are only ever bound values in the SQL. They never remove a paper: the only one
@@ -548,7 +548,7 @@ with every word stays first, and the first three of the ordinary search stay amo
 After one second the API returns the ordinary results even if the tagger is still working. The tagger finishes accounting
 for the request and can use the answer next time. While Claude needs longer than a second for one question, it is asked no
 other. An API that cannot reach the tagger leaves it alone for a minute. The tagger keeps up to 128 sets of terms in memory
-for 15 minutes, also that there were none, under a hash of the home, the day and the question.
+for 15 minutes, also that there were none, under a hash of the space, the day and the question.
 
 Searches may use the first half of the monthly limit, counting what tagging has used. The other half is only for papers.
 Failed searches do not make tagging pause.
@@ -575,7 +575,7 @@ receipts. Stamps, handwriting and unclear boundaries can still need correction. 
 
 ## The same name in several spellings
 
-Senders, makers and models of a home's other papers go along to the tagger. Before Claude is asked, they are looked for in
+Senders, makers and models of a space's other papers go along to the tagger. Before Claude is asked, they are looked for in
 the text it will see, also with letters that the reader mixes up, other punctuation or another legal ending. Claude gets
 at most five for each field, with how many papers have the name, their kinds, whether a person wrote it, and the rows
 where it stands. So these names of other papers go to Claude too. Nothing is sent when none is found.
@@ -584,7 +584,7 @@ where it stands. So these names of other papers go to Claude too. Nothing is sen
 way to write LLC gets the spelling that is there already, without a model. A listed name that Claude chose takes the place
 of the print only where that cannot be right, such as HARB0R BANK. Everything else becomes a question with both: letters
 that only look alike (Clover and Dover), another word, a longer name (Harbor Bank Trust), and every model that is not
-written the same. LLC and Inc., other numbers and other models are never joined. A paper whose file is in two homes gets
+written the same. LLC and Inc., other numbers and other models are never joined. A paper whose file is in two spaces gets
 no names. A name that goes on in the next row without a legal ending is not noticed.
 
 ```sh

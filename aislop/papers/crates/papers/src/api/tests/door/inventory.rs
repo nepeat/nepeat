@@ -278,19 +278,19 @@ async fn what_inventory_says_is_passed_on_and_nothing_else() {
     let households = json!([{"id":1,"name":"Maple Lodge"},{"id":2,"name":"Elm Street"}]);
     inventory.say(
         409,
-        json!({"error":"Choose a household","households":households,"more":"private"}),
+        json!({"error":"Choose a space","households":households,"more":"private"}),
     );
     assert_eq!(
         response(send("1"), 409).await,
-        json!({"error":"Choose a household","households":households})
+        json!({"error":"Choose a space","households":households})
     );
     inventory.say(
         403,
-        json!({"error":"No household in inventory belongs to this account"}),
+        json!({"error":"This account is not a member of any space in inventory"}),
     );
     assert_eq!(
         response(send("1"), 403).await["error"],
-        "No household in inventory belongs to this account"
+        "This account is not a member of any space in inventory"
     );
     assert_eq!(response(state(), 200).await, json!({"state":"none"}));
     inventory.say(

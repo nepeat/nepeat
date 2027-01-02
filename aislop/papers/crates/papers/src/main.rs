@@ -17,7 +17,7 @@ Services, each listening on PAPERS_LISTEN:
   reader                   file in, text and places out
   tagger                   text in, guesses out
   records                  takes papers in, has them read and tagged, and keeps everything
-  api                      serves the household screens
+  api                      serves the screens
 
 Commands on the records, with DATABASE_URL:
   purge                    preview expired filings and shared originals (read only, includes titles)
