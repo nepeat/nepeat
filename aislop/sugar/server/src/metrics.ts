@@ -111,7 +111,7 @@ export function scrapeMetrics(store: SugarStorage, now: number, version: string)
   };
   metric('sugar_build_info', 'Build information of the sugar server.', 'gauge', [`sugar_build_info{version="${escapeLabel(version)}"} 1`]);
   metric('sugar_users', 'Number of user accounts.', 'gauge', [`sugar_users ${snapshot.users}`]);
-  metric('sugar_tokens_active', 'Number of active personal access tokens.', 'gauge', [`sugar_tokens_active ${snapshot.activeTokens}`]);
+  metric('sugar_device_tokens_active', 'Number of active device credentials (issued by device sign-in).', 'gauge', [`sugar_device_tokens_active ${snapshot.activeDeviceTokens}`]);
   metric('sugar_sessions_active', 'Number of active web sessions.', 'gauge', [`sugar_sessions_active ${snapshot.activeSessions}`]);
   metric(
     'sugar_sensors',

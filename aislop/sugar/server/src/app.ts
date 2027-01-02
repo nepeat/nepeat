@@ -13,7 +13,6 @@ import {
   normalizeEmail,
   SESSION_COOKIE,
   SESSION_TTL_SECONDS,
-  TOKEN_MAX_TTL_DAYS,
   type OidcSettings,
 } from './auth.js';
 import { metricsExporter, metricsWriter, type Exporter, type MetricsWriter } from './metrics.js';
@@ -21,6 +20,7 @@ import {
   MAX_DATA_VALUE_BYTES,
   type DataDocument,
   type DeviceSignin,
+  type DeviceToken,
   type Lease,
   type NewSensor,
   type Reading,
@@ -296,7 +296,7 @@ const safeEqual = (a: string, b: string) => timingSafeEqual(digest(a), digest(b)
 
 type Variables = {
   user: User;
-  authKind: 'legacy' | 'token' | 'session';
+  authKind: 'legacy' | 'device' | 'session';
   csrf?: string;
 };
 
@@ -346,9 +346,10 @@ export function createApp(options: AppOptions) {
 
   app.get('/healthz', (c) => c.json({ ok: true, version }));
 
-  // Authentication for every non-public route: a bearer token (legacy household token or a
-  // personal access token) or a signed-in web session. Route groups below narrow which
-  // credential they accept (the data API takes only a bearer token).
+  // Authentication for every non-public route: a bearer token (the legacy household token for
+  // scripts, or a device credential issued by the device sign-in flow) or a signed-in web
+  // session. Route groups below narrow which credential they accept (the data API takes only a
+  // bearer token).
 
   const PUBLIC_PATHS = new Set([
     '/healthz',
@@ -480,11 +481,12 @@ export function createApp(options: AppOptions) {
     return c.body(null, 204);
   });
 
-  // OAuth 2.0 device authorization for the iOS app (no browser session on the phone):
-  // the app calls /auth/device/start with its device name, shows the user code, and polls
-  // /auth/device/token. After the provider approves, the server does not mint yet: the signed-in
-  // person must first confirm the named device at /auth/device/confirm on this origin. Only then
-  // does the next poll mint a PAT with a bounded lifetime (never an eternal token).
+  // OAuth 2.0 device authorization for the iOS app (no browser session on the phone): this is the
+  // only way an app gets a credential. The app calls /auth/device/start with its device name,
+  // shows the user code, and polls /auth/device/token. After the provider approves, the server
+  // does not mint yet: the signed-in person must first confirm the named device at
+  // /auth/device/confirm on this origin. Only then does the next poll mint the device credential
+  // with a bounded lifetime (never an eternal token).
 
   const deviceCodeHash = (deviceCode: string) => createHash('sha256').update(`sugar:device:${deviceCode}`).digest('hex');
   const deviceIp = (c: Context) => c.req.header('x-real-ip')?.trim() || 'unknown';
@@ -560,7 +562,7 @@ export function createApp(options: AppOptions) {
       const user = record.userId ? store.getUser(record.userId) : null;
       if (!user) return fail(c, 410, 'expired', 'the sign-in code expired; start again');
       if (!store.consumeDeviceSignin(record.id, currentTime)) return fail(c, 410, 'expired', 'this sign-in was already completed; start again');
-      const minted = mintToken(user.id, deviceSigninTokenName(record.deviceName), auth.deviceTokenDays);
+      const minted = mintDeviceToken(user.id, record.deviceName, record.client);
       return c.json({
         status: 'ok',
         token: minted.token,
@@ -623,7 +625,7 @@ export function createApp(options: AppOptions) {
 <body>
 <h1>Approve sign-in for <span class="device">${escapeHtml(device)}</span>?</h1>
 <p>A device is asking to sign in to Sugar as <strong>${escapeHtml(user.email || user.name || user.id)}</strong>.</p>
-<p>If you approve, it receives a personal access token named <code>${escapeHtml(deviceSigninTokenName(record.deviceName))}</code> that expires in ${days} day${days === 1 ? '' : 's'}. You can revoke it later on the account page.</p>
+<p>If you approve, it receives a device credential named <code>${escapeHtml(deviceSigninTokenName(record.deviceName))}</code> that expires in ${days} day${days === 1 ? '' : 's'}. You can sign the device out later on the account page.</p>
 ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
 <p>Only approve if you just started this sign-in and recognise the device. Otherwise deny it.</p>
 <form method="post" action="/auth/device/confirm" style="display:inline">
@@ -693,13 +695,18 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
     return c.html(deviceMessagePage('Device approved', 'You can return to the app now. It will finish signing in on its next check.'), 200);
   });
 
-  function mintToken(userId: string, name: string, expiresInDays: number | null): { token: string; meta: { id: string; name: string; createdAt: number; expiresAt: number | null } } {
+  /** Mints the bearer credential for a confirmed device sign-in; it always expires. */
+  function mintDeviceToken(
+    userId: string,
+    deviceName: string | null,
+    client: string | null,
+  ): { token: string; meta: { id: string; name: string; createdAt: number; expiresAt: number } } {
     const raw = generateToken();
     const id = `tok_${createHash('sha256').update(`${raw}:${now()}`).digest('hex').slice(0, 16)}`;
     const createdAt = now();
-    const expiresAt = expiresInDays === null ? null : createdAt + expiresInDays * 86400;
-    const created = store.createToken({ id, userId, name, hash: hashToken(raw), createdAt, expiresAt });
-    if (!created) throw new Invalid('invalid_request', 'could not create token');
+    const expiresAt = createdAt + auth.deviceTokenDays * 86400;
+    const created = store.createDeviceToken({ id, userId, name: deviceSigninTokenName(deviceName), deviceName, client, hash: hashToken(raw), createdAt, expiresAt });
+    if (!created) throw new Invalid('invalid_request', 'could not create the device credential');
     return { token: raw, meta: { id: created.id, name: created.name, createdAt: created.createdAt, expiresAt: created.expiresAt } };
   }
 
@@ -714,50 +721,6 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
     const updated = store.setUserAccountId(c.get('user').id, accountId);
     if (!updated) return fail(c, 404, 'not_found', 'user not found');
     return c.json({ user: publicUser(updated) });
-  });
-
-  app.get('/me/tokens', requireAccount, (c) => {
-    const user = c.get('user');
-    return c.json({
-      tokens: store.listTokens(user.id).map((token) => ({
-        id: token.id,
-        name: token.name,
-        createdAt: token.createdAt,
-        lastUsedAt: token.lastUsedAt,
-        expiresAt: token.expiresAt,
-      })),
-    });
-  });
-
-  app.post('/me/tokens', requireAccount, async (c) => {
-    const user = c.get('user');
-    const body = await readJson(c);
-    const name = requireString(body, 'name', MAX_TOKEN_NAME);
-    const rawDays = body['expiresInDays'];
-    let expiresInDays: number | null = null;
-    if (rawDays !== undefined && rawDays !== null) {
-      if (!isInt(rawDays) || rawDays <= 0 || rawDays > TOKEN_MAX_TTL_DAYS) {
-        throw new Invalid('invalid_request', `expiresInDays must be an integer between 1 and ${TOKEN_MAX_TTL_DAYS}`);
-      }
-      expiresInDays = rawDays;
-    }
-    if (store.countActiveTokens(user.id, now()) >= 100) {
-      return fail(c, 409, 'token_limit', 'too many active tokens; revoke one first');
-    }
-    const minted = mintToken(user.id, name, expiresInDays);
-    return c.json(minted, 201);
-  });
-
-  app.delete('/me/tokens/:id', requireAccount, (c) => {
-    const user = c.get('user');
-    const revoked = store.revokeToken(user.id, param(c, 'id'), now());
-    if (!revoked) return fail(c, 404, 'not_found', 'token not found');
-    return c.body(null, 204);
-  });
-
-  app.post('/me/tokens/revoke-all', requireAccount, (c) => {
-    const user = c.get('user');
-    return c.json({ revoked: store.revokeAllTokens(user.id, now()) });
   });
 
   // Per-user key/value data store for app settings, backfill anchors, device lists.
@@ -851,7 +814,8 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
     return c.body(null, 204);
   });
 
-  // Browser page: minimal account page for creating and revoking personal access tokens.
+  // Browser page: minimal account page showing the signed-in devices (issued by device sign-in)
+  // with a Sign out button per device, and the sensor account ID form.
 
   app.get('/', (c) => {
     const session = auth.authenticateSession(getCookie(c, SESSION_COOKIE));
@@ -861,17 +825,8 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
       }
       return c.redirect('/auth/login');
     }
-    const tokens = store.listTokens(session.user.id);
-    return c.html(accountPage(session.user, session.csrf, tokens, auth.oidcEnabled));
-  });
-
-  app.post('/account/tokens', requireAccount, async (c) => {
-    if (c.get('authKind') !== 'session') return fail(c, 403, 'forbidden', 'use the API to create tokens with a bearer token');
-    const form = await c.req.parseBody();
-    const name = typeof form['name'] === 'string' ? form['name'].trim() : '';
-    if (!name || name.length > MAX_TOKEN_NAME) return fail(c, 400, 'invalid_request', `name must be 1–${MAX_TOKEN_NAME} characters`);
-    const minted = mintToken(c.get('user').id, name, null);
-    return c.html(accountPage(c.get('user'), c.get('csrf') ?? '', store.listTokens(c.get('user').id), auth.oidcEnabled, minted.token));
+    const devices = store.listDevices(session.user.id, now());
+    return c.html(accountPage(session.user, session.csrf, devices, auth.oidcEnabled));
   });
 
   app.post('/account/account-id', requireAccount, async (c) => {
@@ -884,15 +839,16 @@ ${record.client ? `<p>Client: ${escapeHtml(record.client)}</p>` : ''}
     } catch (error) {
       if (!(error instanceof Invalid)) throw error;
       const user = c.get('user');
-      return c.html(accountPage(user, c.get('csrf') ?? '', store.listTokens(user.id), auth.oidcEnabled, undefined, error.message), 400);
+      return c.html(accountPage(user, c.get('csrf') ?? '', store.listDevices(user.id, now()), auth.oidcEnabled, error.message), 400);
     }
     store.setUserAccountId(c.get('user').id, accountId);
     return c.redirect('/');
   });
 
-  app.post('/account/tokens/:id/delete', requireAccount, (c) => {
-    if (c.get('authKind') !== 'session') return fail(c, 403, 'forbidden', 'use the API to revoke tokens with a bearer token');
-    store.revokeToken(c.get('user').id, param(c, 'id'), now());
+  app.post('/account/devices/:id/revoke', requireAccount, (c) => {
+    if (c.get('authKind') !== 'session') return fail(c, 403, 'forbidden', 'sign in on the account page to sign a device out');
+    const revoked = store.revokeDeviceToken(c.get('user').id, param(c, 'id'), now());
+    if (!revoked) return fail(c, 404, 'not_found', 'no such signed-in device');
     return c.redirect('/');
   });
 
@@ -1059,15 +1015,14 @@ function parseKey(value: string): string {
 function accountPage(
   user: User,
   csrf: string,
-  tokens: Array<{ id: string; name: string; createdAt: number; lastUsedAt: number | null; expiresAt: number | null }>,
+  devices: DeviceToken[],
   oidcEnabled: boolean,
-  freshToken?: string,
   accountIdError?: string,
 ): string {
   const fmt = (value: number | null) => (value === null ? '—' : new Date(value * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC');
-  const rows = tokens
+  const rows = devices
     .map(
-      (token) => `<tr><td>${escapeHtml(token.name)}</td><td>${fmt(token.createdAt)}</td><td>${fmt(token.lastUsedAt)}</td><td>${fmt(token.expiresAt)}</td><td><form method="post" action="/account/tokens/${escapeHtml(token.id)}/delete"><button type="submit">Revoke</button></form></td></tr>`,
+      (device) => `<tr><td>${escapeHtml(device.deviceName ?? 'Unnamed device')}</td><td>${escapeHtml(device.client ?? '—')}</td><td>${fmt(device.createdAt)}</td><td>${fmt(device.expiresAt)}</td><td>${fmt(device.lastUsedAt)}</td><td><form method="post" action="/account/devices/${escapeHtml(device.id)}/revoke"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">Sign out</button></form></td></tr>`,
     )
     .join('');
   return `<!doctype html>
@@ -1085,18 +1040,12 @@ function accountPage(
 <h1>Sugar</h1>
 <p>Signed in as <strong>${escapeHtml(user.email || user.name || user.id)}</strong> (${escapeHtml(user.role)}).${oidcEnabled ? ` <form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">Sign out</button></form>` : ''}</p>
 <p>Not a medical device. Readings are a personal export and must not be used for treatment decisions.</p>
-<h2>Personal access tokens</h2>
-<p>Tokens are the bearer credential the iOS app sends as <code>Authorization: Bearer &lt;token&gt;</code>. They are shown once when created.</p>
-${freshToken ? `<p>New token (copy it now): <span class="token"><code>${escapeHtml(freshToken)}</code></span></p>` : ''}
+<h2>Signed-in devices</h2>
+<p>Devices appear here after signing in with the Sugar app (Sign in with Authentik). Each holds a credential the app sends as <code>Authorization: Bearer &lt;token&gt;</code>; sign a device out here to cut off a lost or replaced phone.</p>
 <table>
-<thead><tr><th>Name</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>
-<tbody>${rows || '<tr><td colspan="5">No active tokens.</td></tr>'}</tbody>
+<thead><tr><th>Device</th><th>Client</th><th>Created</th><th>Expires</th><th>Last used</th><th></th></tr></thead>
+<tbody>${rows || '<tr><td colspan="6">No signed-in devices.</td></tr>'}</tbody>
 </table>
-<form method="post" action="/account/tokens">
-  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
-  <label>New token name <input name="name" maxlength="100" required></label>
-  <button type="submit">Create token</button>
-</form>
 <h2>Sensor account ID</h2>
 <p>Your Lingo account ID (the dashed UUID from the app's debug screen). Sugar uses it to derive the receiver ID for NFC pairing and takeover. Leave it empty to clear it.</p>
 ${accountIdError ? `<p role="alert">${escapeHtml(accountIdError)}</p>` : ''}
