@@ -43,6 +43,12 @@ final class HeldLinkHostTests: XCTestCase {
       lifeCount: lifeCount)
   }
 
+  /// Without it iOS never wakes the app for the sensor, whatever the code does.
+  func testTheBuiltAppDeclaresTheBluetoothBackgroundMode() {
+    let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
+    XCTAssertEqual(modes, ["bluetooth-central"])
+  }
+
   func testReadingsStoredDuringAnUploadAreKept() async {
     let store = LocalStore(directory: directory)
     await store.enqueue([reading(100)])

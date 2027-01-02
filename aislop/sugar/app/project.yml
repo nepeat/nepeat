@@ -31,7 +31,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.nepeat.sugar
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Save glucose readings from your server to Apple Health.
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Read glucose readings from your paired sensor.
-        INFOPLIST_KEY_UIBackgroundModes: bluetooth-central
+        # Xcode generates no UIBackgroundModes from a build setting; the file is
+        # merged into the generated Info.plist.
+        INFOPLIST_FILE: Info.plist
         INFOPLIST_KEY_NFCReaderUsageDescription: Hold the top of the iPhone near the sensor to pair it.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
