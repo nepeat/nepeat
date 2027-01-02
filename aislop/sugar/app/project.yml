@@ -16,7 +16,7 @@ targets:
   Sugar:
     platform: iOS
     type: application
-    sources: [Sources]
+    sources: [Sources, Assets.xcassets]
     dependencies:
       - package: ProtocolKit
         product: ProtocolKit
@@ -30,6 +30,7 @@ targets:
         INFOPLIST_KEY_UIBackgroundModes: bluetooth-central
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: Sugar.entitlements
         MARKETING_VERSION: 1.0
         CURRENT_PROJECT_VERSION: 1
