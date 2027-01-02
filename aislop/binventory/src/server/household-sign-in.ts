@@ -89,6 +89,10 @@ export const fetchFor = (household: number, settings: SignInSettings) =>
 export const passTest = async (db: Queries, { household, revision }: HouseholdProvider) =>
   (await db.first('UPDATE household_sign_in SET tested_revision = ? WHERE household_id = ? AND revision = ? RETURNING household_id', revision, household, revision)) !== undefined;
 
+/** Holds its row, so that turning it off waits for the end of the transaction. */
+export const stillOpen = async (db: Queries, { household, revision }: HouseholdProvider) =>
+  (await db.first('UPDATE household_sign_in SET revision = revision WHERE household_id = ? AND revision = ? AND enabled_at IS NOT NULL RETURNING household_id', household, revision)) !== undefined;
+
 /** People copy the address of the settings document, or leave out the slash at the end that Authentik has. */
 async function findIssuer(typed: string, fetch: oidc.CustomFetch, clientId: string): Promise<string> {
   const wrong = () => fail(400, 'No sign-in service answered at this issuer.');
