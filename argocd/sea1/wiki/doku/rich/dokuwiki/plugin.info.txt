@@ -1,0 +1,6 @@
+base   rich
+author nepeat
+date   2027-01-01
+name   Rich formatting
+desc   Local diagrams, display math, charts and callouts
+url    https://github.com/nepeat/nepeat/tree/master/argocd/sea1/wiki/doku/rich

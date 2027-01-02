@@ -1,0 +1,8 @@
+.dokuwiki .page-tag {
+    display: inline-block;
+    padding: .15em .7em;
+    border-radius: 1em;
+    color: #164a39;
+    background-color: #dcf4e6;
+    font-weight: bold;
+}

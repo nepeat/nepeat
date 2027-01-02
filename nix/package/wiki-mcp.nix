@@ -1,5 +1,4 @@
-# The wiki's MCP server as a command: `wiki-mcp <agent>`. The agent names are the
-# fields of secret/infra/wiki; argocd/sea1/wiki/setup.py creates them.
+# The wiki's MCP server as a command: `wiki-mcp <agent>`.
 { callPackage, writeShellApplication, python3, openbao }:
 
 let

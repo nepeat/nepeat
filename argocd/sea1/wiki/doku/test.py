@@ -1,0 +1,88 @@
+"""Exercise a disposable local PHP image, with synthetic mTLS and no cluster access."""
+
+import http.client
+import json
+import os
+import pathlib
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args], text=True).strip()
+
+
+def request(status, data=None, path="/agent", user="agent-capy", context=None):
+    ctx = context or client
+    conn = http.client.HTTPSConnection("dokuwiki", port, context=ctx, timeout=10)
+    conn.sock = ctx.wrap_socket(socket.create_connection(("127.0.0.1", port), 10), server_hostname="dokuwiki")
+    headers = {"X-Wiki-User": user, "Content-Type": "application/json"}
+    conn.request("GET" if data is None else "POST", path, None if data is None else json.dumps(data), headers)
+    response = conn.getresponse()
+    body = response.read()
+    conn.close()
+    assert response.status == status, (data, path, response.status, body[:150])
+    if status == 200 and path == "/agent":
+        return json.loads(body)
+    return body
+
+
+def exercise():
+    request(400, path="/", user="erin", context=anonymous)
+    request(403, path="/", user="")
+    request(403, {"op": "list"}, user="erin")
+    for path in ["/", "/doku.php?do=edit", "/doku.php?do=revert", "/doku.php?do=move",
+                 "/lib/exe/mediamanager.php", "/lib/exe/ajax.php", "/lib/exe/fetch.php"]:
+        request(403, {}, path=path)
+    for path in ["/lib/exe/jsonrpc.php", "/lib/exe/xmlrpc.php", "/install.php", "/agent.php", "/conf/local.php"]:
+        request(404, {}, path=path)
+    for op in ["revert", "move", "upload", "media", "rename", "rpc"]:
+        request(403, {"op": op, "id": "human"})
+    assert "human" in request(200, {"op": "list"})["pages"]
+    old = request(200, {"op": "read", "id": "human"})
+    assert not old["ai"]
+    prefix = "{{tag>ai}}\n====== Sample ======\n"
+    request(403, {"op": "edit", "id": "human", "text": prefix, "version": old["version"]})
+    request(409, {"op": "create", "id": "human", "text": prefix})
+    request(403, {"op": "delete", "id": "human", "version": old["version"]})
+    assert old == request(200, {"op": "read", "id": "human"})
+    page = {"id": "test:page"}
+    for text in ["", "No tag", "example\n" + prefix, "{{tag>aim}}\n", "<code>\n" + prefix + "</code>"]:
+        request(403, {**page, "op": "create", "text": text})
+    new = request(200, {**page, "op": "create", "text": prefix})
+    assert request(200, {**page, "op": "read"})["ai"]
+    page_html = request(200, path="/doku.php?id=test:page", user="erin")
+    assert b'<span class="page-tag">#ai</span>' in page_html and b"plugins.local.php failed" not in page_html
+    request(403, {**new, "op": "edit", "text": "No tag"})
+    edited = request(200, {**new, "op": "edit", "text": prefix + "Second draft"}, user="agent-codex")
+    request(409, {**new, "op": "delete"})
+    request(200, {**edited, "op": "delete"})
+    request(404, {**page, "op": "read"})
+    request(409, {**page, "op": "create", "text": prefix})
+    changes = docker("exec", container, "cat", "/data/meta/test/page.changes")
+    assert "agent-capy" in changes and "agent-codex" in changes
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = pathlib.Path(tmp)
+    subprocess.run(["bash", os.environ["TLS_SCRIPT"], "--local", tmp], check=True)
+    anonymous = ssl.create_default_context(cafile=str(root / "gate/ca.crt"))
+    client = ssl.create_default_context(cafile=str(root / "gate/ca.crt"))
+    client.load_cert_chain(root / "gate/tls.crt", root / "gate/tls.key")
+    container = docker("run", "-d", "--read-only", "--cap-drop", "ALL", "--user", f"{os.getuid()}:{os.getgid()}",
+                       "--tmpfs", "/tmp", "--tmpfs", f"/data:uid={os.getuid()}", "-v", f"{tmp}/php:/tls:ro",
+                       "-p", "127.0.0.1::8443", "dokuwiki:local")
+    try:
+        port = int(docker("port", container, "8443").split(":")[-1])
+        for _ in range(50):
+            if docker("exec", container, "sh", "-c", "test -S /tmp/wiki.sock && echo ready || true"):
+                break
+            time.sleep(0.2)
+        docker("exec", container, "sh", "-c", "echo 'Example only {{tag>ai}}' > /data/pages/human.txt")
+        exercise()
+        print("PASS mTLS, role separation, page rules, conflict, history and denied paths")
+    finally:
+        docker("rm", "-f", container)
