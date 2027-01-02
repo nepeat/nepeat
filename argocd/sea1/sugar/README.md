@@ -71,13 +71,12 @@ kustomization; the one-file megarepo change below is the way (it also fixes the 
      `invalidation_flow = default-provider-invalidation-flow`,
      `signing_key = authentik Self-signed Certificate`, scopes `openid email profile`,
      `grant_types = ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"]`.
-     The device code grant is required: the app signs in only through the device flow (there is
-     no personal access token or pasted token fallback). Authentik only offers
-     `device_authorization_endpoint` when the provider allows the device code grant; the default
-     provider in megarepo is shared with other apps, so enable it here rather than changing the
-     shared default. Sugar asks the signed-in person to confirm the named device on
-     `https://sugar.owo.me/auth/device/confirm` before issuing the device credential, and the
-     credential expires after `SUGAR_DEVICE_TOKEN_DAYS` (default 90) days. Turning the device
+     The device code grant is optional: without it the app falls back to pasting a PAT from the
+     account page. Authentik only offers `device_authorization_endpoint` when the provider allows
+     the device code grant; the default provider in megarepo is shared with other apps, so enable
+     it here rather than changing the shared default. Sugar still asks the signed-in person to
+     confirm the named device on `https://sugar.owo.me/auth/device/confirm` before minting a PAT,
+     and the PAT expires after `SUGAR_DEVICE_TOKEN_DAYS` (default 90) days. Turning the device
      flow on in this shared-brand Authentik application is tracked in NEPE-33.
    - `allowed_redirect_uris`: `https://sugar.owo.me/auth/callback` (strict).
    - `authentik_policy_binding`: owner-only first (`data.authentik_user.owner`), like inventory and
@@ -107,8 +106,8 @@ shared `k8s-read` role until step 4's deny block lands.
 | `OIDC_TRUST_EMAILS` | `1` | Authentik reports `email_verified: false`. Sugar trusts the email only to admit a new account on its first sign-in; identity is the OIDC subject. Safe only while Authentik emails are stable: the live Authentik setting lets people change their own email, so add an Authentik policy that prevents it (or bind the app to a group) — a user who can change their email could change it to an allowlisted address and be admitted |
 | `FIRST_USER` | first admin's display name | Chosen by nepeat (like binventory's) |
 | `FIRST_USER_EMAILS` | comma-separated emails; the first becomes admin | Authentik addresses allowed to sign in on first sign-in |
-| `SUGAR_TOKEN` | optional legacy household bearer token, for scripts only | `openssl rand -hex 32`; the iOS app does not use it (it signs in with the device flow). Can be left unset |
-| `SUGAR_DEVICE_TOKEN_DAYS` | optional; defaults to `90` | Lifetime in days (1–365) of the device credential issued by an app device sign-in; it always expires |
+| `SUGAR_TOKEN` | optional legacy household bearer token | `openssl rand -hex 32`; keep so the existing app configuration works, unset after the phone moves to a PAT |
+| `SUGAR_DEVICE_TOKEN_DAYS` | optional; defaults to `90` | Lifetime in days (1–365) of the PAT minted by an app device sign-in; the token always expires |
 
 With a `bao` (or `vault`) login that can write the path, write the non-secret values first
 (this also creates the path, which `kv patch` needs), then patch each secret in from a pipe so
@@ -275,7 +274,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://sugar.owo.me/sensors         #
 curl -sS -o /dev/null -w '%{http_code}\n' https://sugar.owo.me/auth/login      # 302 to Authentik
 ```
 
-Then sign in as the first admin, sign the app in with the device flow (or use `SUGAR_TOKEN` in a
-script), and check that a reading posted with that credential appears in VictoriaMetrics as
+Then sign in as the first admin, create a personal access token on the account page, and check
+that a reading posted with it appears in VictoriaMetrics as
 `sugar_glucose_mgdl{user="household",sensor="...",kind="realtime"}` (the first admin's user id is
 `household`).

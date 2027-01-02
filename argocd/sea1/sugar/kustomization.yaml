@@ -21,4 +21,4 @@ configMapGenerator:
       - backup.sh
 images:
   - name: ghcr.io/nepeat/nepeat/sugar-server
-    newTag: sha-fe9f827@sha256:9e05d2295892798538bda64b3448b46ccaea645321ae213706bc7008baf2bab8
+    newTag: sha-0b32824@sha256:a189e90bbc42a4b301040e776da6f4417085d94edbf40601c64a9528c880b1e6
