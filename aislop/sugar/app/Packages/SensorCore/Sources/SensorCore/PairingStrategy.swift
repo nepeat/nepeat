@@ -35,7 +35,19 @@ public enum PairingStrategyError: Error, Equatable, LocalizedError {
 /// Short reconnect only: 0x11 -> Challenge -> Phase 5 with stored kAuth and
 /// blePin -> Phase 6. It never calls the full certificate/ephemeral handshake.
 public struct CachedReconnectStrategy: PairingStrategy {
-  public init() {}
+  /// Test seam: pinned R2 for deterministic scripted transports. Production
+  /// uses fresh randomness on every handshake.
+  private let testR2: Data?
+
+  public init() {
+    self.testR2 = nil
+  }
+
+  /// Test-only: pin R2 so a scripted sensor can seal Phase 6 with the R2 the
+  /// phone sends.
+  init(r2: Data) {
+    self.testR2 = r2
+  }
 
   public func handshake(
     transport: any PairingTransport,
@@ -44,6 +56,14 @@ public struct CachedReconnectStrategy: PairingStrategy {
   ) async throws -> CachedReconnectHandshakeResult {
     let flow = try PairingFlow(
       transport: transport, sensorCertSigningKeys: Patch3PatchSigningKey.known)
+    if let testR2 {
+      return try await flow.runCachedReconnectHandshake(
+        tail4: credentials.blePin,
+        phase5RawKey: credentials.kAuth,
+        r2Provider: { testR2 },
+        commandTimeout: commandTimeout
+      )
+    }
     return try await flow.runCachedReconnectHandshake(
       tail4: credentials.blePin,
       phase5RawKey: credentials.kAuth,

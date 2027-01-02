@@ -50,7 +50,7 @@ final class PairingStrategyTests: XCTestCase {
     let transport = StrategyScriptedTransport(
       commandResponses: [Data([0x08]), Data([0x08])],
       challengeNotifies: [sensorR1 + challengeNonce, ct + tag + phase6Nonce])
-    let strategy = CachedReconnectStrategy()
+    let strategy = CachedReconnectStrategy(r2: phoneR2)
     let result = try await strategy.handshake(
       transport: transport, credentials: try credentials(), commandTimeout: 2)
     let commands = await transport.commands
