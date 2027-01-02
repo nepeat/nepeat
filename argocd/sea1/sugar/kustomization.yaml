@@ -5,6 +5,9 @@ resources:
   - service.yaml
   - ingress.yaml
   - pvc.yaml
+  - obc.yaml
+  - backup.yaml
+  - backup-networkpolicy.yaml
   - secret.yaml
   - networkpolicy.yaml
   - authentik-proxy.yaml
@@ -13,6 +16,9 @@ configMapGenerator:
   - name: sugar-authentik-proxy
     files:
       - nginx.conf=authentik-proxy.conf
+  - name: sugar-backup-tools
+    files:
+      - backup.sh
 images:
   - name: ghcr.io/nepeat/nepeat/sugar-server
     newTag: sha-0d1ae2a@sha256:7e7e09077b92ff1a507476c43b8712f73de3091e0ad12e5d2e6a5bd209ec5ef8

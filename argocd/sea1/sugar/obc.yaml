@@ -1,0 +1,13 @@
+# Sugar's own Ceph bucket for database snapshots (backup.yaml). Prune=false/Delete=false
+# keeps the bucket if this folder is ever removed, like the PVC. The claim provisions the
+# bucket and its credentials: a `sugar-bucket` ConfigMap (BUCKET_*) and Secret (AWS_*) that
+# the backup job reads. No Vault path or megarepo change is needed.
+apiVersion: objectbucket.io/v1alpha1
+kind: ObjectBucketClaim
+metadata:
+  name: sugar-bucket
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  bucketName: sugar
+  storageClassName: ceph-bucket

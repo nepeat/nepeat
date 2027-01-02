@@ -1,0 +1,32 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sugar-backup
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app: sugar-backup
+  ingressDeny:
+    - fromEntities: [all]
+  egress:
+    # DNS for the RGW endpoint. The OBC resolves to the in-cluster Ceph RGW service, so
+    # any name may be looked up but only that service's addresses are reachable.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    # Ceph RGW (the OBC's BUCKET_HOST service). See papers/backup-networkpolicy.yaml.
+    - toEntities: [host, remote-node, kube-apiserver]
+      toPorts:
+        - ports:
+            - port: "7480"
+              protocol: TCP
