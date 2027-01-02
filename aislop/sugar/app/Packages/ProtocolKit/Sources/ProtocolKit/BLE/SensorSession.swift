@@ -542,7 +542,7 @@ public final class SensorSession: NSObject, @unchecked Sendable {
     /// `.didDisconnect` from the scanner; otherwise pending
     /// writes/reads/notify-toggle awaiters can leak.
     public func handleDisconnect(error: Error?) {
-        let msg = error?.localizedDescription
+        let msg = error.map(attErrorDescription)
         queue.async {
             for (_, conts) in self.pendingWrites {
                 for c in conts {

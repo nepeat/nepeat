@@ -56,6 +56,8 @@ enum HealthAccess {
     let demo = false
   #endif
   var tab = Int(ProcessInfo.processInfo.environment["SUGAR_TAB"] ?? "") ?? 0
+  /// Set to open the pairing sheet of the Sensors tab from another tab.
+  var pairingRequested = false
   var sensors: [Sensor] = []
   var selected = "" {
     didSet {

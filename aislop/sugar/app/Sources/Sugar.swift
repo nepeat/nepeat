@@ -121,7 +121,10 @@ struct Dashboard: View {
             }.panel()
           }
           if runner.showsReader(model: model) {
-            SyncStatusBar(runner: runner)
+            SyncStatusBar(runner: runner) {
+              model.pairingRequested = true
+              model.tab = 1
+            }
           }
           if model.summary != nil || model.latest != nil {
             if wide {

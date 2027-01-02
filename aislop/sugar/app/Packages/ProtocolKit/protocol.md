@@ -287,6 +287,13 @@ rejected before Phase 6, integrations should fall back to the full command-gated
 authorization sequence above. The cached path reuses the `kAuth` saved from the
 pairing that established it.
 
+The sensor sends the challenge whatever key the phone holds, and it has no
+negative answer: a wrong key or PIN shows only as a dropped link after Phase 5.
+Every `authenticationInterrupted` error carries the step it stopped at and
+whether the link was lost, so a refusal can be told from a drop before the
+challenge. Sugar does not fall back to the full sequence by itself. It stops
+after three refusals in a row and asks for a new pairing.
+
 ### Phase 5 Phone Challenge
 
 The sensor emits a 23-byte authorization challenge:

@@ -81,6 +81,12 @@ struct Sensors: View {
           if let pairingSession { PairSheet(model: model, session: pairingSession) }
         }
         .task { ensureSession() }
+        .onChange(of: model.pairingRequested, initial: true) {
+          guard model.pairingRequested else { return }
+          model.pairingRequested = false
+          ensureSession()
+          pairing = true
+        }
         .confirmationDialog(
           "Mark this sensor ended on the server?",
           isPresented: Binding(
