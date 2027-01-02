@@ -75,7 +75,7 @@ struct Trend: Equatable {
 /// What the dashboard headline shows. An old reading must not look like a
 /// healthy current number: it greys out from 6 minutes, drops the trend after
 /// 10 minutes, and becomes an em dash with the last value from 15 minutes.
-/// Warmup, ended and expired sensors show their state where the number is.
+/// Warmup and ended sensors show their state where the number is.
 struct ReadingDisplay: Equatable {
   enum Kind: Equatable { case current, aging, old, status }
 
@@ -112,9 +112,8 @@ struct ReadingDisplay: Equatable {
     sensor: Sensor?, latest: Reading?, now: Int, range: TargetRange, trend: Trend?
   ) -> ReadingDisplay? {
     guard let sensor else { return nil }
-    let phase = sensor.phase(at: now)
-    guard case .active = phase else {
-      return status(phase)
+    guard sensor.isReading(at: now) else {
+      return status(sensor.phase(at: now))
     }
     guard let latest else {
       return ReadingDisplay(
@@ -135,15 +134,11 @@ struct ReadingDisplay: Equatable {
       return ReadingDisplay(
         kind: .status, headline: "Warming up", level: .normal, trend: nil, slot: nil,
         detail: detail, age: nil, caption: nil, accessibility: "Warming up, \(detail)")
-    case .expired:
-      return ReadingDisplay(
-        kind: .status, headline: "Wear complete", level: .normal, trend: nil, slot: nil,
-        detail: nil, age: nil, caption: nil, accessibility: "Wear complete")
     case .ended:
       return ReadingDisplay(
         kind: .status, headline: "Sensor ended", level: .normal, trend: nil, slot: nil,
         detail: nil, age: nil, caption: nil, accessibility: "Sensor ended")
-    case .active:
+    case .active, .overtime:
       return ReadingDisplay(
         kind: .status, headline: "No reading yet", level: .normal, trend: nil, slot: nil,
         detail: nil, age: nil, caption: nil, accessibility: "No reading yet")

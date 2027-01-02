@@ -234,7 +234,11 @@ struct SyncStatusBar: View {
         }
       }
       if let remaining = runner.snapshot.telemetry.remainingWearMinutes {
-        Text("Sensor reports \(remaining / 1440)d \(remaining % 1440 / 60)h remaining")
+        Text(
+          remaining > 0
+            ? "Sensor reports \(remaining / 1440)d \(remaining % 1440 / 60)h remaining"
+            : "Past wear time"
+        )
           .font(.caption).foregroundStyle(Color.quiet)
       }
     }
