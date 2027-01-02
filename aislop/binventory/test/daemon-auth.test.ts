@@ -33,7 +33,7 @@ function routes(db: Database) {
   });
   const admin = new Hono<AppEnv>();
   admin.use('*', (c, next) => {
-    c.set('session', { userId: 1, userName: 'Demo', loginId: 1, id: 'demo', signedInAt: Date.now() });
+    c.set('session', { userId: 1, userName: 'Demo', loginId: 1, issuer: 'https://idp.example.com', id: 'demo', signedInAt: Date.now() });
     return next();
   });
   return new Hono().route('/api/daemon', daemon).route('/api/print/daemons', admin.route('/', daemonAdmin(db)));

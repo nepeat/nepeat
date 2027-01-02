@@ -81,14 +81,22 @@ export const PAGE = crypto.randomUUID();
 
 let isLeaving = false;
 
-/** Does what ends this session, then opens /. A list that is refused in the meantime must not reload this page instead. */
-export async function leaveAfter(work: () => Promise<void>): Promise<void> {
+/**
+ * Does what ends this session, then opens /. A list that is refused in the meantime must not reload this page instead.
+ * When the server asks for a fresh sign-in first, nothing has ended, and that is opened.
+ */
+export async function leaveAfter(work: () => Promise<{ location: string } | void>): Promise<void> {
   isLeaving = true;
+  let first: { location: string } | void;
   try {
-    await work();
+    first = await work();
   } catch (error) {
     isLeaving = false;
     throw error;
+  }
+  if (first) {
+    isLeaving = false;
+    return location.assign(first.location);
   }
   endDrafts();
   location.assign('/');
@@ -230,7 +238,8 @@ export const api = {
   removePerson: (id: number) => call<void>('DELETE', `/api/household/people/${id}`, undefined, undefined, { requestId: crypto.randomUUID() }),
   invalidCodes: (before: string) => get<InvalidCodes>(`${service()}/invalid-codes${before ? `?before=${encodeURIComponent(before)}` : ''}`),
   addLogin: (provider: string) => send<{ location: string }>('POST', '/auth/add-login', { provider }),
-  removeLogin: (id: number) => call<void>('DELETE', `/api/logins/${id}`),
+  /** Nothing, or where to sign in again first. */
+  removeLogin: (id: number) => call<{ location: string } | undefined>('DELETE', `/api/logins/${id}`),
   overview: () => get<Overview>('/api/overview'),
   /** The same with only the next places to count, because all of them are a lot. */
   home: () => get<Overview>('/api/overview?home'),

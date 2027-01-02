@@ -6,7 +6,7 @@ export const SECOND = 'demo.second@example.com';
 export const STRANGER = 'stranger@example.com';
 export const PAGE = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
 
-export async function openBrowser(running: TestApp, providers: Provider[] = [MAIN], allowNewHouseholds = false) {
+export async function openBrowser(running: TestApp, providers: Provider[] = [MAIN], allowNewHouseholds = false, userinfo = false) {
   const idps = await Promise.all(
     providers.map(async (provider) => ({
       provider,
@@ -16,6 +16,7 @@ export async function openBrowser(running: TestApp, providers: Provider[] = [MAI
         clientSecret: provider.clientSecret,
         redirectUri: SETTINGS.publicUrl + provider.callback,
         accounts: [EMAIL, SECOND, STRANGER].map((email) => ({ email, verified: true })),
+        userinfo,
       })),
     })),
   );

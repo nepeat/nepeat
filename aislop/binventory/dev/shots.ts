@@ -63,7 +63,7 @@ Both sides use the current server. A list's data({ call, find }) can supply path
       build({ logLevel: 'error', build: { outDir: site } }),
       build({ configFile: 'vite.splash.config.ts', logLevel: 'error', build: { outDir: splash } }),
     ]);
-    const app = await startLocal({ env: { DATA_DIR: files }, files, site, splash, signedIn: true, thinking: 0 });
+    const app = await startLocal({ env: { DATA_DIR: files }, files, site, splash, signedIn: true, secondSignIn: true, thinking: 0 });
     try {
       const call = async (method: string, path: string, body?: unknown) => {
         const headers = { 'x-requested-with': 'XMLHttpRequest', ...(body instanceof FormData
