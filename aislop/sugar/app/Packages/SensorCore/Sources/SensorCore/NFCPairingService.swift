@@ -147,8 +147,13 @@ public enum NFCPairingPlanner {
   }
 
   /// Gate run on the `0xA1` patch info before any `0xA0`/`0xA8` write.
-  public static func validate(patchInfo: Patch3NFCPatchInfo, mode: NFCActivationMode) throws {
+  public static func validate(
+    patchInfo: Patch3NFCPatchInfo, mode: NFCActivationMode, expectedSerial: String? = nil
+  ) throws {
     guard patchInfo.family == .sensor else { throw NFCActivationError.unsupportedFamily }
+    if let expectedSerial, patchInfo.serialNumber != expectedSerial {
+      throw NFCActivationError.scanFailed("Scan the sensor you selected.")
+    }
     switch mode {
     case .freshActivation:
       guard patchInfo.recommendedCommandCode == .activate else {
@@ -180,7 +185,9 @@ public final class NFCPairingService: @unchecked Sendable {
 
   /// Run a scan. On non-iOS platforms this throws
   /// `NFCActivationError.nfcUnsupported`.
-  public func run(mode: NFCActivationMode, accountID: String) async throws -> PairedSensor {
+  public func run(
+    mode: NFCActivationMode, accountID: String, expectedSerial: String? = nil
+  ) async throws -> PairedSensor {
     let receiverID = try NFCPairingPlanner.receiverID(accountID: accountID)
     #if os(iOS) && canImport(CoreNFC)
       if #available(iOS 17.0, *) {
@@ -194,7 +201,8 @@ public final class NFCPairingService: @unchecked Sendable {
           scanMode = .readPatchInfo
         }
         let reader = Patch3NFCActivationReader(patchInfoValidator: { info in
-          try NFCPairingPlanner.validate(patchInfo: info, mode: mode)
+          try NFCPairingPlanner.validate(
+            patchInfo: info, mode: mode, expectedSerial: expectedSerial)
         })
         let result: Patch3NFCScanResult
         do {

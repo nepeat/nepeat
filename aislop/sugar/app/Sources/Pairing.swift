@@ -4,6 +4,54 @@ import ProtocolKit
 import SensorCore
 import SwiftUI
 
+struct PairingIntent: Equatable {
+  enum Action { case start, takeover, repair }
+  let action: Action
+  let serial: String?
+  let target: String?
+
+  static let start = Self(action: .start, serial: nil, target: nil)
+  static let takeover = Self(action: .takeover, serial: nil, target: nil)
+
+  static func forCard(_ sensor: Sensor, link: SensorLink?) -> Self {
+    let paired =
+      link?.peripheralUUID != nil && sensor.kAuth?.isEmpty == false
+      && sensor.blePin?.isEmpty == false
+    return Self(action: paired ? .repair : .takeover, serial: sensor.serial, target: sensor.title)
+  }
+
+  var confirmsTakeover: Bool { action == .takeover }
+  var mode: NFCActivationMode { action == .start ? .freshActivation : .takeover }
+
+  var title: String {
+    switch action {
+    case .start: "Start new sensor"
+    case .takeover: "Take over running sensor"
+    case .repair: "Pair again"
+    }
+  }
+
+  var heading: String {
+    guard let target else { return title }
+    return confirmsTakeover ? "Take over \(target)" : "Pair \(target) again"
+  }
+}
+
+struct PairingAttempt: Identifiable {
+  let id = UUID()
+  let intent: PairingIntent
+  let session: PairingSession
+  let address: String
+  let user: String?
+
+  @MainActor func matches(_ request: PairingIntent, address: String, user: String?) -> Bool {
+    guard self.address.isEmpty || self.address == address, self.user == nil || self.user == user
+    else { return false }
+    if let serial = request.serial { return session.scannedSerial == serial }
+    return intent.serial == nil && intent.action == request.action
+  }
+}
+
 /// Drives one NFC pairing (fresh activation or takeover) step by step and
 /// keeps what each step produced, so a failed later step is retried without
 /// repeating the earlier ones. That matters most for a takeover: the NFC scan
@@ -11,17 +59,8 @@ import SwiftUI
 /// again. The session outlives the sheet, so closing it does not lose a PIN
 /// that has not been used yet.
 @MainActor @Observable final class PairingSession {
-  enum Step: Int, CaseIterable, Identifiable {
+  enum Step: CaseIterable {
     case nfc, bluetooth, save, resync
-    var id: Int { rawValue }
-    var title: String {
-      switch self {
-      case .nfc: "NFC scan"
-      case .bluetooth: "Bluetooth handshake"
-      case .save: "Save to server"
-      case .resync: "Full history resync"
-      }
-    }
   }
 
   enum StepState: Equatable {
@@ -32,7 +71,7 @@ import SwiftUI
   }
 
   struct Dependencies {
-    var nfc: (NFCActivationMode, String) async throws -> PairedSensor
+    var nfc: (NFCActivationMode, String, String?) async throws -> PairedSensor
     var bluetooth:
       (PairedSensor, String, @escaping @Sendable (BLEPairingProgress) -> Void) async throws
         -> BLEPairingResult
@@ -49,6 +88,7 @@ import SwiftUI
   private(set) var failure: String?
   private(set) var mode: NFCActivationMode?
   private var accountID = ""
+  private var expectedSerial: String?
   private var paired: PairedSensor?
   private var bluetooth: BLEPairingResult?
   private var saved: Sensor?
@@ -59,15 +99,22 @@ import SwiftUI
   }
 
   func state(_ step: Step) -> StepState { states[step] ?? .pending }
-  var started: Bool { mode != nil }
+  var scannedSerial: String? { paired?.serial }
+  var currentProgress: String {
+    for step in Step.allCases {
+      if case .active(let detail) = state(step) { return detail }
+    }
+    return "Preparing to pair…"
+  }
   /// The NFC result is in hand: the remaining steps need no new scan.
   var canResumeWithoutNFC: Bool { paired != nil && !running && !succeeded }
 
-  func start(mode: NFCActivationMode, accountID: String) async {
+  func start(mode: NFCActivationMode, accountID: String, expectedSerial: String? = nil) async {
     guard !running else { return }
     reset()
     self.mode = mode
     self.accountID = accountID
+    self.expectedSerial = expectedSerial
     await resume()
   }
 
@@ -95,14 +142,15 @@ import SwiftUI
         sensor = paired
       } else {
         states[.nfc] = .active("Hold the top of the iPhone on the sensor.")
-        let result = try await dependencies.nfc(mode, accountID)
+        let result = try await dependencies.nfc(mode, accountID, expectedSerial)
         guard result.hasActivationCredentials else {
           throw Problem("The NFC read finished without an activation response.")
         }
         paired = result
         sensor = result
         states[.nfc] = .done(
-          mode == .takeover ? "Sensor switched to this app, new PIN received." : "Sensor activated.")
+          mode == .takeover ? "Sensor switched to this app, new PIN received." : "Sensor activated."
+        )
       }
 
       current = .bluetooth
@@ -206,8 +254,9 @@ extension PairingSession.Dependencies {
   /// Production wiring: CoreNFC scan, BLE full handshake, server enrollment.
   @MainActor static func live(model: Model, runner: SensorRunner) -> Self {
     Self(
-      nfc: { mode, accountID in
-        try await NFCPairingService().run(mode: mode, accountID: accountID)
+      nfc: { mode, accountID, expectedSerial in
+        try await NFCPairingService().run(
+          mode: mode, accountID: accountID, expectedSerial: expectedSerial)
       },
       bluetooth: { paired, accountID, onProgress in
         try await BLEPairingRunner(log: runner.log).pair(

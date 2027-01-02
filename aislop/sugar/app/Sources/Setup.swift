@@ -5,99 +5,130 @@ struct Sensors: View {
   @Bindable var model: Model
   var runner: SensorRunner
   @State private var adding = ProcessInfo.processInfo.environment["SUGAR_ADD"] != nil
-  @State private var pairing = ProcessInfo.processInfo.environment["SUGAR_PAIR_PREVIEW"] != nil
-  @State private var pairingSession: PairingSession?
-  @State private var ending: Sensor?
+  @State private var pairing: PairingAttempt?
+  @State private var pending: [PairingAttempt] = []
+  @Environment(\.dynamicTypeSize) private var size
+
   var body: some View {
-    NavigationStack {
-      GeometryReader { geometry in
-        let wide = geometry.size.width >= Layout.wideThreshold
-        ScrollView {
-          VStack(spacing: 14) {
-            if model.demo {
-              Text("Demo sensors • Sample data only").font(.subheadline).foregroundStyle(Color.quiet)
-            }
-            if let error = model.error {
-              HStack(spacing: 16) {
-                Text(error)
-                Spacer(minLength: 0)
-                Button("Try again") { Task { await model.refresh() } }.bold()
-                  .frame(minHeight: 44)
-              }.panel()
-            }
-            if wide {
-              HStack(alignment: .top, spacing: 16) {
-                VStack(spacing: 14) {
-                  if model.sensors.isEmpty { emptyList }
-                  ForEach(model.sensors) { sensor in
-                    sensorCard(sensor, showsFacts: false)
-                  }
-                }.frame(width: Layout.sensorWidth, alignment: .top)
-                VStack(spacing: 14) {
-                  if let sensor = model.sensor {
-                    VStack(alignment: .leading, spacing: 16) {
-                      Text(sensor.title).font(.title2.bold())
-                      sensorFacts(sensor)
-                    }.panel()
-                  }
-                  sensorActions(titled: false)
-                  if runner.showsReader(model: model) {
-                    DiagnosticsPanel(runner: runner)
-                  }
-                }.frame(maxWidth: .infinity, alignment: .top)
-              }
-            } else {
-              if model.sensors.isEmpty { emptyList }
-              ForEach(model.sensors) { sensor in
-                sensorCard(sensor, showsFacts: true)
-              }
-              sensorActions(titled: true)
-              if runner.showsReader(model: model) {
-                DiagnosticsPanel(runner: runner)
-              }
-            }
-          }.padding()
-        }.background(Color.ground).navigationTitle("Sensor").refreshable { await model.refresh() }
-      }
-        .toolbar {
-          Menu {
-            Button {
-              adding = true
-            } label: {
-              Label("Add sensor (manual)", systemImage: "square.and.pencil")
-            }
-            Button {
-              ensureSession()
-              pairing = true
-            } label: {
-              Label("Pair a sensor (NFC)", systemImage: "wave.3.right")
-            }
-          } label: {
-            Label("Add sensor", systemImage: "plus")
+    GeometryReader { geometry in
+      let wide = geometry.size.width >= Layout.wideThreshold && !size.isAccessibilitySize
+      ScrollView {
+        VStack(spacing: 14) {
+          header
+          if model.demo {
+            Text("Demo sensors • Sample data only").font(.subheadline).foregroundStyle(
+              Color.quiet)
           }
-        }
+          if let error = model.error {
+            HStack(spacing: 16) {
+              Text(error)
+              Spacer(minLength: 0)
+              Button {
+                Task { await model.refresh() }
+              } label: {
+                Text("Try again").bold().frame(minHeight: 44)
+              }
+            }.panel()
+          }
+          if model.sensors.isEmpty {
+            emptyList
+          } else if wide {
+            HStack(alignment: .top, spacing: 16) {
+              cards(showsFacts: false).frame(width: Layout.sensorWidth)
+              VStack(spacing: 14) {
+                if let sensor = model.sensor {
+                  VStack(alignment: .leading, spacing: 16) {
+                    Text(sensor.title).font(.title2.bold())
+                    SensorFacts(sensor: sensor, now: model.now)
+                  }.panel()
+                }
+                diagnostics
+              }.frame(maxWidth: .infinity, alignment: .top)
+            }
+          } else {
+            cards(showsFacts: true)
+            diagnostics
+          }
+        }.padding()
+      }.background(Color.ground).refreshable { await model.refresh() }
         .sheet(isPresented: $adding) { AddSensor(model: model) }
-        .sheet(isPresented: $pairing) {
-          if let pairingSession { PairSheet(model: model, session: pairingSession) }
+        .sheet(item: $pairing) { flow in
+          PairSheet(model: model, intent: flow.intent, session: flow.session)
+            .onDisappear {
+              guard let serial = flow.session.scannedSerial else { return }
+              pending.removeAll { $0.session.scannedSerial == serial }
+              if flow.session.canResumeWithoutNFC { pending.append(flow) }
+            }
         }
-        .task { ensureSession() }
         .onChange(of: model.pairingRequested, initial: true) {
           guard model.pairingRequested else { return }
           model.pairingRequested = false
-          ensureSession()
-          pairing = true
+          guard let sensor = model.sensor, sensor.state == "active" else { return }
+          open(PairingIntent(action: .repair, serial: sensor.serial, target: sensor.title))
         }
-        .confirmationDialog(
-          "Mark this sensor ended on the server?",
-          isPresented: Binding(
-            get: { ending != nil }, set: { if !$0 { ending = nil } }), presenting: ending
-        ) { sensor in
-          Button("End \(sensor.title)", role: .destructive) {
-            Task { await model.markEnded(sensor) }
+        #if targetEnvironment(simulator)
+          .task {
+            if let preview = ProcessInfo.processInfo.environment["SUGAR_PAIR_PREVIEW"] {
+              open(.takeover)
+              pairing?.session.loadPreview(preview)
+            }
           }
-        } message: { _ in
-          Text("Existing readings are kept. This does not stop the physical sensor.")
+        #endif
+    }
+  }
+
+  private var header: some View {
+    HStack(spacing: 12) {
+      Text("Sensors").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 0)
+      Menu {
+        Button {
+          open(.start)
+        } label: {
+          Label("Start new sensor", systemImage: "wave.3.right")
         }
+        Button(role: .destructive) {
+          open(.takeover)
+        } label: {
+          Label("Take over running sensor", systemImage: "arrow.triangle.2.circlepath")
+        }
+        Divider()
+        Button {
+          adding = true
+        } label: {
+          Label("Enter details by hand", systemImage: "keyboard")
+        }
+      } label: {
+        Image(systemName: "plus").font(.title3.weight(.medium))
+          .frame(width: 44, height: 44).background(Color.surface, in: Circle())
+          .contentShape(Rectangle())
+      }.accessibilityLabel("Add sensor")
+    }
+  }
+
+  private func open(_ intent: PairingIntent) {
+    let address = model.server?.address ?? model.serverAddress
+    let user = model.user?.id
+    let session: PairingSession
+    if let index = pending.lastIndex(where: { $0.matches(intent, address: address, user: user) }) {
+      session = pending.remove(at: index).session
+    } else {
+      session = PairingSession(dependencies: .live(model: model, runner: runner))
+    }
+    pairing = PairingAttempt(intent: intent, session: session, address: address, user: user)
+  }
+
+  @ViewBuilder private var diagnostics: some View {
+    if runner.showsReader(model: model) {
+      DiagnosticsPanel(runner: runner)
+    }
+  }
+
+  private func cards(showsFacts: Bool) -> some View {
+    VStack(spacing: 14) {
+      ForEach(model.sensors) { sensor in
+        SensorCard(model: model, sensor: sensor, showsFacts: showsFacts, pair: open)
+      }
     }
   }
 
@@ -105,81 +136,135 @@ struct Sensors: View {
     VStack(alignment: .leading, spacing: 6) {
       Text(model.signedOut ? "Signed out" : "No sensors").font(.headline)
       if model.signedOut {
-        Button("Sign in") { model.tab = 2 }.bold().frame(minHeight: 44)
+        Button {
+          model.tab = 2
+        } label: {
+          Text("Sign in").bold().frame(minHeight: 44)
+        }
       } else {
         Text("Tap + to add one.").font(.subheadline).foregroundStyle(Color.quiet)
+          .accessibilityLabel("Use Add sensor to add one.")
+      }
+    }.panel()
+  }
+}
+
+private struct SensorCard: View {
+  let model: Model
+  let sensor: Sensor
+  let showsFacts: Bool
+  let pair: (PairingIntent) -> Void
+  @Environment(\.dynamicTypeSize) private var size
+  @State private var ending = false
+  @State private var reminder: String?
+  private var selected: Bool { model.selected == sensor.id }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      HStack(spacing: 8) {
+        Button {
+          guard !selected else { return }
+          model.selected = sensor.id
+          model.reset()
+        } label: {
+          HStack(spacing: 12) {
+            if !size.isAccessibilitySize {
+              Image(systemName: "sensor.fill").font(.title2)
+                .foregroundStyle(.black).frame(width: 44, height: 44)
+                .background(Color.gold, in: Circle()).dynamicTypeSize(.large)
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+              Text(sensor.title).font(.headline)
+              if sensor.title != sensor.serial {
+                Text(sensor.serial).font(.subheadline.monospaced()).foregroundStyle(Color.quiet)
+              }
+            }
+            Spacer(minLength: 0)
+            if selected {
+              Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.leaf)
+                .accessibilityHidden(true)
+            }
+          }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+        if !model.demo, sensor.state == "active" {
+          menu
+        }
+      }
+      if showsFacts {
+        Divider()
+        SensorFacts(sensor: sensor, now: model.now)
+      }
+      if let reminder {
+        Text(reminder).font(.footnote).foregroundStyle(Color.quiet)
+          .task(id: reminder) {
+            AccessibilityNotification.Announcement(reminder).post()
+            try? await Task.sleep(for: .seconds(3.5))
+            if !Task.isCancelled { self.reminder = nil }
+          }
       }
     }.panel()
   }
 
-  private func sensorCard(_ sensor: Sensor, showsFacts: Bool) -> some View {
-    Button {
-      guard model.selected != sensor.id else { return }
-      model.selected = sensor.id
-      model.reset()
+  private var menu: some View {
+    Menu {
+      if sensor.endDate > Date() {
+        let intent = PairingIntent.forCard(sensor, link: SensorLinkStore.load(sensor.serial))
+        Button(role: intent.confirmsTakeover ? .destructive : nil) {
+          pair(intent)
+        } label: {
+          Label(intent.title, systemImage: "arrow.triangle.2.circlepath")
+        }
+        Button {
+          Task { reminder = await model.scheduleReminder(for: sensor) }
+        } label: {
+          Label("Remind me at end", systemImage: "bell")
+        }
+        Divider()
+      }
+      Button(role: .destructive) {
+        ending = true
+      } label: {
+        Label("End sensor", systemImage: "stop.circle")
+      }.disabled(model.ending)
     } label: {
-      VStack(alignment: .leading, spacing: 16) {
-        HStack(spacing: 12) {
-          Image(systemName: "sensor.fill").font(.title2)
-            .foregroundStyle(.black).frame(width: 44, height: 44)
-            .background(Color.gold, in: Circle())
-            .dynamicTypeSize(.large)
-          VStack(alignment: .leading, spacing: 3) {
-            Text(sensor.title).font(.headline)
-            Text(sensor.serial).font(.subheadline.monospaced()).foregroundStyle(Color.quiet)
-          }
-          Spacer()
-          if model.selected == sensor.id {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.leaf)
-          }
-        }
-        if showsFacts {
-          Divider()
-          sensorFacts(sensor)
-        }
-      }.panel()
-    }.buttonStyle(.plain)
-      .accessibilityAddTraits(model.selected == sensor.id ? .isSelected : [])
+      Image(systemName: "ellipsis").font(.headline)
+        .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+    .accessibilityLabel("Actions for \(sensor.title)")
+    .confirmationDialog(
+      "End \(sensor.title)?", isPresented: $ending, titleVisibility: .visible
+    ) {
+      Button("End sensor", role: .destructive) { Task { await model.markEnded(sensor) } }
+    } message: {
+      Text("Readings are kept. The sensor itself keeps running.")
+    }
   }
+}
 
-  private func sensorFacts(_ sensor: Sensor) -> some View {
+private struct SensorFacts: View {
+  let sensor: Sensor
+  let now: Int
+  @Environment(\.dynamicTypeSize) private var size
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Text(sensor.phase(at: model.now).title).bold().foregroundStyle(
+      let layout =
+        size.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout())
+      layout {
+        Text(sensor.phase(at: now).title).bold().foregroundStyle(
           sensor.state == "active" ? Color.leaf : Color.quiet)
-        Spacer()
+        if !size.isAccessibilitySize { Spacer() }
         Text("Started \(FriendlyDate.day(sensor.activationTime))")
       }.font(.subheadline)
       if sensor.state == "active", sensor.endDate > Date() {
         Text("Ends \(FriendlyDate.day(sensor.endDate))").font(.footnote)
       }
       if let last = sensor.lastReadingAt {
-        Text("Last reading \(FriendlyDate.ago(last, now: model.now).lowercased())").font(.footnote)
+        Text("Last reading \(FriendlyDate.ago(last, now: now).lowercased())").font(.footnote)
       }
     }.foregroundStyle(Color.quiet)
-  }
-
-  /// Reminder and end actions for the selected sensor.
-  @ViewBuilder private func sensorActions(titled: Bool) -> some View {
-    if let sensor = model.sensor, !model.demo, sensor.state == "active" {
-      VStack(alignment: .leading, spacing: 14) {
-        if titled { Text(sensor.title).font(.headline) }
-        if sensor.endDate > Date() {
-          Button("Remind me at estimated end") {
-            Task { await model.scheduleReminder(for: sensor) }
-          }.frame(minHeight: 44)
-        }
-        if let status = model.reminderStatus {
-          Text(status).font(.footnote).foregroundStyle(Color.quiet)
-            .task(id: status) {
-              try? await Task.sleep(for: .seconds(3.5))
-              if !Task.isCancelled { model.reminderStatus = nil }
-            }
-        }
-        Button("Mark sensor ended", role: .destructive) { ending = sensor }
-          .disabled(model.ending).frame(minHeight: 44)
-      }.panel()
-    }
   }
 }
 
@@ -190,21 +275,6 @@ enum SetupLabels {
     case .connectAndRelease: "Take turns"
     case .hold: "Keep connected"
     }
-  }
-}
-
-extension Sensors {
-  /// One pairing session for the lifetime of the tab, so closing the sheet
-  /// in the middle of a pairing keeps the NFC result for a retry.
-  fileprivate func ensureSession() {
-    guard pairingSession == nil else { return }
-    let created = PairingSession(dependencies: .live(model: model, runner: runner))
-    #if targetEnvironment(simulator)
-      if let preview = ProcessInfo.processInfo.environment["SUGAR_PAIR_PREVIEW"] {
-        created.loadPreview(preview)
-      }
-    #endif
-    pairingSession = created
   }
 }
 
@@ -220,152 +290,120 @@ extension SensorRunner {
 
 struct PairSheet: View {
   let model: Model
-  @Bindable var session: PairingSession
-  @Environment(\.dismiss) var dismiss
+  let intent: PairingIntent
+  let session: PairingSession
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var size
   @State private var confirmingTakeover = false
+  @State private var startingOver = false
 
   var body: some View {
-    NavigationStack {
-      Form {
-        if !session.started {
-          Section {
-            Text(
-              "Hold the top of the iPhone on the sensor. Fresh activation starts a new sensor; takeover rebinds an active one and rotates its Bluetooth PIN."
-            ).font(.footnote).foregroundStyle(Color.quiet)
-            if let gate = AccountIDRule.pairingGate(model.accountID) {
-              VStack(alignment: .leading, spacing: 10) {
-                Label(gate, systemImage: "exclamationmark.triangle").font(.subheadline)
-                Button("Open Settings") {
-                  dismiss()
-                  model.tab = 2
-                }.bold()
-              }
-            }
+    VStack(spacing: 0) {
+      if !session.running {
+        HStack(spacing: 12) {
+          Button {
+            dismiss()
+          } label: {
+            Text(session.succeeded ? "Done" : "Cancel")
+              .padding(.horizontal, 16).frame(minHeight: 44).background(
+                Color.surface, in: Capsule())
+          }
+          Spacer(minLength: 0)
+          if session.canResumeWithoutNFC {
             Button {
-              start(.freshActivation)
+              startingOver = true
             } label: {
-              Label("Activate new sensor (NFC)", systemImage: "plus.circle")
-            }.disabled(!validAccount)
-            Button(role: .destructive) {
-              confirmingTakeover = true
-            } label: {
-              Label("Take over active sensor (NFC)", systemImage: "arrow.triangle.2.circlepath")
-            }.disabled(!validAccount)
-          } header: {
-            Text("Pair a sensor")
-          } footer: {
-            Text(
-              "Pairing uses the account ID from Settings. Fresh activation starts a sensor that has never been used. Takeover rotates the sensor PIN and disconnects the app that reads it now. After pairing, the sensor's stored history is pulled again."
-            )
-          }
-        } else {
-          Section {
-            ForEach(PairingSession.Step.allCases) { step in
-              PairStepRow(title: step.title, state: session.state(step))
+              Text("Start over")
+                .padding(.horizontal, 16).frame(minHeight: 44).background(
+                  Color.surface, in: Capsule())
             }
-          } header: {
-            Text(session.mode == .takeover ? "Taking over sensor" : "Activating sensor")
-          } footer: {
-            if session.running {
-              Text("Keep the iPhone near the sensor and leave this screen open.")
-            } else if session.succeeded {
-              Text("Paired. The reader reconnects on its own from now on.")
+            .confirmationDialog(
+              "Start over?", isPresented: $startingOver, titleVisibility: .visible
+            ) {
+              Button("Start over", role: .destructive) { session.reset() }
+            } message: {
+              Text("You’ll need to scan the sensor again.")
             }
           }
-          if !session.running, !session.succeeded {
-            Section {
-              if session.canResumeWithoutNFC {
-                Button {
-                  Task { await session.resume() }
-                } label: {
-                  Label("Try again (no NFC scan needed)", systemImage: "arrow.clockwise")
-                }
+        }.font(.body.weight(.medium)).padding([.horizontal, .top], 20)
+      }
+      ScrollView {
+        VStack(spacing: 20) {
+          Text(intent.heading).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+          if session.succeeded {
+            Label("Paired", systemImage: "checkmark.circle.fill")
+              .font(.headline).foregroundStyle(Color.leaf)
+              .task {
+                AccessibilityNotification.Announcement("Paired").post()
+                try? await Task.sleep(for: .seconds(3.5))
+                if !Task.isCancelled { dismiss() }
               }
-              Button(role: session.canResumeWithoutNFC ? .destructive : nil) {
-                session.reset()
-              } label: {
-                Label("Start over with a new NFC scan", systemImage: "wave.3.right")
+          } else if session.running {
+            ProgressView().accessibilityHidden(true)
+            Text(session.currentProgress)
+          } else if !session.canResumeWithoutNFC,
+            let gate = AccountIDRule.pairingGate(model.accountID)
+          {
+            Text(gate).foregroundStyle(Color.quiet)
+            action("Open Settings") {
+              dismiss()
+              model.tab = 2
+            }
+          } else {
+            if let failure = session.failure {
+              Text(failure).foregroundStyle(Color.high)
+                .onAppear { AccessibilityNotification.Announcement(failure).post() }
+            } else if intent.action == .repair {
+              Text("Scan your sensor. If another app is reading it, that app will lose access.")
+                .foregroundStyle(Color.quiet)
+            } else {
+              Text("Hold the top of your iPhone near the sensor.").foregroundStyle(Color.quiet)
+            }
+            if session.canResumeWithoutNFC {
+              action("Try again") { Task { await session.resume() } }
+                .accessibilityHint("Continues without a new scan.")
+            } else {
+              action("Scan") {
+                if intent.confirmsTakeover { confirmingTakeover = true } else { scan() }
               }
-            } footer: {
-              if session.canResumeWithoutNFC {
+              .confirmationDialog(
+                "Take over \(intent.target ?? "this sensor")?",
+                isPresented: $confirmingTakeover, titleVisibility: .visible
+              ) {
+                Button("Take over", role: .destructive) { scan() }
+              } message: {
                 Text(
-                  "The sensor already accepted the NFC step. Trying again reuses the PIN it returned. A new NFC scan rotates the PIN once more."
+                  "The manufacturer's app stops getting readings. Rescanning there may not bring it back."
                 )
               }
             }
           }
-          if session.succeeded {
-            Section {
-              Button("Done") {
-                session.reset()
-                dismiss()
-              }.bold()
-            }
-          }
         }
+        .frame(maxWidth: Layout.settingsWidth)
+        .padding(24).frame(maxWidth: .infinity)
       }
-      .navigationTitle("Pair a sensor").navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        Button(session.started && !session.succeeded ? "Close" : "Cancel") {
-          if session.succeeded { session.reset() }
-          dismiss()
-        }.disabled(session.running)
-      }
-      .interactiveDismissDisabled(session.running)
-      .confirmationDialog(
-        "Take over this sensor?",
-        isPresented: $confirmingTakeover, titleVisibility: .visible
-      ) {
-        Button("Take over sensor", role: .destructive) {
-          start(.takeover)
-        }
-      } message: {
-        Text(
-          "The sensor’s Bluetooth PIN is rotated and the manufacturer app is disconnected. The manufacturer app will need an NFC rescan to reconnect."
-        )
-      }
+      .scrollBounceBehavior(.basedOnSize)
+      .multilineTextAlignment(.center)
     }
+    .background(Color.ground)
+    .interactiveDismissDisabled(session.running)
+    .presentationDetents(size.isAccessibilitySize ? [.large] : [.height(300), .large])
+    .presentationBackground(Color.ground)
   }
 
-  private var validAccount: Bool {
-    AccountIDRule.pairingGate(model.accountID) == nil
+  private func action(_ title: String, perform: @escaping () -> Void) -> some View {
+    Button(action: perform) {
+      Text(title).font(.headline).foregroundStyle(Color.inkOnGold)
+        .padding(.horizontal).frame(maxWidth: .infinity, minHeight: 52)
+        .background(Color.gold, in: Capsule())
+    }.buttonStyle(.plain)
   }
 
-  private func start(_ mode: NFCActivationMode) {
+  private func scan() {
     guard case .success(let accountID) = model.pairingAccountID else { return }
-    Task { await session.start(mode: mode, accountID: accountID) }
-  }
-}
-
-struct PairStepRow: View {
-  let title: String
-  let state: PairingSession.StepState
-  var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      Group {
-        switch state {
-        case .pending:
-          Image(systemName: "circle").foregroundStyle(Color.quiet)
-        case .active:
-          ProgressView()
-        case .done:
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.leaf)
-        case .failed:
-          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-        }
-      }.frame(width: 24, height: 24)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(title).font(.body.weight(.medium))
-        switch state {
-        case .pending:
-          EmptyView()
-        case .active(let detail), .done(let detail):
-          Text(detail).font(.footnote).foregroundStyle(Color.quiet)
-        case .failed(let detail):
-          Text(detail).font(.footnote).foregroundStyle(.orange)
-        }
-      }
-    }.padding(.vertical, 2)
+    Task {
+      await session.start(mode: intent.mode, accountID: accountID, expectedSerial: intent.serial)
+    }
   }
 }
 
