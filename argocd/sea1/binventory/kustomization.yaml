@@ -8,6 +8,7 @@ resources:
   - obc.yaml
   - secret.yaml
   - networkpolicy.yaml
+  - authentik-proxy.yaml
   - podscrape.yaml
   - database.yaml
   - database-networkpolicy.yaml
@@ -17,6 +18,9 @@ resources:
 components:
   - primary/ceph
 configMapGenerator:
+  - name: binventory-authentik-proxy
+    files:
+      - nginx.conf=authentik-proxy.conf
   - name: binventory-mirror-tools
     files:
       - mirror.py
