@@ -363,6 +363,34 @@ struct API {
     return try await call("me/data/\(namespace)/\(key)", body: body, method: "PUT")
   }
 
+  // Contract: the signed-in user's settings (`GET`/`PATCH /me`).
+
+  struct MeEnvelope: Decodable { let user: DeviceSignIn.User }
+  struct AccountIDPatch: Encodable {
+    let accountId: String?
+    enum CodingKeys: String, CodingKey { case accountId }
+    func encode(to encoder: Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      if let accountId {
+        try container.encode(accountId, forKey: .accountId)
+      } else {
+        try container.encodeNil(forKey: .accountId)
+      }
+    }
+  }
+
+  func me() async throws -> DeviceSignIn.User {
+    let envelope: MeEnvelope = try await call("me")
+    return envelope.user
+  }
+
+  /// Sets or clears the user's sensor account ID. Returns the updated user.
+  func setAccountID(_ accountID: String?) async throws -> DeviceSignIn.User {
+    let body = try JSONEncoder().encode(AccountIDPatch(accountId: accountID))
+    let envelope: MeEnvelope = try await call("me", body: body, method: "PATCH")
+    return envelope.user
+  }
+
   func getData(namespace: String, since: Int? = nil) async throws -> (
     documents: [DataDocument], now: Int
   ) {

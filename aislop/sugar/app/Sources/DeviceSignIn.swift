@@ -32,6 +32,7 @@ enum DeviceSignIn {
     var email: String?
     var name: String?
     var role: String?
+    var accountId: String? = nil
   }
 
   enum Failure: LocalizedError {

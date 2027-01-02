@@ -19,16 +19,13 @@ export interface User {
   lastSeenAt: number | null;
 }
 
-/** A device credential issued by a completed device sign-in (stored hashed in `api_tokens`). */
-export interface DeviceToken {
+export interface ApiToken {
   id: string;
   userId: string;
   name: string;
-  deviceName: string | null;
-  client: string | null;
   createdAt: number;
   lastUsedAt: number | null;
-  expiresAt: number;
+  expiresAt: number | null;
   revokedAt: number | null;
 }
 
@@ -57,7 +54,7 @@ export interface AllowedEmail {
 
 export type DeviceSigninStatus = 'started' | 'pending' | 'approved' | 'denied' | 'consumed';
 
-/** One device sign-in from /auth/device/start through the browser confirmation to the issued device credential. */
+/** One device sign-in from /auth/device/start through the browser confirmation to the minted PAT. */
 export interface DeviceSignin {
   id: string;
   deviceCodeHash: string;
@@ -185,7 +182,7 @@ export interface UserMetrics {
 
 export interface MetricsSnapshot {
   users: number;
-  activeDeviceTokens: number;
+  activeTokens: number;
   activeSessions: number;
   perUser: UserMetrics[];
 }
@@ -194,6 +191,7 @@ export const BOOTSTRAP_USER_ID = 'household';
 export const MAX_DATA_VALUE_BYTES = 64 * 1024;
 export const MAX_DATA_KEYS_PER_USER = 2000;
 export const MAX_DATA_TOTAL_BYTES = 16 * 1024 * 1024;
+export const MAX_TOKENS_PER_USER = 100;
 
 /**
  * What the HTTP app and the metrics exporter need from storage. `Store` is the SQLite
@@ -213,21 +211,13 @@ export interface SugarStorage {
   touchUser(id: string, now: number): void;
   setUserAccountId(id: string, accountId: string | null): User | null;
 
-  createDeviceToken(input: {
-    id: string;
-    userId: string;
-    name: string;
-    deviceName: string | null;
-    client: string | null;
-    hash: string;
-    createdAt: number;
-    expiresAt: number;
-  }): DeviceToken | null;
-  findDeviceTokenByHash(hash: string, now: number): { token: DeviceToken; user: User } | null;
-  listDevices(userId: string, now: number): DeviceToken[];
-  countActiveDeviceTokens(userId: string, now: number): number;
-  revokeDeviceToken(userId: string, tokenId: string, now: number): boolean;
-  touchDeviceToken(id: string, now: number): void;
+  createToken(input: { id: string; userId: string; name: string; hash: string; createdAt: number; expiresAt: number | null }): ApiToken | null;
+  findTokenByHash(hash: string, now: number): { token: ApiToken; user: User } | null;
+  listTokens(userId: string): ApiToken[];
+  countActiveTokens(userId: string, now: number): number;
+  revokeToken(userId: string, tokenId: string, now: number): boolean;
+  revokeAllTokens(userId: string, now: number): number;
+  touchToken(id: string, now: number): void;
 
   createSession(input: { id: string; userId: string; csrf: string; createdAt: number; expiresAt: number }): Session;
   getSession(id: string, now: number): { session: Session; user: User } | null;
@@ -276,9 +266,7 @@ export interface SugarStorage {
   metricsSnapshot(now: number): MetricsSnapshot;
 }
 
-const DEVICE_SIGNIN_TOKEN_PREFIX = 'Device sign-in: ';
-
-const MIGRATIONS: Array<string | ((db: DatabaseSync) => void)> = [
+const MIGRATIONS = [
   `
   CREATE TABLE sensors (
     serial TEXT PRIMARY KEY,
@@ -346,7 +334,6 @@ const MIGRATIONS: Array<string | ((db: DatabaseSync) => void)> = [
   UPDATE sensors SET last_reading_at = (SELECT MAX(measured_at) FROM readings WHERE readings.sensor_serial = sensors.serial)
   WHERE last_reading_at IS NULL;
 
-  -- Device credentials issued by /auth/device/token after browser confirmation (table name kept).
   CREATE TABLE api_tokens (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -405,31 +392,6 @@ const MIGRATIONS: Array<string | ((db: DatabaseSync) => void)> = [
   `
   ALTER TABLE users ADD COLUMN account_id TEXT;
   `,
-  (db: DatabaseSync) => {
-    db.exec(`
-      ALTER TABLE api_tokens ADD COLUMN device_name TEXT;
-      ALTER TABLE api_tokens ADD COLUMN client TEXT;
-    `);
-    // Device credentials minted before this migration carry the device in their name
-    // ('Device sign-in: <deviceName>'); personal access tokens created before the PAT feature
-    // was removed are revoked so device sign-in is the only way to hold a credential.
-    const rows = db.prepare('SELECT id, user_id, name FROM api_tokens WHERE revoked_at IS NULL').all() as Row[];
-    for (const row of rows) {
-      const id = String(row['id']);
-      const userId = String(row['user_id']);
-      const name = String(row['name']);
-      const deviceName = name === 'Device sign-in' ? null : name.startsWith(DEVICE_SIGNIN_TOKEN_PREFIX) ? name.slice(DEVICE_SIGNIN_TOKEN_PREFIX.length) : undefined;
-      if (deviceName === undefined) {
-        db.prepare("UPDATE api_tokens SET revoked_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE id = ? AND revoked_at IS NULL").run(id);
-        continue;
-      }
-      const signin = db
-        .prepare("SELECT client FROM device_signins WHERE user_id = ? AND status = 'consumed' AND device_name IS ? ORDER BY decided_at DESC LIMIT 1")
-        .get(userId, deviceName) as Row | undefined;
-      const client = typeof signin?.['client'] === 'string' ? (signin['client'] as string) : null;
-      db.prepare('UPDATE api_tokens SET device_name = ?, client = ? WHERE id = ?').run(deviceName, client, id);
-    }
-  },
 ];
 
 type Row = Record<string, unknown>;
@@ -483,15 +445,13 @@ const toUser = (row: Row): User => ({
   lastSeenAt: row['last_seen_at'] === null || row['last_seen_at'] === undefined ? null : Number(row['last_seen_at']),
 });
 
-const toDeviceToken = (row: Row): DeviceToken => ({
+const toToken = (row: Row): ApiToken => ({
   id: row['id'] as string,
   userId: row['user_id'] as string,
   name: row['name'] as string,
-  deviceName: (row['device_name'] as string | null) ?? null,
-  client: (row['client'] as string | null) ?? null,
   createdAt: Number(row['created_at']),
   lastUsedAt: row['last_used_at'] === null || row['last_used_at'] === undefined ? null : Number(row['last_used_at']),
-  expiresAt: Number(row['expires_at']),
+  expiresAt: row['expires_at'] === null || row['expires_at'] === undefined ? null : Number(row['expires_at']),
   revokedAt: row['revoked_at'] === null || row['revoked_at'] === undefined ? null : Number(row['revoked_at']),
 });
 
@@ -545,10 +505,9 @@ export class Store implements SugarStorage {
     const row = this.db.prepare('PRAGMA user_version').get() as Row;
     let version = Number(row['user_version']);
     while (version < MIGRATIONS.length) {
-      const step = MIGRATIONS[version]!;
+      const sql = MIGRATIONS[version]!;
       this.transaction(() => {
-        if (typeof step === 'string') this.db.exec(step);
-        else step(this.db);
+        this.db.exec(sql);
         this.db.exec(`PRAGMA user_version = ${version + 1}`);
       });
       version += 1;
@@ -641,63 +600,58 @@ export class Store implements SugarStorage {
     return this.getUser(id);
   }
 
-  // Device credentials (issued only by a confirmed device sign-in)
+  // Personal access tokens
 
-  createDeviceToken(input: {
-    id: string;
-    userId: string;
-    name: string;
-    deviceName: string | null;
-    client: string | null;
-    hash: string;
-    createdAt: number;
-    expiresAt: number;
-  }): DeviceToken | null {
+  createToken(input: { id: string; userId: string; name: string; hash: string; createdAt: number; expiresAt: number | null }): ApiToken | null {
     const result = this.db
       .prepare(
-        `INSERT INTO api_tokens (id, user_id, name, device_name, client, token_hash, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO api_tokens (id, user_id, name, token_hash, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT DO NOTHING`,
       )
-      .run(input.id, input.userId, input.name, input.deviceName, input.client, input.hash, input.createdAt, input.expiresAt);
+      .run(input.id, input.userId, input.name, input.hash, input.createdAt, input.expiresAt);
     if (result.changes === 0) return null;
     const row = this.db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(input.id) as Row | undefined;
-    return row ? toDeviceToken(row) : null;
+    return row ? toToken(row) : null;
   }
 
-  findDeviceTokenByHash(hash: string, now: number): { token: DeviceToken; user: User } | null {
+  findTokenByHash(hash: string, now: number): { token: ApiToken; user: User } | null {
     const row = this.db
-      .prepare('SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?')
+      .prepare('SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)')
       .get(hash, now) as Row | undefined;
     if (!row) return null;
     const user = this.getUser(row['user_id'] as string);
     if (!user) return null;
-    return { token: toDeviceToken(row), user };
+    return { token: toToken(row), user };
   }
 
-  /** Active (unrevoked, unexpired) device credentials of a user, newest first. */
-  listDevices(userId: string, now: number): DeviceToken[] {
+  listTokens(userId: string): ApiToken[] {
     const rows = this.db
-      .prepare('SELECT * FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC, id DESC')
-      .all(userId, now) as Row[];
-    return rows.map(toDeviceToken);
+      .prepare('SELECT * FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC')
+      .all(userId) as Row[];
+    return rows.map(toToken);
   }
 
-  countActiveDeviceTokens(userId: string, now: number): number {
+  countActiveTokens(userId: string, now: number): number {
     const row = this.db
-      .prepare('SELECT COUNT(*) AS total FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?')
+      .prepare('SELECT COUNT(*) AS total FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)')
       .get(userId, now) as Row;
     return Number(row['total']);
   }
 
-  revokeDeviceToken(userId: string, tokenId: string, now: number): boolean {
+  revokeToken(userId: string, tokenId: string, now: number): boolean {
     const result = this.db
-      .prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL')
+      .prepare('UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND user_id = ?')
       .run(now, tokenId, userId);
     return result.changes > 0;
   }
 
-  touchDeviceToken(id: string, now: number): void {
+  revokeAllTokens(userId: string, now: number): number {
+    const result = this.db.prepare('UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now, userId);
+    return Number(result.changes);
+  }
+
+  touchToken(id: string, now: number): void {
     this.db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now, id);
   }
 
@@ -1120,8 +1074,8 @@ export class Store implements SugarStorage {
 
   metricsSnapshot(now: number): MetricsSnapshot {
     const users = this.listUsers();
-    const activeDeviceTokens = this.db
-      .prepare('SELECT COUNT(*) AS total FROM api_tokens WHERE revoked_at IS NULL AND expires_at > ?')
+    const activeTokens = this.db
+      .prepare('SELECT COUNT(*) AS total FROM api_tokens WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)')
       .get(now) as Row;
     const activeSessions = this.db.prepare('SELECT COUNT(*) AS total FROM sessions WHERE expires_at > ?').get(now) as Row;
     const perUser: UserMetrics[] = users.map((user) => {
@@ -1146,7 +1100,7 @@ export class Store implements SugarStorage {
     });
     return {
       users: users.length,
-      activeDeviceTokens: Number(activeDeviceTokens['total']),
+      activeTokens: Number(activeTokens['total']),
       activeSessions: Number(activeSessions['total']),
       perUser,
     };
