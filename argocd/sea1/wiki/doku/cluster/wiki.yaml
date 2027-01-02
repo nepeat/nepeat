@@ -52,7 +52,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: wiki
-          image: hub.generalprogramming.org/library/dokuwiki:nepe512-b42740e6@sha256:0f9766a9da60786dee95d99280b1153a4bb2dad24502b1ec8cc471cf4d9cf83d
+          image: hub.generalprogramming.org/library/dokuwiki:nepe512-28c1755e@sha256:cc379fb645e4865b94dbda9681c18bbe96c46415c42663cc917f86d068547fed
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
