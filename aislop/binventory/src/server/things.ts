@@ -517,7 +517,7 @@ export async function addThing(actor: Actor<Queries>, input: z.output<typeof thi
   if (input.hideWhenEmpty !== undefined && (type !== 'bin' || input.organizer || input.toolbox || input.grid)) {
     throw fail(409, 'Only an ordinary or split bin can hide when empty.');
   }
-  if (input.binLook && (type !== 'bin' || kinds)) throw fail(409, 'Only a bin with one open space can be an ammo case.');
+  if (input.binLook && (type !== 'bin' || kinds)) throw fail(409, 'Only an undivided bin can be an ammo case.');
   if (kinds > 1 || (kinds > 0 && type !== 'bin')) throw fail(409, 'A bin is split, an organizer, a toolbox or a case, and nothing else is.');
   if (input.drawer && (type !== 'bin' || !input.parent)) throw fail(409, 'A drawer must be a bin in an organizer.');
   if (input.compartment && !input.parent) throw fail(409, 'Choose the case with this compartment.');
@@ -1098,7 +1098,7 @@ function editLayout(current: Thing, next: EditedThing, patch: Edit, contents: Th
     throw fail(409, 'Only an ordinary or split bin can hide when empty.');
   }
   if (binLook !== undefined && (!isBin(next) || next.split || isFrame(next) || next.grid)) {
-    throw fail(409, 'Only a bin with one open space can be an ammo case.');
+    throw fail(409, 'Only an undivided bin can be an ammo case.');
   }
   if ((tiers !== undefined || patch.look !== undefined || patch.doors !== undefined) && !isShelf(next)) throw fail(409, `${tagged(current)} is not a shelf`);
   if (next.look === 'built-in' && patch.portable) throw fail(409, 'A built-in shelf is stationary.');

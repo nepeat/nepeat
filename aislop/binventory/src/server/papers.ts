@@ -173,7 +173,7 @@ export function papersApp({ db, metrics, providers, verify, ...options }: Papers
          WHERE l.issuer = ? AND l.subject = ? AND l.email = ? ORDER BY h.id`,
         key, subject, email.trim().toLowerCase(),
       ) : []);
-      if (!c.get('homes').length) throw fail(403, 'This account is not in any space in inventory');
+      if (!c.get('homes').length) throw fail(403, 'This account is not a member of any space in inventory');
       await next();
       return {};
     });

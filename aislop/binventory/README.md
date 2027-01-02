@@ -1,6 +1,6 @@
 # binventory
 
-An inventory for a home, a workshop or a hackerspace, each in a space of its own.
+An inventory for a home, a workshop or a hackerspace. Each one is a separate "space".
 Everything has a place, and a place can be inside another place: house, basement, metal rack, level 2, plastic tote.
 
 - **Locations and bins** are either stationary (a room, a rack, a shelf) or
@@ -419,7 +419,7 @@ go where a box is too narrow for them, and once the letters of a shelf would be 
 shelf stands in. The server sends what they need as `racks` with the page of a thing, with every shelf that stands on
 one of them, from a single query.
 
-Everything stands in one space, seen from the front and slightly from above. The back of a deck is always the same bit
+Everything stands in one scene, seen from the front and slightly from above. The back of a deck is always the same bit
 higher and nearer to the middle, and so are the tops of the boxes, the posts at the back and the open doors. Each level
 is seen from the same height, so the thirtieth looks like the first and no name is covered. Small shelves have the same
 shape without holes, wires, grain and hinges. For another look, add it to `LOOKS` in `src/shared/types.ts` and to
@@ -446,7 +446,7 @@ when the bin is hidden, and `find` still matches its exact code.
 Check **Ammo case** on **Add → Bin** or **Edit**. This changes the drawing,
 not the code or contents. Search for `ammo case` to find them. Splitting the bin or giving it
 drawers, slots or compartments replaces this look. On `add` or `edit`, use `"binLook": "ammo"`
-for a bin with one open space, or `"binLook": null` to return to a plain bin.
+for an undivided bin, or `"binLook": null` to return to a plain bin.
 
 ## Bin colors
 
@@ -702,9 +702,9 @@ appears on the thing itself; there are no messages or notifications.
   desktop sidebar, and on Home while anything is out. A loan has one entry
   even when it includes a whole bin. Scan any of the labels to find it.
 - While away, the thing is not expected in a count. It cannot be moved,
-  sold, discarded or lent again. A counted item keeps the balance at home and
+  sold, discarded or lent again. A counted item keeps the balance in stock and
   shows how many are left and how many are out. Finish the loan before changing
-  that stock again. **Lot dates** still lists what stayed at home.
+  that stock again. **Lot dates** still lists what stayed in stock.
 - **It is back** suggests the previous place. Confirm or choose another one.
   A drawer goes back into its old position if you return it to the same organizer
   and the position is free. Otherwise it comes back loose.
@@ -825,7 +825,7 @@ starting a new save. Retry the same form rather than starting over.
 
 ## On a folding phone and other sizes
 
-Only the space decides, never the device. The widths are for the usual text size.
+Only the width decides, never the device. The widths are for the usual text size.
 
 In the installed app, a wide camera inset on one side holds the tabs, clear of the clock and
 camera. They follow the inset when the phone turns. With the keyboard up, scroll the column
@@ -2071,7 +2071,7 @@ On **Small** and **Big**, a shelf appears from the front beside the code. The bl
 row marks the level, counting from the bottom. A whole shelf has no marked row.
 Doors appear to the left of the levels they cover. Above five levels the drawing
 gives way to the level number over the total, or just the total for a whole shelf.
-If the code needs the space, it takes priority.
+If the code needs the room, it takes priority.
 
 **Pole** is for a round upright about 25 mm across. Stick the label lengthwise
 with the name facing you. Above and below the name, the same Code 128 barcode

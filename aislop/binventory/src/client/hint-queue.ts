@@ -59,7 +59,7 @@ function open(): Promise<IDBDatabase> {
 
 function storageError(reason: unknown) {
   const error = reason instanceof Error && !(reason instanceof DOMException) ? reason.message
-    : 'Could not keep hints on this device. Check storage permissions and free space, then try again.';
+    : 'Could not keep hints on this device. Check storage permissions and free storage, then try again.';
   show({ ...queue, error });
   return new Error(error);
 }

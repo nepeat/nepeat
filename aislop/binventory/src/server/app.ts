@@ -296,7 +296,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     const { pathname, search: query } = new URL(c.req.url);
     if (pathname === '/' && c.req.query('ended')) return splash.askToSignIn(c, {
-      returnTo: '/', notice: { status: 403, reason: 'Your access has ended', detail: 'Sign in again or ask an owner of the space for an invite.' },
+      returnTo: '/', notice: { status: 403, reason: 'Your access has ended', detail: 'Sign in again or ask an owner for an invite.' },
     });
     if (pathname === '/' || pathname === '/printer') return splash.askToSignIn(c, { returnTo: pathname + query });
     return c.redirect(`/auth/sign-in?to=${encodeURIComponent(pathname + query)}`);
