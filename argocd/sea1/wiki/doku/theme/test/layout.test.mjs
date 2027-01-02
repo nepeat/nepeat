@@ -119,6 +119,11 @@ const measure = page => page.evaluate(() => {
         if (results.length < 2) return null;
         return round(results[1].getBoundingClientRect().top - results[0].getBoundingClientRect().bottom);
     })();
+    const quickResult = (() => {
+        const list = document.querySelector('.search_quickresult ul li');
+        const heading = document.querySelector('.search_quickresult h2, .search_quickresult h3');
+        return list && heading ? round(list.getBoundingClientRect().left - heading.getBoundingClientRect().left) : null;
+    })();
     const calloutTitles = [...document.querySelectorAll('.rich-callout strong')].map(strong => getComputedStyle(strong).marginBottom);
     const looseEdits = [...document.querySelectorAll('.page > .secedit button')].map(button => {
         const form = button.closest('.secedit');
@@ -208,7 +213,7 @@ const measure = page => page.evaluate(() => {
         };
     }
     const icon = document.querySelector('link[rel="icon"]');
-    return { flowHead, flow, sidePad, sideLabel, headings, edits, tocGaps, introGaps, toolbarGap, resultsGap, calloutTitles, looseEdits, sidebar, panel, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, icon: icon?.getAttribute('href') ?? null };
+    return { flowHead, flow, sidePad, sideLabel, headings, edits, tocGaps, introGaps, toolbarGap, resultsGap, quickResult, calloutTitles, looseEdits, sidebar, panel, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, icon: icon?.getAttribute('href') ?? null };
 });
 
 const near = (actual, expected, what, tolerance = 0.6) =>
@@ -246,10 +251,17 @@ test('a heading row that starts beside the contents box clears it', { skip }, as
         await load(page, PAGES.straddle);
         for (const collapsed of [false, true]) {
             if (collapsed) {
+                const settled = () => page.evaluate(() => new Promise(resolve => {
+                    const box = document.querySelector('#dw__toc');
+                    const body = box.querySelector(':scope > div');
+                    const first = box.getBoundingClientRect().height;
+                    requestAnimationFrame(() => requestAnimationFrame(() => resolve(body.getBoundingClientRect().height > 1 && box.getBoundingClientRect().height === first)));
+                }));
                 await page.click('#dw__toc h3');
-                await page.waitForTimeout(200);
+                await page.waitForFunction(() => document.querySelector('#dw__toc > div').getBoundingClientRect().height < 1);
                 await page.click('#dw__toc h3');
-                await page.waitForTimeout(300);
+                await page.waitForFunction(() => document.querySelector('#dw__toc > div').getBoundingClientRect().height > 1);
+                for (let tries = 0; tries < 20 && !await settled(); tries++) await page.waitForTimeout(50);
             }
             const m = await measure(page);
             assert.equal(await page.locator('.below-contents').count(), 1, `one cleared row at ${width}${collapsed ? ' after toggling the contents' : ''}`);
@@ -303,7 +315,12 @@ test('the panel keeps the same padding on all four sides and lines up with the t
             for (const intro of m.introGaps) near(intro.gap, m.flow, `${name} gap before ${intro.next} at ${width}`);
             for (const margin of m.calloutTitles) assert.equal(margin, m.calloutTitles[0], `${name} callout title margin at ${width}`);
             if (m.toolbarGap !== null) near(m.toolbarGap, 8, `${name} gap under the toolbar at ${width}`, 1);
-            if (m.resultsGap !== null) assert.ok(m.resultsGap > 8, `${name} gap between search results at ${width}: ${m.resultsGap}`);
+            if (name === 'search') {
+                assert.ok(m.resultsGap !== null, `two search results at ${width}`);
+                assert.ok(m.resultsGap > 8, `${name} gap between search results at ${width}: ${m.resultsGap}`);
+                assert.ok(m.quickResult !== null, `pagename suggestions at ${width}`);
+                near(m.quickResult, 0, `${name} pagename list left edge at ${width}`, 1);
+            }
         }
         await close();
     }

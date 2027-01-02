@@ -107,9 +107,11 @@ def layout(port, root):
         + "^ Bed ^ Morning light ^ New leaves ^\n| Fern | Shade | 8 |\n| Basil | Full sun | 15 |\n"
     )
     docker("exec", container, "sh", "-c", "mkdir -p /data/pages/layout")
-    for name, data in [("layout/sample.txt", sample.read_bytes()), ("layout/straddle.txt", straddle.encode())]:
+    second = "{{tag>ai}}\n====== Second sample ======\n\nA second page with the sample word so search returns two hits.\n"
+    for name, data in [("layout/sample.txt", sample.read_bytes()), ("layout/straddle.txt", straddle.encode()), ("layout/second.txt", second.encode())]:
         subprocess.run(["docker", "exec", "-i", container, "sh", "-c", f"base64 -d > /data/pages/{name}"],
                        input=base64.b64encode(data), check=True)
+    docker("exec", container, "php84", "/wiki/bin/indexer.php")
     theme = pathlib.Path(__file__).parent / "theme"
     if not (theme / "node_modules/playwright-core").exists():
         subprocess.run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=theme, check=True)
