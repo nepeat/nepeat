@@ -126,17 +126,19 @@ final class BackfillDrainTests: XCTestCase {
 
 /// The sensor publishes a 5-minute point 17 minutes after its life count.
 final class BackfillTargetTests: XCTestCase {
-  func testAPointIsNotRequestedAMinuteBeforeTheSensorHasIt() {
+  func testAPointIsNotRequestedBeforeTheSensorHasIt() {
     let anchor = BackfillAnchor(lastHistoricLifeCount: 2105, lastLifeCount: 2125)
-    XCTAssertNil(BackfillDrain.plan(currentLifeCount: 2126, anchor: anchor))
-    XCTAssertEqual(
-      PatchControlCommand.sensorBackfillCommands(
-        currentLifeCount: 2126, lastHistoricLifeCountReceived: 2105, lastLifeCountReceived: 2125
-      ).count, 0)
-    XCTAssertEqual(BackfillDrain.plan(currentLifeCount: 2127, anchor: anchor)?.target, 2110)
+    for current in [2126, 2127] {
+      XCTAssertNil(BackfillDrain.plan(currentLifeCount: current, anchor: anchor))
+    }
     XCTAssertEqual(
       PatchControlCommand.sensorBackfillCommands(
         currentLifeCount: 2127, lastHistoricLifeCountReceived: 2105, lastLifeCountReceived: 2126
+      ).count, 0)
+    XCTAssertEqual(BackfillDrain.plan(currentLifeCount: 2128, anchor: anchor)?.target, 2110)
+    XCTAssertEqual(
+      PatchControlCommand.sensorBackfillCommands(
+        currentLifeCount: 2128, lastHistoricLifeCountReceived: 2105, lastLifeCountReceived: 2127
       ).map(\.label), ["historic >= 2105"])
   }
 
@@ -144,7 +146,7 @@ final class BackfillTargetTests: XCTestCase {
     let start = Date(timeIntervalSince1970: 0)
     var drain = try XCTUnwrap(
       BackfillDrain.plan(
-        currentLifeCount: 2127, anchor: BackfillAnchor(lastHistoricLifeCount: 2105), now: start))
+        currentLifeCount: 2128, anchor: BackfillAnchor(lastHistoricLifeCount: 2105), now: start))
     for second in 1...30 { _ = drain.tick(at: start.addingTimeInterval(TimeInterval(second))) }
     XCTAssertEqual(drain.state, .stalled)
     return drain

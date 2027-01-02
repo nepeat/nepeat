@@ -97,11 +97,12 @@ public struct PatchControlCommand: Equatable, Sendable {
         return commands
     }
 
-    /// The newest 5-minute point the sensor has published at `currentLifeCount`.
-    /// It publishes each point 17 minutes after its life count; asking a minute
-    /// earlier gets no answer.
+    /// The newest 5-minute point worth asking for at `currentLifeCount`. The
+    /// sensor publishes each point with the reading 17 minutes after its life
+    /// count, and a patch status can be one minute ahead of the readings. A
+    /// point asked for too early gets no answer; the newest one comes unasked.
     public static func newestHistoricLifeCount(at currentLifeCount: Int) -> Int {
-        currentLifeCount < 22 ? 0 : ((currentLifeCount - 17) / 5) * 5
+        currentLifeCount < 23 ? 0 : ((currentLifeCount - 18) / 5) * 5
     }
 
     public static func eventLog(index: UInt8) -> PatchControlCommand {
