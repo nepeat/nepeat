@@ -14,7 +14,7 @@ Sugar polls the selected sensor’s latest value and summary every 30 seconds in
 
 ## App icon
 
-`Assets.xcassets/AppIcon.appiconset/AppIcon.png` is a single 1024×1024 opaque sRGB image for iOS 17+; `project.yml` compiles the catalog and sets `ASSETCATALOG_COMPILER_APPICON_NAME` to `AppIcon`. The icon is a gold gradient tile with a dark glucose curve ending in a cream-centred reading dot. The geometry, palette and stroke weights live in `icon/generate_icon.py`, which writes both the PNG and the matching vector source `icon/AppIcon.svg`:
+`Assets.xcassets/AppIcon.appiconset/AppIcon.png` is a single 1024×1024 opaque sRGB image for iOS 17+; `project.yml` compiles the catalog and sets `ASSETCATALOG_COMPILER_APPICON_NAME` to `AppIcon`. The icon is a gold gradient tile with three cream sugar cubes — two side by side with a third resting across their seam — and a soft shadow underneath. The geometry, palette and shading live in `icon/generate_icon.py`, which writes both the PNG and the matching vector source `icon/AppIcon.svg`:
 
 ```
 python3 icon/generate_icon.py
