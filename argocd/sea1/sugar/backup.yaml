@@ -1,0 +1,87 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sugar-backup
+spec:
+  schedule: "23 4 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: sugar-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # ndots:1, same reason as the sugar deployment (NEPE-33).
+          dnsConfig:
+            options:
+              - {name: ndots, value: "1"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          # sugar-data is ReadWriteOnce on ceph-rbd-xfs: it attaches to one node at a time.
+          # Prefer the node the app pod is on so the backup can mount the claim while the
+          # app runs; when the app is down the volume attaches wherever this pod lands.
+          affinity:
+            podAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector:
+                      matchLabels:
+                        app: sugar
+                    topologyKey: kubernetes.io/hostname
+          initContainers:
+            - name: snapshot
+              image: ghcr.io/nepeat/nepeat/sugar-server
+              command: [sh, /tools/backup.sh, snapshot]
+              env:
+                - name: SUGAR_DB
+                  value: /data/sugar.sqlite
+              securityContext: &restricted
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {memory: 1Gi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools, readOnly: true}
+                # Read-write: SQLite needs to create -shm/-wal when the app is stopped
+                # and the database was closed cleanly. The snapshot itself goes to /work.
+                - {name: data, mountPath: /data}
+                - {name: work, mountPath: /work}
+          containers:
+            - name: upload
+              image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: [sh, /tools/backup.sh, upload]
+              securityContext: *restricted
+              envFrom:
+                - configMapRef: {name: sugar-bucket}
+                - secretRef: {name: sugar-bucket}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: tools, mountPath: /tools, readOnly: true}
+                - {name: work, mountPath: /work, readOnly: true}
+          volumes:
+            - name: tools
+              configMap: {name: sugar-backup-tools}
+            - name: data
+              persistentVolumeClaim:
+                claimName: sugar-data
+            - name: work
+              emptyDir: {sizeLimit: 1Gi}

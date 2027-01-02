@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Runs a sugar backup-tool pod: `list` prints the verified snapshots in the bucket;
+# TIMESTAMP restores that snapshot into sugar-data. Scale deploy/sugar to 0 before a
+# restore and delete the pod before scaling back up. See README.md.
+set -euo pipefail
+usage() {
+    echo "Usage: $0 list | $0 YYYYMMDDTHHMMSSZ" >&2
+    exit 2
+}
+[[ $# -eq 1 ]] || usage
+mode=$1
+[[ $mode == list || $mode =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || usage
+k=(kubectl --context "${KUBE_CONTEXT:-vkube-admin@sea1}" -n nepeat-sugar)
+"${k[@]}" get cronjob sugar-backup -o json |
+    jq --arg mode "$mode" '
+    .spec.jobTemplate.spec.template as $tpl |
+    $tpl.spec as $job |
+    ($job.initContainers[0]) as $snapshot |
+    ($job.containers[0]) as $upload |
+    {
+      apiVersion: "v1", kind: "Pod",
+      metadata: {
+        generateName: (if $mode == "list" then "sugar-list-" else "sugar-restore-" end),
+        labels: $tpl.metadata.labels
+      },
+      spec: {
+        restartPolicy: "Never", activeDeadlineSeconds: 1800, automountServiceAccountToken: false,
+        securityContext: $job.securityContext, dnsConfig: $job.dnsConfig,
+        volumes: [($job.volumes[] | select(.name == "tools"))],
+        containers: []
+      }
+    } |
+    if $mode == "list" then
+      .spec.containers = [$upload + {
+        name: "list", command: ["sh", "/tools/backup.sh", "list"],
+        volumeMounts: [{name: "tools", mountPath: "/tools", readOnly: true}]
+      }]
+    else
+      .spec.volumes += [{name: "work", emptyDir: {sizeLimit: "1Gi"}}, ($job.volumes[] | select(.name == "data"))] |
+      .spec.initContainers = [$upload + {
+        name: "fetch", command: ["sh", "/tools/backup.sh", "fetch", $mode],
+        volumeMounts: [{name: "tools", mountPath: "/tools", readOnly: true}, {name: "work", mountPath: "/work"}]
+      }] |
+      .spec.containers = [$snapshot + {
+        name: "install", command: ["sh", "/tools/backup.sh", "install"],
+        volumeMounts: [{name: "tools", mountPath: "/tools", readOnly: true}, {name: "work", mountPath: "/work"}, {name: "data", mountPath: "/data"}]
+      }]
+    end' |
+    "${k[@]}" create -f - -o name

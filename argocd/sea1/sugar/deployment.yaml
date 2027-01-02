@@ -29,6 +29,12 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # ndots:1 so the vminsert name resolves as an absolute name in one query: with the
+      # default ndots:5 the search-domain attempts are refused by the DNS network policy
+      # (NEPE-33). Same as the wiki's dokuwiki-backup job.
+      dnsConfig:
+        options:
+          - {name: ndots, value: "1"}
       containers:
         - name: sugar
           image: ghcr.io/nepeat/nepeat/sugar-server
@@ -43,7 +49,10 @@ spec:
             - name: SUGAR_DB
               value: /data/sugar.sqlite
             - name: VM_URL
-              value: http://vminsert-sea1-victoriametrics.victoriametrics.svc.cluster.local:8480/insert/0/prometheus
+              # The trailing dot makes the name absolute: with ndots:1 the resolver queries it
+              # as-is instead of walking search domains the network policy refuses (NEPE-33).
+              # The server appends /api/v1/import/prometheus to this base.
+              value: http://vminsert-sea1-victoriametrics.victoriametrics.svc.cluster.local.:8480/insert/0/prometheus
             - name: METRICS_PORT
               value: "9090"
             # Authentik marks every email unverified. Sugar trusts the email only to admit a new

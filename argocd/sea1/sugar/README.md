@@ -157,6 +157,9 @@ A preflight script for both checks lives at `preflight.sh` in this folder.
   `auth.generalprogramming.org` (same pattern as binventory, its own Service address `10.96.0.54`
   and labels `app: sugar-authentik-proxy`, so it does not collide with binventory's `10.96.0.53`).
 - `podscrape.yaml` — `VMPodScrape` on the `metrics` port `/metrics` (the server's `METRICS_PORT=9090`).
+- `obc.yaml`, `backup.yaml`, `backup-networkpolicy.yaml` + `backup.sh` (in the
+  `sugar-backup-tools` ConfigMap) — the nightly SQLite snapshot to the `sugar-bucket` Ceph
+  bucket; see Backups below.
 - `kustomization.yaml` — lists the above and pins `ghcr.io/nepeat/nepeat/sugar-server` to a tag.
 
 ## Roll out a new build
@@ -169,9 +172,97 @@ pinned with `images:` in `kustomization.yaml` as `sha-<short>@sha256:<digest>`, 
 
 Schema migrations run in code at startup. The first start on the existing single-token database
 moves all sensors, leases and readings to the `household` bootstrap user; the first allowed OIDC
-admin claims that user on first sign-in. Back up `/data/sugar.sqlite` before changing the image:
-`kubectl -n nepeat-sugar exec deploy/sugar -- cp /data/sugar.sqlite /data/backup-<date>.sqlite`
-(or copy from the volume), since the PVC is not in any automated backup yet.
+admin claims that user on first sign-in.
+
+## Backups
+
+`backup.yaml` snapshots the SQLite database into a Ceph bucket every night at 04:23 UTC. The
+`sugar-backup` CronJob runs two containers:
+
+- `snapshot` (the sugar-server image, `node:sqlite`): opens `/data/sugar.sqlite` read-only,
+  copies it with `node:sqlite`'s online `backup()` (the same API binventory used before its
+  PostgreSQL move; the live pod's WAL is untouched), checks `PRAGMA integrity_check` on the
+  copy and gzips it to `/work`. The volume is mounted read-write only so SQLite can create
+  `-shm`/`-wal` when the app pod is down and the database was closed cleanly; the source
+  handle stays read-only.
+- `upload` (rclone): pushes the gzip to `sugar-<timestamp>/sugar.sqlite.gz` in the bucket,
+  reads it back and compares it with `cmp`, then writes `complete` holding the gzip's
+  SHA-256. Only then does it prune: the newest 14 snapshots plus every 7th behind them up to
+  70 runs (daily 14 + weekly 8). A failed run deletes nothing.
+
+`sugar-data` is `ReadWriteOnce` (`ceph-rbd-xfs`), so the backup pod can only mount it on the
+node holding the volume. The CronJob prefers the app pod's node (`podAffinity`), so the backup
+runs beside the app while it is up; if the app is down the volume is free and the backup pod
+attaches it wherever it lands. A pod on another node would fail with a multi-attach error, not
+damage the database.
+
+The bucket is the `sugar-bucket` ObjectBucketClaim (`obc.yaml`, class `ceph-bucket`,
+`Prune=false,Delete=false` like the PVC). The claim provisions the bucket and its credentials:
+the job reads `BUCKET_HOST`, `BUCKET_PORT`, `BUCKET_NAME` and the `AWS_*` keys from the
+`sugar-bucket` ConfigMap and Secret that the storage operator fills in. No Vault path or
+megarepo change is involved. The `sugar-backup` CiliumNetworkPolicy
+(`backup-networkpolicy.yaml`) allows the job only DNS and the Ceph RGW endpoint on 7480 —
+the same egress papers and binventory give their backup jobs.
+
+Check after the first scheduled run (or trigger one with
+`kubectl -n nepeat-sugar create job --from=cronjob/sugar-backup sugar-backup-manual`):
+
+```sh
+kubectl --context vkube-admin@sea1 -n nepeat-sugar logs job/sugar-backup-manual
+kubectl --context vkube-admin@sea1 -n nepeat-sugar get cronjob sugar-backup -o jsonpath='{.status.lastSuccessfulTime}'
+```
+
+## Restore
+
+The PVC is `ReadWriteOnce` and the deployment is `Recreate`, so a restore takes the app down,
+puts the snapshot back on the volume, and brings the app back. `open-restore` runs a pod from
+the `sugar-backup` CronJob's own template (same image, script ConfigMap, labels and network
+policy):
+
+```sh
+./open-restore list                        # snapshots in the bucket, newest first
+./open-restore 20270102T042300Z            # restore that snapshot into sugar-data
+```
+
+1. **List and choose** a snapshot: `./open-restore list`. Each `sugar-<timestamp>` directory is
+   only a recovery point once its `complete` marker exists; the restore's `fetch` init
+   container verifies the marker and the gzip's SHA-256 before anything is written.
+
+2. **Stop the app** so nothing writes to the database:
+
+   ```sh
+   kubectl --context vkube-admin@sea1 -n nepeat-sugar scale deploy/sugar --replicas=0
+   ```
+
+3. **Restore**: `./open-restore <timestamp>`. Its `fetch` init container downloads the gzip
+   and checks it; the `install` container decompresses it, runs `PRAGMA integrity_check`, moves
+   the current `/data/sugar.sqlite` aside as `sugar.sqlite.before-<timestamp>`, removes the
+   stale `-wal`/`-shm` sidecars (so SQLite cannot replay them onto the restored file), and
+   puts the snapshot in place. Watch it and confirm it succeeded:
+
+   ```sh
+   pod=$(./open-restore 20270102T042300Z) && echo "$pod"
+   kubectl --context vkube-admin@sea1 -n nepeat-sugar get "$pod" -w      # until STATUS is Completed
+   kubectl --context vkube-admin@sea1 -n nepeat-sugar logs "$pod" -c fetch
+   kubectl --context vkube-admin@sea1 -n nepeat-sugar logs "$pod" -c install
+   kubectl --context vkube-admin@sea1 -n nepeat-sugar delete "$pod"
+   ```
+
+   The install log ends with `integrity ok` and `Restored /data/sugar.sqlite; ...`. If the pod
+   is `Failed`, read both container logs, delete the pod and fix the cause before trying again;
+   the original file is still on the volume unless `install` reached the move step.
+
+4. **Start the app and check**:
+
+   ```sh
+   kubectl --context vkube-admin@sea1 -n nepeat-sugar scale deploy/sugar --replicas=1
+   curl -sS -o /dev/null -w '%{http_code}\n' https://sugar.owo.me/healthz   # 200
+   ```
+
+   The restored database brings back the readings it contains; readings ingested after the
+   snapshot are gone (they live only in the old database and, if VictoriaMetrics accepted
+   them, in its TSDB). The old database stays beside the restored one on the volume; remove it
+   once the restore is confirmed.
 
 ## Check after first sync
 
