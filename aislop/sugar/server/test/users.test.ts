@@ -58,6 +58,41 @@ async function signIn(t: ReturnType<typeof testApp>, email: string, idp: Awaited
   return session!.split(';')[0]!;
 }
 
+/** Runs the device sign-in flow end to end (browser confirmation included) and returns the issued device credential. */
+async function signInDevice(
+  t: ReturnType<typeof testApp>,
+  idp: Awaited<ReturnType<typeof createTestIdp>>,
+  email: string,
+  deviceName: string,
+  client?: string,
+) {
+  const started = await t.json<{ deviceCode: string }>('/auth/device/start', {
+    ...(post({ deviceName, ...(client === undefined ? {} : { client }) })),
+    auth: null,
+  });
+  idp.approveDevice(started.deviceCode, email);
+  const pending = await t.json<{ status: string; confirmId: string }>('/auth/device/token', {
+    ...(post({ deviceCode: started.deviceCode })),
+    auth: null,
+  });
+  expect(pending.status).toBe('pending_confirmation');
+  const cookie = await signIn(t, email, idp);
+  const csrf = await csrfFromPage(t, cookie);
+  const approved = await t.request('/auth/device/confirm', {
+    method: 'POST',
+    auth: null,
+    headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ id: pending.confirmId, decision: 'approve', csrf }).toString(),
+  });
+  expect(approved.status).toBe(200);
+  const done = await t.json<{ status: string; token: string; tokenId: string; expiresAt: number; user: { id: string; role: string } }>(
+    '/auth/device/token',
+    { ...(post({ deviceCode: started.deviceCode })), auth: null },
+  );
+  expect(done.status).toBe('ok');
+  return { ...done, confirmId: pending.confirmId, cookie, csrf };
+}
+
 describe('users and per-user isolation', () => {
   it('keeps the legacy token working under the bootstrap household user', async () => {
     const t = testApp();
@@ -69,41 +104,54 @@ describe('users and per-user isolation', () => {
 
   it('scopes sensors, leases, readings and data strictly to the owning user', async () => {
     const t = testApp();
-    const owner = await t.json<{ token: string; meta: { id: string } }>('/me/tokens', post({ name: 'phone' }));
-    expect(owner.token.startsWith('sgr_')).toBe(true);
-
-    // A personal access token belongs to the bootstrap user while no OIDC user has claimed it,
-    // and sees the same sensors as the legacy token.
-    const created = await t.json<{ serial: string }>('/sensors', { ...(post(SENSOR)), auth: owner.token });
+    const created = await t.json<{ serial: string }>('/sensors', post(SENSOR));
     expect(created.serial).toBe(SENSOR.serial);
-    await t.request('/readings', { ...(post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 1, valueMgdl: 100, kind: 'realtime' }] })), auth: owner.token });
-    await t.json('/me/data/prefs/theme', { method: 'PUT', body: JSON.stringify({ value: { dark: true } }), auth: owner.token });
+    await t.request('/readings', post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 1, valueMgdl: 100, kind: 'realtime' }] }));
+    await t.json('/me/data/prefs/theme', { method: 'PUT', body: JSON.stringify({ value: { dark: true } }) });
     const legacyMe = await t.json<{ user: { id: string } }>('/me');
     expect(legacyMe.user.id).toBe(BOOTSTRAP_USER_ID);
     expect(await t.json<{ sensors: unknown[] }>('/sensors')).toMatchObject({ sensors: [{ serial: SENSOR.serial }] });
     expect(await t.json<{ value: unknown }>('/me/data/prefs/theme')).toMatchObject({ value: { dark: true } });
   });
 
-  it('rejects a personal access token after it is revoked, and unknown tokens', async () => {
+  it('has no personal access token endpoints: device sign-in is the only way to get a credential', async () => {
     const t = testApp();
-    const minted = await t.json<{ token: string; meta: { id: string } }>('/me/tokens', post({ name: 'phone' }));
-    expect((await t.request('/sensors', { auth: minted.token })).status).toBe(200);
-    expect((await t.request('/me/tokens/' + minted.meta.id, { method: 'DELETE', auth: minted.token })).status).toBe(204);
-    expect((await t.request('/sensors', { auth: minted.token })).status).toBe(401);
+    expect((await t.request('/me/tokens')).status).toBe(404);
+    expect((await t.request('/me/tokens', post({ name: 'phone' }))).status).toBe(404);
+    expect((await t.request('/me/tokens/tok_x', { method: 'DELETE' })).status).toBe(404);
+    expect((await t.request('/me/tokens/revoke-all', post({}))).status).toBe(404);
     expect((await t.request('/sensors', { auth: 'sgr_nope' })).status).toBe(401);
   });
 
-  it('validates token names, expiry bounds and the token limit', async () => {
-    const t = testApp();
-    for (const body of [{}, { name: '' }, { name: 'n'.repeat(101) }, { name: 'x', expiresInDays: 0 }, { name: 'x', expiresInDays: 366 }, { name: 'x', expiresInDays: 1.5 }]) {
-      expect((await t.request('/me/tokens', post(body))).status).toBe(400);
-    }
-    const minted = await t.json<{ token: string; meta: { expiresAt: number } }>('/me/tokens', post({ name: 'short', expiresInDays: 1 }));
-    expect(minted.meta.expiresAt).toBe(NOW + 86400);
-    const list = await t.json<{ tokens: Array<{ name: string }> }>('/me/tokens', { auth: minted.token });
-    expect(list.tokens.map((token) => token.name)).toEqual(['short']);
-    t.setNow(NOW + 86401);
-    expect((await t.request('/sensors', { auth: minted.token })).status).toBe(401);
+  it('rejects a device credential after the device is signed out from the account page', async () => {
+    const { t, idp } = await oidcApp(['owner@example.org']);
+    const device = await signInDevice(t, idp, 'owner@example.org', 'iPhone', 'Sugar iOS');
+    expect(device.token.startsWith('sgr_')).toBe(true);
+    expect((await t.request('/sensors', { auth: device.token })).status).toBe(200);
+
+    const page = await (await t.request('/', { auth: null, headers: { cookie: device.cookie } })).text();
+    expect(page).toContain('iPhone');
+    expect(page).toContain('Sugar iOS');
+    expect(page).toContain(`action="/account/devices/${device.tokenId}/revoke"`);
+
+    const revoked = await t.request(`/account/devices/${device.tokenId}/revoke`, {
+      method: 'POST',
+      auth: null,
+      headers: { cookie: device.cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrf: device.csrf }).toString(),
+    });
+    expect(revoked.status).toBe(302);
+    expect(revoked.headers.get('location')).toBe('/');
+    expect((await t.request('/sensors', { auth: device.token })).status).toBe(401);
+    expect((await t.request('/sensors', { auth: 'sgr_nope' })).status).toBe(401);
+    // A second revoke of the same device finds nothing left to sign out.
+    const again = await t.request(`/account/devices/${device.tokenId}/revoke`, {
+      method: 'POST',
+      auth: null,
+      headers: { cookie: device.cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrf: device.csrf }).toString(),
+    });
+    expect(again.status).toBe(404);
   });
 
   it('stores per-user data documents with versioning, limits and listing', async () => {
@@ -174,47 +222,54 @@ describe('users and per-user isolation', () => {
     expect(ownerMe.user.role).toBe('admin');
     expect(partnerMe.user.role).toBe('member');
 
-    const ownerCsrf = await csrfFromPage(t, ownerSession);
-    const partnerCsrf = await csrfFromPage(t, partnerSession);
-    const ownerPat = await t.json<{ token: string }>('/me/tokens', { ...(post({ name: 'owner-phone' })), auth: null,
-      headers: { cookie: ownerSession, 'x-csrf-token': ownerCsrf } });
-    const partnerPat = await t.json<{ token: string }>('/me/tokens', { ...(post({ name: 'partner-phone' })), auth: null,
-      headers: { cookie: partnerSession, 'x-csrf-token': partnerCsrf } });
+    const ownerDevice = await signInDevice(t, idp, 'owner@example.org', 'owner-phone');
+    const partnerDevice = await signInDevice(t, idp, 'partner@example.org', 'partner-phone');
 
-    expect((await t.request('/sensors', { ...(post(SENSOR)), auth: ownerPat.token })).status).toBe(201);
-    expect((await t.request('/readings', { ...(post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 1, valueMgdl: 100, kind: 'realtime' }] })), auth: ownerPat.token })).status).toBe(200);
-    await t.json('/me/data/prefs/k', { method: 'PUT', body: JSON.stringify({ value: 'owner' }), auth: ownerPat.token });
+    expect((await t.request('/sensors', { ...(post(SENSOR)), auth: ownerDevice.token })).status).toBe(201);
+    expect((await t.request('/readings', { ...(post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 1, valueMgdl: 100, kind: 'realtime' }] })), auth: ownerDevice.token })).status).toBe(200);
+    await t.json('/me/data/prefs/k', { method: 'PUT', body: JSON.stringify({ value: 'owner' }), auth: ownerDevice.token });
 
-    // The partner sees none of it.
-    expect(await t.json<{ sensors: unknown[] }>('/sensors', { auth: partnerPat.token })).toEqual({ sensors: [] });
-    expect((await t.request(`/sensors/${SENSOR.serial}`, { auth: partnerPat.token })).status).toBe(404);
-    expect((await t.request(`/sensors/${SENSOR.serial}`, { method: 'PATCH', body: JSON.stringify({ label: 'mine' }), auth: partnerPat.token })).status).toBe(404);
-    expect((await t.request(`/sensors/${SENSOR.serial}`, { method: 'DELETE', auth: partnerPat.token })).status).toBe(404);
-    expect((await t.request(`/sensors/${SENSOR.serial}/lease`, { ...(post({ deviceId: 'x' })), auth: partnerPat.token })).status).toBe(404);
-    expect((await t.request(`/sensors/${SENSOR.serial}/lease`, { auth: partnerPat.token })).status).toBe(404);
-    expect((await t.request('/readings', { ...(post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 2, valueMgdl: 101, kind: 'realtime' }] })), auth: partnerPat.token })).status).toBe(400);
-    expect(await t.json<{ readings: unknown[] }>('/readings', { auth: partnerPat.token })).toEqual({ readings: [] });
-    expect(await t.json('/readings/latest?sensor=' + SENSOR.serial, { auth: partnerPat.token })).toEqual({ reading: null });
-    expect((await t.json<{ count: number }>(`/readings/summary?sensor=${SENSOR.serial}`, { auth: partnerPat.token })).count).toBe(0);
-    expect((await t.request('/me/data/prefs/k', { auth: partnerPat.token })).status).toBe(404);
-    expect(await t.json<{ documents: unknown[] }>('/me/data', { auth: partnerPat.token })).toEqual({ documents: [], now: NOW });
+    // The partner sees none of it, nor the owner's device.
+    expect(await t.json<{ sensors: unknown[] }>('/sensors', { auth: partnerDevice.token })).toEqual({ sensors: [] });
+    expect((await t.request(`/sensors/${SENSOR.serial}`, { auth: partnerDevice.token })).status).toBe(404);
+    expect((await t.request(`/sensors/${SENSOR.serial}`, { method: 'PATCH', body: JSON.stringify({ label: 'mine' }), auth: partnerDevice.token })).status).toBe(404);
+    expect((await t.request(`/sensors/${SENSOR.serial}`, { method: 'DELETE', auth: partnerDevice.token })).status).toBe(404);
+    expect((await t.request(`/sensors/${SENSOR.serial}/lease`, { ...(post({ deviceId: 'x' })), auth: partnerDevice.token })).status).toBe(404);
+    expect((await t.request(`/sensors/${SENSOR.serial}/lease`, { auth: partnerDevice.token })).status).toBe(404);
+    expect((await t.request('/readings', { ...(post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 2, valueMgdl: 101, kind: 'realtime' }] })), auth: partnerDevice.token })).status).toBe(400);
+    expect(await t.json<{ readings: unknown[] }>('/readings', { auth: partnerDevice.token })).toEqual({ readings: [] });
+    expect(await t.json('/readings/latest?sensor=' + SENSOR.serial, { auth: partnerDevice.token })).toEqual({ reading: null });
+    expect((await t.json<{ count: number }>(`/readings/summary?sensor=${SENSOR.serial}`, { auth: partnerDevice.token })).count).toBe(0);
+    expect((await t.request('/me/data/prefs/k', { auth: partnerDevice.token })).status).toBe(404);
+    expect(await t.json<{ documents: unknown[] }>('/me/data', { auth: partnerDevice.token })).toEqual({ documents: [], now: NOW });
+    const partnerPage = await (await t.request('/', { auth: null, headers: { cookie: partnerDevice.cookie } })).text();
+    expect(partnerPage).toContain('partner-phone');
+    expect(partnerPage).not.toContain('owner-phone');
+    const foreignRevoke = await t.request(`/account/devices/${ownerDevice.tokenId}/revoke`, {
+      method: 'POST',
+      auth: null,
+      headers: { cookie: partnerDevice.cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrf: partnerDevice.csrf }).toString(),
+    });
+    expect(foreignRevoke.status).toBe(404);
+    expect((await t.request('/sensors', { auth: ownerDevice.token })).status).toBe(200);
 
     // The partner cannot take over the serial either: the primary key is global, so it conflicts.
-    expect((await t.request('/sensors', { ...(post(SENSOR)), auth: partnerPat.token })).status).toBe(409);
+    expect((await t.request('/sensors', { ...(post(SENSOR)), auth: partnerDevice.token })).status).toBe(409);
 
     // Non-admins cannot use the admin endpoints.
-    expect((await t.request('/admin/users', { auth: partnerPat.token })).status).toBe(403);
-    expect((await t.request('/admin/allowed-emails', { ...(post({ email: 'x@example.org' })), auth: partnerPat.token })).status).toBe(403);
+    expect((await t.request('/admin/users', { auth: partnerDevice.token })).status).toBe(403);
+    expect((await t.request('/admin/allowed-emails', { ...(post({ email: 'x@example.org' })), auth: partnerDevice.token })).status).toBe(403);
 
     // Admin allowlist management works and is visible to admins.
-    const added = await t.request('/admin/allowed-emails', { ...(post({ email: 'new@example.org', role: 'member' })), auth: ownerPat.token });
+    const added = await t.request('/admin/allowed-emails', { ...(post({ email: 'new@example.org', role: 'member' })), auth: ownerDevice.token });
     expect(added.status).toBe(201);
-    expect((await t.request('/admin/allowed-emails', { ...(post({ email: 'new@example.org' })), auth: ownerPat.token })).status).toBe(409);
-    const users = await t.json<{ users: Array<{ id: string }>; allowedEmails: Array<{ email: string }> }>('/admin/users', { auth: ownerPat.token });
+    expect((await t.request('/admin/allowed-emails', { ...(post({ email: 'new@example.org' })), auth: ownerDevice.token })).status).toBe(409);
+    const users = await t.json<{ users: Array<{ id: string }>; allowedEmails: Array<{ email: string }> }>('/admin/users', { auth: ownerDevice.token });
     expect(users.users.map((user) => user.id)).toContain(partnerMe.user.id);
     expect(users.allowedEmails.map((entry) => entry.email)).toContain('new@example.org');
-    expect((await t.request('/admin/allowed-emails/new@example.org', { method: 'DELETE', auth: ownerPat.token })).status).toBe(204);
-    expect((await t.request('/admin/allowed-emails/new@example.org', { method: 'DELETE', auth: ownerPat.token })).status).toBe(404);
+    expect((await t.request('/admin/allowed-emails/new@example.org', { method: 'DELETE', auth: ownerDevice.token })).status).toBe(204);
+    expect((await t.request('/admin/allowed-emails/new@example.org', { method: 'DELETE', auth: ownerDevice.token })).status).toBe(404);
   });
 
   it('rejects sessions on the data API and requires CSRF for session mutations', async () => {
@@ -222,11 +277,17 @@ describe('users and per-user isolation', () => {
     const cookie = await signIn(t, 'owner@example.org', idp);
     expect((await t.request('/sensors', { auth: null, headers: { cookie } })).status).toBe(401);
     expect((await t.request('/me', { auth: null, headers: { cookie } })).status).toBe(200);
-    expect((await t.request('/me/tokens', { ...(post({ name: 'x' })), auth: null, headers: { cookie } })).status).toBe(403);
-    expect((await t.request('/me/tokens', { ...(post({ name: 'x' })), auth: null, headers: { cookie, origin: 'https://evil.example' } })).status).toBe(403);
+    const patch = (headers: Record<string, string>) => t.request('/me', {
+      method: 'PATCH',
+      auth: null,
+      headers: { cookie, 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ accountId: 'a4210000-1111-2222-3333-444455556666' }),
+    });
+    expect((await patch({})).status).toBe(403);
+    expect((await patch({ origin: 'https://evil.example' })).status).toBe(403);
     const csrf = await csrfFromPage(t, cookie);
-    expect((await t.request('/me/tokens', { ...(post({ name: 'x' })), auth: null, headers: { cookie, 'x-csrf-token': csrf } })).status).toBe(201);
-    expect((await t.request('/me/tokens', { ...(post({ name: 'y' })), auth: null, headers: { cookie, origin: PUBLIC_URL } })).status).toBe(201);
+    expect((await patch({ 'x-csrf-token': csrf })).status).toBe(200);
+    expect((await patch({ origin: PUBLIC_URL })).status).toBe(200);
   });
 });
 
@@ -353,16 +414,21 @@ describe('OIDC sign-in', () => {
     expect(done.user).toMatchObject({ id: BOOTSTRAP_USER_ID, role: 'admin' });
     expect((await t.request('/sensors', { auth: done.token })).status).toBe(200);
 
-    // The PAT is listed under the device name with its bounded lifetime, and the sign-in is single-use.
-    const tokens = await t.json<{ tokens: Array<{ name: string; expiresAt: number | null }> }>('/me/tokens', { auth: done.token });
-    expect(tokens.tokens[0]).toMatchObject({ name: 'Device sign-in: iPhone', expiresAt: NOW + 90 * 86400 });
+    // The device credential is listed on the account page with its bounded lifetime, and the sign-in is single-use.
+    const devicesPage = await (await t.request('/', { auth: null, headers: { cookie } })).text();
+    expect(devicesPage).toContain('iPhone');
+    expect(devicesPage).toContain('Sugar iOS');
+    expect(devicesPage).toContain('Signed-in devices');
+    expect(devicesPage).not.toContain('Personal access tokens');
+    expect(devicesPage).not.toContain('Create token');
+    expect(devicesPage).toContain(`action="/account/devices/${done.tokenId}/revoke"`);
     const replay = await t.request('/auth/device/token', { ...(post({ deviceCode: started.deviceCode })), auth: null });
     expect(replay.status).toBe(410);
     const again = await t.request('/auth/device/confirm', form({ id: confirm.confirmId, decision: 'approve', csrf }));
     expect(again.status).toBe(410);
   });
 
-  it('bounds the device-flow PAT lifetime with SUGAR_DEVICE_TOKEN_DAYS and defaults to 90 days', async () => {
+  it('bounds the device credential lifetime with SUGAR_DEVICE_TOKEN_DAYS and defaults to 90 days', async () => {
     const { t, idp } = await oidcApp(['owner@example.org'], { deviceTokenDays: 30 });
     const started = await t.json<{ deviceCode: string }>('/auth/device/start', { ...(post({ deviceName: 'iPad' })), auth: null });
     idp.approveDevice(started.deviceCode, 'owner@example.org');
@@ -536,11 +602,9 @@ describe('OIDC sign-in', () => {
 describe('metrics export with user and sensor labels', () => {
   it('tags exported series with the owning user id and the sensor serial', async () => {
     const { t, idp } = await oidcApp(['owner@example.org']);
-    const cookie = await signIn(t, 'owner@example.org', idp);
-    const csrf = await csrfFromPage(t, cookie);
-    const pat = await t.json<{ token: string }>('/me/tokens', { ...(post({ name: 'phone' })), auth: null, headers: { cookie, 'x-csrf-token': csrf } });
-    await t.request('/sensors', { ...(post(SENSOR)), auth: pat.token });
-    await t.request('/readings', { ...(post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 1, valueMgdl: 100, kind: 'realtime' }] })), auth: pat.token });
+    const device = await signInDevice(t, idp, 'owner@example.org', 'phone');
+    await t.request('/sensors', { ...(post(SENSOR)), auth: device.token });
+    await t.request('/readings', { ...(post({ readings: [{ sensorSerial: SENSOR.serial, lifeCount: 1, valueMgdl: 100, kind: 'realtime' }] })), auth: device.token });
     expect(t.exported).toEqual([`sugar_glucose_mgdl{user="${BOOTSTRAP_USER_ID}",sensor="SERIAL-001",kind="realtime"} 100 1700000060`]);
   });
 
@@ -556,6 +620,7 @@ describe('metrics export with user and sensor labels', () => {
     const body = await response.text();
     expect(body).toContain('sugar_build_info{version="0.2.0"} 1');
     expect(body).toContain('sugar_users 1');
+    expect(body).toContain('sugar_device_tokens_active 0');
     expect(body).toContain(`sugar_sensors{user="${BOOTSTRAP_USER_ID}",state="active"} 1`);
     expect(body).toContain(`sugar_readings{user="${BOOTSTRAP_USER_ID}"} 1`);
     expect(body).toContain(`sugar_readings_pending_export{user="${BOOTSTRAP_USER_ID}"} 0`);
@@ -563,47 +628,45 @@ describe('metrics export with user and sensor labels', () => {
 });
 
 describe('account page and sessions', () => {
-  it('serves the account page with a token form, creates a token from it and signs out with the form token', async () => {
+  it('serves the account page with a read-only device list, signs a device out from it and signs out with the form token', async () => {
     const { t, idp } = await oidcApp(['owner@example.org']);
     const cookie = await signIn(t, 'owner@example.org', idp);
     const page = await t.request('/', { auth: null, headers: { cookie } });
     expect(page.status).toBe(200);
     const html = await page.text();
     const csrf = /name="csrf" value="([^"]+)"/.exec(html)![1]!;
-    expect(html).toContain('Personal access tokens');
     expect(html).toContain('Not a medical device');
-    const form = new URLSearchParams({ name: 'iPhone', csrf });
-    const created = await t.request('/account/tokens', {
-      method: 'POST',
-      auth: null,
-      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
-      body: form.toString(),
-    });
-    expect(created.status).toBe(200);
-    const after = await created.text();
-    expect(after).toContain('New token (copy it now)');
-    const token = /<code>(sgr_[^<]+)<\/code>/.exec(after)![1]!;
-    expect((await t.request('/sensors', { auth: token })).status).toBe(200);
-    // The token list shows it, and revoking it from the form removes it.
-    const listed = await t.json<{ tokens: Array<{ id: string; name: string }> }>('/me/tokens', { auth: token });
-    expect(listed.tokens.map((entry) => entry.name)).toEqual(['iPhone']);
-    const revoked = await t.request(`/account/tokens/${listed.tokens[0]!.id}/delete`, {
-      method: 'POST',
-      auth: null,
-      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ csrf }).toString(),
-    });
-    expect(revoked.status).toBe(302);
-    expect((await t.request('/sensors', { auth: token })).status).toBe(401);
+    expect(html).toContain('Signed-in devices');
+    expect(html).toContain('No signed-in devices.');
+    expect(html).not.toContain('Personal access tokens');
+    expect(html).not.toContain('action="/account/tokens"');
+    expect((await t.request('/account/tokens', { method: 'POST', auth: null, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ name: 'x', csrf }).toString() })).status).toBe(404);
+    expect((await t.request('/account/tokens/tok_x/delete', { method: 'POST', auth: null, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf }).toString() })).status).toBe(404);
 
-    // A form post without the CSRF token is refused.
-    const noCsrf = await t.request('/account/tokens', {
+    // A device that signs in appears in the list, and Sign out cuts its credential off.
+    const device = await signInDevice(t, idp, 'owner@example.org', 'iPhone', 'Sugar iOS');
+    const listed = await (await t.request('/', { auth: null, headers: { cookie: device.cookie } })).text();
+    expect(listed).toContain('iPhone');
+    expect(listed).toContain('Sugar iOS');
+    expect(listed).toContain(`action="/account/devices/${device.tokenId}/revoke"`);
+
+    // The revoke form needs the CSRF token and a session, and refuses bearer tokens.
+    const revoke = (headers: Record<string, string>, body: Record<string, string>, auth?: string) => t.request(`/account/devices/${device.tokenId}/revoke`, {
       method: 'POST',
-      auth: null,
-      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ name: 'x' }).toString(),
+      auth: auth ?? null,
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+      body: new URLSearchParams(body).toString(),
     });
-    expect(noCsrf.status).toBe(403);
+    expect((await revoke({ cookie: device.cookie }, {})).status).toBe(403);
+    expect((await revoke({}, { csrf: device.csrf })).status).toBe(401);
+    expect((await revoke({ 'content-type': 'application/x-www-form-urlencoded' }, { csrf: device.csrf }, device.token)).status).toBe(403);
+    expect((await t.request('/sensors', { auth: device.token })).status).toBe(200);
+    const revoked = await revoke({ cookie: device.cookie }, { csrf: device.csrf });
+    expect(revoked.status).toBe(302);
+    expect(revoked.headers.get('location')).toBe('/');
+    expect((await t.request('/sensors', { auth: device.token })).status).toBe(401);
+    const after = await (await t.request('/', { auth: null, headers: { cookie: device.cookie } })).text();
+    expect(after).toContain('No signed-in devices.');
 
     // Signing out drops the session.
     const logout = await t.request('/auth/logout', {
@@ -626,15 +689,6 @@ describe('account page and sessions', () => {
       headers: { cookie: 'sugar_oidc_attempt=eyJzdGF0ZSI6IngifQ.forged' },
     });
     expect(forged.status).toBe(400);
-  });
-
-  it('refuses a token belonging to another user after it was revoked and allows revoke-all', async () => {
-    const t = testApp();
-    const first = await t.json<{ token: string; meta: { id: string } }>('/me/tokens', post({ name: 'one' }));
-    await t.json('/me/tokens', post({ name: 'two' }));
-    const all = await t.json<{ revoked: number }>('/me/tokens/revoke-all', { ...(post({})), auth: first.token });
-    expect(all.revoked).toBe(2);
-    expect((await t.request('/sensors', { auth: first.token })).status).toBe(401);
   });
 
   it('enforces the per-user key quota', async () => {
@@ -666,17 +720,14 @@ describe('sensor account ID', () => {
       accountId: null,
     });
 
-    const pat = await t.json<{ token: string }>('/me/tokens', post({ name: 'phone' }));
     const set = await t.json<{ user: { id: string; accountId: string | null } }>('/me', {
       method: 'PATCH',
       body: JSON.stringify({ accountId: ACCOUNT_ID }),
-      auth: pat.token,
     });
     expect(set.user).toEqual({ ...initial.user, accountId: ACCOUNT_ID });
-    expect(await t.json<{ user: { accountId: string | null } }>('/me', { auth: pat.token })).toMatchObject({ user: { accountId: ACCOUNT_ID } });
     expect(await t.json<{ user: { accountId: string | null } }>('/me')).toMatchObject({ user: { accountId: ACCOUNT_ID } });
 
-    // Surrounding whitespace is trimmed; the legacy token and a PAT see the same user.
+    // Surrounding whitespace is trimmed.
     const trimmed = await t.json<{ user: { accountId: string | null } }>('/me', {
       method: 'PATCH',
       body: JSON.stringify({ accountId: `  ${ACCOUNT_ID}  ` }),
@@ -859,7 +910,7 @@ describe('storage migration', () => {
     first.createUser({ id: 'u_existing', email: 'existing@example.org', name: 'Existing', role: 'member', issuer: ISSUER, subject: 'existing' }, NOW);
     first.close();
     const db = new DatabaseSync(file);
-    db.exec('ALTER TABLE users DROP COLUMN account_id; PRAGMA user_version = 3;');
+    db.exec('ALTER TABLE users DROP COLUMN account_id; ALTER TABLE api_tokens DROP COLUMN device_name; ALTER TABLE api_tokens DROP COLUMN client; PRAGMA user_version = 3;');
     db.close();
 
     const store = new Store(file);
@@ -868,6 +919,50 @@ describe('storage migration', () => {
     expect(store.setUserAccountId('u_existing', 'a4210000-1111-2222-3333-444455556666')?.accountId).toBe('a4210000-1111-2222-3333-444455556666');
     expect(store.setUserAccountId('u_existing', null)?.accountId).toBeNull();
     expect(store.setUserAccountId('u_missing', 'abcd')).toBeNull();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('device credential migration', () => {
+  it('revokes old personal access tokens and attributes existing device credentials to their device', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'sugar-migrate-devices-'));
+    const file = join(dir, 'sugar.sqlite');
+    // Build the previous schema (device_signins without token binding, api_tokens without device columns).
+    const first = new Store(file);
+    first.ensureBootstrapUser(NOW);
+    first.close();
+    const db = new DatabaseSync(file);
+    db.exec(`
+      ALTER TABLE api_tokens DROP COLUMN device_name;
+      ALTER TABLE api_tokens DROP COLUMN client;
+      PRAGMA user_version = 4;
+      INSERT INTO api_tokens (id, user_id, name, token_hash, created_at, expires_at) VALUES
+        ('tok_pat', 'household', 'phone', 'hash-pat', 1000, NULL),
+        ('tok_forever', 'household', 'Device sign-in: Old phone', 'hash-forever', 1000, NULL),
+        ('tok_device', 'household', 'Device sign-in: iPhone', 'hash-device', 1000, 4102444800),
+        ('tok_orphan', 'household', 'Device sign-in: iPad', 'hash-orphan', 1000, 4102444800);
+      INSERT INTO device_signins (id, device_code_hash, device_name, client, ip_hash, user_id, status, created_at, expires_at, decided_at)
+        VALUES ('dev_1', 'code-1', 'iPhone', 'Sugar iOS', 'ip', 'household', 'consumed', 900, 1200, 1000);
+    `);
+    db.close();
+
+    const store = new Store(file);
+    // A personal access token (no 'Device sign-in:' name) is revoked.
+    expect(store.findDeviceTokenByHash('hash-pat', NOW)).toBeNull();
+    // A device credential without an expiry is revoked too: device credentials always expire.
+    expect(store.findDeviceTokenByHash('hash-forever', NOW)).toBeNull();
+    const devices = store.listDevices('household', NOW);
+    expect(devices.map((device) => ({ id: device.id, deviceName: device.deviceName, client: device.client, expiresAt: device.expiresAt }))).toEqual([
+      { id: 'tok_orphan', deviceName: 'iPad', client: null, expiresAt: 4102444800 },
+      { id: 'tok_device', deviceName: 'iPhone', client: 'Sugar iOS', expiresAt: 4102444800 },
+    ]);
+    expect(store.findDeviceTokenByHash('hash-device', NOW)).toMatchObject({ token: { deviceName: 'iPhone', client: 'Sugar iOS' }, user: { id: 'household' } });
+    expect(store.metricsSnapshot(NOW).activeDeviceTokens).toBe(2);
     store.close();
     rmSync(dir, { recursive: true, force: true });
   });
