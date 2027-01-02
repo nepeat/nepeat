@@ -22,6 +22,7 @@ $home = $conf['start'];
         } catch {}
     </script>
     <?php tpl_metaheaders() ?>
+    <?= tpl_favicon(['favicon', 'generic', 'mobile']) ?>
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <?php tpl_includeFile('meta.html') ?>
 </head>

@@ -18,6 +18,18 @@ jQuery(() => {
         row.append(heading, edit);
     }
 
+    const contents = document.querySelector<HTMLElement>('#dw__toc');
+    const rows = [...document.querySelectorAll<HTMLElement>('.section-title')];
+    const article = document.querySelector('.page');
+    if (contents && article) new ResizeObserver(() => {
+        for (const row of rows) row.classList.remove('below-contents');
+        const style = getComputedStyle(contents);
+        if (style.float === 'none') return;
+        const end = contents.getBoundingClientRect().bottom + parseFloat(style.marginBottom);
+        rows.find(row => row.getBoundingClientRect().top < end
+            && (row.nextElementSibling?.getBoundingClientRect().top ?? 0) >= end)?.classList.add('below-contents');
+    }).observe(article);
+
     const toc = document.querySelector<HTMLElement & { setState?: (state: number) => void }>('#dw__toc h3');
     if (!toc?.setState) return;
     let narrow: boolean | undefined;
