@@ -39,8 +39,10 @@ ENV NODE_ENV=production \
     METRICS_PORT=9090 \
     DATA_DIR=/data
 COPY binventory/migrations ./migrations
-COPY binventory/src/server/exifless/LICENSE ./licenses/exifless
+COPY binventory/LICENSE ./licenses/LICENSE
+RUN apk list --installed | sed 's/ \[installed\]$//' | sort > licenses/SYSTEM-PACKAGES.txt
 COPY --from=build /app/binventory/dist ./dist
+RUN mv dist/licenses/THIRD-PARTY.md licenses/ && rmdir dist/licenses
 COPY --from=build /runtime ./node_modules
 RUN mkdir /data && chown node:node /data
 VOLUME /data

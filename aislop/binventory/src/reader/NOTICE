@@ -12,4 +12,7 @@ det.onnx is PP-OCRv6_det_tiny as RapidOCR publishes it, unchanged. stamp.onnx is
 
 The photos that they were trained on are from Open Food Facts contributors (CC BY-SA 3.0), ExpDate by Ahmet Cagatay Seker
 and Sang Chul Ahn (CC BY 4.0) and Preussenquelle Bottle-Cap Date Stamps by David Goll and Leonie Weber (CC BY 4.0).
+The license of the photos from Open Food Facts asks that works made from them are shared under the same terms. Whether that
+includes a model that was trained on them is not settled.
+
 dev/stamps/README.md in https://github.com/nepeat/nepeat has the addresses.

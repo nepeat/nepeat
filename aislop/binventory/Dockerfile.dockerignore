@@ -7,6 +7,8 @@
 !frontend/src
 !binventory/migrations
 !binventory/src
+!binventory/LICENSE
+!binventory/dev/licenses.ts
 !binventory/package.json
 !binventory/tsconfig.json
 !binventory/vite.config.ts

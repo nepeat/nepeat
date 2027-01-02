@@ -261,6 +261,10 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:8080/readyz
           curl --fail --silent --show-error http://127.0.0.1:9090/metrics | grep binventory_build_info
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/overview)" = 503
+          # The first is only used by a worker of the pages, which is a build of its own.
+          for entry in '^| @gltf-transform/core ' '^| @fontsource/' '^## Skia$'; do docker exec app grep -q "$entry" licenses/THIRD-PARTY.md; done
+          docker exec app grep -q '^musl-' licenses/SYSTEM-PACKAGES.txt
+          docker exec app grep -q 'Permission is hereby granted' licenses/LICENSE
           docker stop app
           test "$(docker inspect --format '{{.State.ExitCode}}' app)" = 0
       - name: Start PostgreSQL

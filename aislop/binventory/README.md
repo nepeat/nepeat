@@ -1078,6 +1078,9 @@ PostgreSQL and a bucket it writes nothing to disk, and with SQLite only to
 | `latest`, `sha-<commit>` | after each change on master |
 | `nightly`, `nightly-<date>` | every night, with fresh base images |
 
+The licenses of everything in the image are in `/app/licenses`. `dev/licenses.ts` collects those of the libraries during the
+build, which stops at a package that does not name one.
+
 ### Settings
 
 | Variable | Value |
