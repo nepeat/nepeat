@@ -7,4 +7,7 @@ CREATE TABLE email_days (
 );
 CREATE INDEX email_days_by_batch ON email_days (batch) WHERE batch IS NOT NULL;
 -- Photos of one paper are put together after the answer, so the day waits here.
-ALTER TABLE uploads ADD COLUMN emailed date;
+CREATE TABLE upload_emails (
+    job text PRIMARY KEY REFERENCES uploads ON DELETE CASCADE,
+    day date NOT NULL
+);
