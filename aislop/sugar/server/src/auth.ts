@@ -8,7 +8,6 @@ export const SESSION_COOKIE = 'sugar_session';
 export const ATTEMPT_COOKIE = 'sugar_oidc_attempt';
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const ATTEMPT_TTL_SECONDS = 10 * 60;
-export const TOKEN_MAX_TTL_DAYS = 365;
 export const DEVICE_TOKEN_DAYS_DEFAULT = 90;
 export const DEVICE_TOKEN_DAYS_MAX = 365;
 
@@ -23,7 +22,7 @@ export interface OidcSettings {
   allowedEmails: string[];
   /** Display name of the first admin (like binventory's FIRST_USER). Defaults to the email's local part. */
   firstUserName?: string;
-  /** Lifetime in days of the PAT minted by a device sign-in (default 90, capped at 365). */
+  /** Lifetime in days of the device credential issued by a device sign-in (default 90, capped at 365). */
   deviceTokenDays?: number;
 }
 
@@ -103,8 +102,8 @@ export class Auth {
     return this.oidc?.publicUrl.replace(/\/+$/, '') ?? '';
   }
 
-  /** Resolves a bearer credential: the legacy household token or a personal access token. */
-  authenticate(header: string | undefined): { user: User; kind: 'legacy' | 'token'; tokenId?: string } | null {
+  /** Resolves a bearer credential: the legacy household token (scripts) or a device credential from device sign-in. */
+  authenticate(header: string | undefined): { user: User; kind: 'legacy' | 'device'; tokenId?: string } | null {
     const raw = bearerToken(header);
     if (!raw) return null;
     if (this.legacyToken && tokensEqual(raw, this.legacyToken)) {
@@ -112,10 +111,10 @@ export class Auth {
       return { user, kind: 'legacy' };
     }
     if (!raw.startsWith(TOKEN_PREFIX)) return null;
-    const found = this.store.findTokenByHash(hashToken(raw), this.now());
+    const found = this.store.findDeviceTokenByHash(hashToken(raw), this.now());
     if (!found) return null;
-    this.store.touchToken(found.token.id, this.now());
-    return { user: found.user, kind: 'token', tokenId: found.token.id };
+    this.store.touchDeviceToken(found.token.id, this.now());
+    return { user: found.user, kind: 'device', tokenId: found.token.id };
   }
 
   /** Resolves a signed-in web session cookie. */
@@ -235,7 +234,7 @@ export class Auth {
     return { user, sessionId, csrf };
   }
 
-  /** Lifetime in days of the PAT minted by a device sign-in: bounded, env-tunable, never null. */
+  /** Lifetime in days of the device credential issued by a device sign-in: bounded, env-tunable, never null. */
   get deviceTokenDays(): number {
     const configured = this.oidc?.deviceTokenDays;
     if (configured === undefined || !Number.isFinite(configured) || configured < 1) return DEVICE_TOKEN_DAYS_DEFAULT;
@@ -255,7 +254,7 @@ export class Auth {
   /**
    * Starts an OAuth 2.0 device authorization for the iOS app. The app polls `pollDevice` until
    * the person approves in their browser; the server then asks that person to confirm the named
-   * device on the Sugar origin before a freshly minted PAT (the app's bearer credential) is issued.
+   * device on the Sugar origin before a freshly minted device credential (the app's bearer token) is issued.
    */
   async beginDevice(): Promise<{
     deviceCode: string;
