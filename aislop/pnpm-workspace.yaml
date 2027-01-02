@@ -2,6 +2,7 @@ packages:
   - binventory
   - papers/web
   - stripes
+  - sugar/server
   - frontend
 
 allowBuilds:
