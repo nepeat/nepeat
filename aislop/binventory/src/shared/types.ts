@@ -250,8 +250,8 @@ export interface EventDetail {
     Partial<Pick<Thing, 'state' | 'soldPriceCents' | 'soldCurrency' | 'disposedOn'>>;
   /** What there was before the last of it went, for putting it back. */
   used?: Pick<Thing, 'quantity' | 'estimate' | 'level' | 'lots' | 'sighting'>;
-  /** The same for a count that left some. */
-  was?: EventDetail['used'];
+  /** The same for a count that left some, with when it was last seen after that. */
+  was?: NonNullable<EventDetail['used']> & { at: number };
   /** How it was while there was none, for taking back the lots that were stowed at once. */
   out?: Pick<Thing, 'parent' | 'quantity' | 'level' | 'food' | 'lots' | 'sighting'>;
 }

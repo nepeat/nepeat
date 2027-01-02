@@ -130,12 +130,13 @@ export async function applyLot(
   lots[found ? index : lots.length] = { ...lot, quantity };
   const left = totalOf(checked(lots));
   const place = left > 0 ? await comeBack(actor.db, thing, to) : thing.parent;
+  const seenAt = Math.max(actor.now, thing.lastSeenAt + 1);
   if (unlink) {
     await actor.db.run('UPDATE things SET stock_lots = ?, quantity = ? WHERE id = ?', JSON.stringify(lots), left, thing.id);
   } else {
     await actor.db.run(
       'UPDATE things SET stock_lots = ?, quantity = ?, misses = 0, last_seen_at = ? WHERE id = ?',
-      JSON.stringify(lots), left, Math.max(actor.now, thing.lastSeenAt + 1), thing.id,
+      JSON.stringify(lots), left, seenAt, thing.id,
     );
   }
   const type = restores ? 'restored' : ({ stow: 'restocked', take: 'picked', count: 'counted', discard: 'discarded' } as const)[action];
@@ -143,7 +144,7 @@ export async function applyLot(
     type, thing: thing.id, ...(adding ? { ...(place !== thing.parent && { from: thing.parent }), to: place } : { from: thing.parent }), ...(restores && { restores }),
     detail: {
       lot: { ...lot, quantity: amount }, lotLeft: quantity, left, ...(left === 0 && usedUpBy(thing)),
-      ...(action === 'count' && quantity !== found!.quantity && { previousLot: found!.quantity, ...(left > 0 && { was: stockOf(thing) }) }),
+      ...(action === 'count' && quantity !== found!.quantity && { previousLot: found!.quantity, ...(left > 0 && { was: { ...stockOf(thing), at: seenAt } }) }),
       ...(action === 'take' && { take: amount }),
       ...(adding && { add: amount }),
       ...((action === 'discard' || restores) && { place: thing.path.map(({ name }) => name).join(' › ') }),

@@ -63,6 +63,15 @@ describe('a member who counted', () => {
     expect((await app.thing(screws.id)).quantity).toBe(37);
   });
 
+  it('does not take a count back after somebody saw the item in its bin', async () => {
+    const screws = await supply();
+    await count(screws, 37, 40);
+    const { id } = await latest(screws);
+    expect((await app.send('POST', `/api/things/${bin.id}/count`, { startedAt: Date.now() + 5000, seen: await inBin() })).status).toBe(200);
+    expect((await send('mia', screws, 'stock/undo', { correction: id })).status).toBe(409);
+    expect((await app.thing(screws.id)).quantity).toBe(37);
+  });
+
   it('confirms a number that was right', async () => {
     const screws = await supply();
     await count(screws, 40, 40);
