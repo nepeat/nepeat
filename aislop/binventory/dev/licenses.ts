@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 
-/** What a build took from other packages, as a list of their folders. The build of the image reads and removes it. */
+/** What a build took from other packages, as a list of their folders. Only `pnpm run build` asks for it, and removes it again. */
 const LIST = '.packages.json';
 const LICENSE_FILE = /^(licen[sc]e|copying|notice|third-party)/i;
 
@@ -26,7 +26,9 @@ export function listPackages(): { main: Plugin; worker: () => Plugin[] } {
   return {
     main: {
       ...collect('list-packages'),
-      writeBundle: ({ dir }) => writeFileSync(join(dir!, LIST), JSON.stringify([...folders].sort())),
+      writeBundle({ dir }) {
+        if (process.env['LIST_PACKAGES']) writeFileSync(join(dir!, LIST), JSON.stringify([...folders].sort()));
+      },
     },
     worker: () => [collect('list-packages-of-worker')],
   };
@@ -60,7 +62,7 @@ function readPackage(folder: string): Package {
 const ALSO = [
   'node_modules/@napi-rs/canvas', 'node_modules/zxing-wasm', 'node_modules/@fontsource/*', 'node_modules/@fontsource-variable/*',
   'node_modules/tailwindcss', 'node_modules/vite',
-  ...['three', 'lit', 'lit-html', 'lit-element', '@lit/reactive-element', '@monogrid/gainmap-js'].map((name) => `../node_modules/.pnpm/node_modules/${name}`),
+  ...['@napi-rs/canvas-*', 'rolldown', 'three', 'lit', 'lit-html', 'lit-element', '@lit/reactive-element', '@monogrid/gainmap-js'].map((name) => `../node_modules/.pnpm/node_modules/${name}`),
 ];
 
 const INTRODUCTION = `# Licenses of what is in this image

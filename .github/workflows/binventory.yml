@@ -265,6 +265,7 @@ jobs:
           for entry in '^| @gltf-transform/core ' '^| @fontsource/' '^## Skia$'; do docker exec app grep -q "$entry" licenses/THIRD-PARTY.md; done
           docker exec app grep -q '^musl-' licenses/SYSTEM-PACKAGES.txt
           docker exec app grep -q 'Permission is hereby granted' licenses/LICENSE
+          docker exec app ls /usr/local/LICENSE /opt/ocr/NOTICE /opt/ocr/LICENSE /opt/ocr/MODEL_LICENSES.md
           docker stop app
           test "$(docker inspect --format '{{.State.ExitCode}}' app)" = 0
       - name: Start PostgreSQL
