@@ -16,6 +16,7 @@ import { sendFile, storeFile, type Upload } from './files.js';
 import { recordEvent } from './history.js';
 import { deleteFile, dropFiles, queueRemovals } from './pending-files.js';
 import { selectProducts } from './products.js';
+import { mayWrite } from './households.js';
 import { checksForThing, orderChecks } from './return-checks.js';
 import type { Database, FileStore, Queries } from './storage.js';
 import { orderHistory } from './subject-history.js';
@@ -88,6 +89,8 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
   const checks = order.returnBy ? await orderChecks(db, id) : undefined;
   return {
     ...order,
+    // The history of an order hides these from everybody.
+    ...(!mayWrite() && { billingAddress: null, shippingAddress: null }),
     ...(checks && { checks }),
     version,
     deleteVersion: fingerprint([version, arrivals, files, ...(checks?.map(({ version }) => version) ?? [])]),
@@ -101,8 +104,8 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
         arrivals: arrived,
       };
     }),
-    files,
-    ...(invoices.length && { invoices }),
+    files: mayWrite() ? files : [],
+    ...(invoices.length && mayWrite() && { invoices }),
   };
 }
 

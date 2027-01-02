@@ -54,6 +54,7 @@ export interface PickList {
   id: number;
   name: string;
   createdBy: string;
+  creator?: number;
   createdAt: number;
   closedAt: number | null;
   revision: number;

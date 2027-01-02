@@ -5,6 +5,7 @@ import { fullName, nameOfPlace, tagged } from '../shared/names.js';
 import { isGone, isPlaceType, type Thing } from '../shared/types.js';
 import { fail, fingerprint, type Actor } from './context.js';
 import { recordEvent } from './history.js';
+import { requireWriter } from './households.js';
 import { requireAvailable } from './loan-items.js';
 import { lend, lendable, undoLoan } from './loans.js';
 import type { Queries } from './storage.js';
@@ -32,6 +33,7 @@ async function revision(db: Queries, things: Thing[], moving: boolean) {
 }
 
 async function plan(db: Queries, items: Gathered[], action: GatherAction) {
+  if (action.kind === 'for_sale') requireWriter();
   if (action.kind === 'nothing') {
     const lines = items.map(({ thing, quantity }) => `${quantity} × ${fullName(thing)} · No inventory change.`);
     return { changes: [], lines, version: fingerprint([action, items]) };
@@ -128,6 +130,7 @@ export async function finishGather(
 
 export async function undoGather(actor: Actor<Queries>, { kind, before, after }: GatherReceipt): Promise<void> {
   const { db } = actor;
+  if (kind === 'for_sale') requireWriter();
   const changed = await readThings(db, before.map(({ id }) => id));
   if (after !== await revision(db, changed, kind === 'move' || kind === 'lend')) {
     throw fail(409, 'Something changed since you finished. Check the inventory before putting it back.');

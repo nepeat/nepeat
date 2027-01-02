@@ -1,11 +1,12 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { Context } from 'hono';
+import { WRITERS_ONLY } from '../shared/households.js';
 import { chargeAssistant, requireAssistant, type Assistant } from './assistants.js';
 import { preparePhoto } from './assistant-photos.js';
 import { changeOnce, fail, readUpload, type Actor } from './context.js';
 import { attachFile, claimFile, listFiles, stageFile } from './files.js';
 import { recordEvent } from './history.js';
-import { requireHousehold } from './households.js';
+import { requireHousehold, roleIn } from './households.js';
 import { limitAssistantUploads } from './limit-calls.js';
 import { attachOrderFile, getOrder } from './orders.js';
 import { keyOf } from './pending-files.js';
@@ -40,13 +41,17 @@ const ticket = (token: string, handle: string) => createHmac('sha256', token).up
 
 export async function putPhoto(c: Context, db: Database, files: FileStore, settings: SignInSettings) {
   const digest = hash(/^Bearer ([\w-]{43})$/i.exec(c.req.header('authorization') ?? '')?.[1] ?? '');
-  const upload = await db.first<{ token_id: number; issuer: string; only: number | null }>(
-    `SELECT u.token_id, l.issuer, l.only_household_id AS "only" FROM assistant_uploads u JOIN assistant_tokens a ON a.id = u.token_id
+  const upload = await db.first<{ token_id: number; person: number; issuer: string; only: number | null }>(
+    `SELECT u.token_id, l.user_id AS person, l.issuer, l.only_household_id AS "only" FROM assistant_uploads u JOIN assistant_tokens a ON a.id = u.token_id
      JOIN logins l ON l.id = a.login_id WHERE u.put_hash = ? AND u.expires_at > ? AND u.file_id IS NULL AND a.access = 'change'
      AND a.resource = ? AND a.household_id = ?`,
     digest, Date.now(), `${settings.publicUrl}/mcp`, requireHousehold(),
   );
   if (!upload || !isConfigured(upload, settings.providers)) throw unavailable();
+  const requireWriter = async (db: Queries) => {
+    if (await roleIn(db, requireHousehold(), upload.person) === 'member') throw fail(403, WRITERS_ONLY);
+  };
+  await requireWriter(db);
   await requireAssistant(db, upload.token_id);
   return limitAssistantUploads(c, async () => {
     await chargeAssistant(db, upload.token_id, 3);
@@ -54,6 +59,7 @@ export async function putPhoto(c: Context, db: Database, files: FileStore, setti
     const id = await stageFile(db, files, file);
     await db.transaction(async (tx) => {
       await requireAssistant(tx, upload.token_id);
+      await requireWriter(tx);
       const saved = await tx.first(
         `UPDATE assistant_uploads SET file_id = ?, size = ?
          WHERE put_hash = ? AND expires_at > ? AND file_id IS NULL RETURNING handle`,

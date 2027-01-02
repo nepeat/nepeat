@@ -1,5 +1,6 @@
 import type { Account } from '../shared/types.js';
 import { fail } from './context.js';
+import { setWriter } from './households.js';
 import { findInvite, holdPerson, problemWith, type InviteProof } from './invites.js';
 import { securityEvent } from './security-events.js';
 import type { FirstUser, Provider } from './settings.js';
@@ -165,6 +166,7 @@ export async function resolveSignIn(
       userId, invite.id, ...invite.hashes, now,
     );
     if (!accepted) throw fail(409, 'That invite is no longer open.');
+    if (current!.household_id !== null) await setWriter(db, current!.household_id, userId, !current!.is_restricted);
     return current!.household_id ?? start!(userId);
   };
   if (known) {

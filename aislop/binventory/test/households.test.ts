@@ -27,7 +27,7 @@ it('lets everyone see roles but keeps contact details, pending invites and chang
   const edit = { action: 'rename', name: '  Maple Street ', country: ' Canada ' };
   await app.send('POST', path + '/invites');
   expect(await (await member.read()).json()).toMatchObject({
-    name: 'Home', role: 'member', invites: [],
+    name: 'Home', role: 'writer', invites: [],
     people: [{ name: 'demo', admin: true, emails: [] }, { name: 'Morgan', admin: false, emails: [] }],
   });
   for (const input of [promote, edit, { action: 'close', name: 'Home' }, { action: 'handover', person: 1 }]) {

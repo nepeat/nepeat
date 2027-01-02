@@ -11,6 +11,7 @@ import { UNKNOWN_NUMBER, unitKeys } from '../shared/units.js';
 import type { Database, Queries } from './storage.js';
 import { PAIRING_KEYS, PRIVATE_KEYS, pairingMatches } from './attributes.js';
 import { visible } from './empty-bins.js';
+import { mayWrite } from './households.js';
 import { markResults } from './rack-layout.js';
 import { findThings, listPlaces, matchingThings, named, SHORT_ID } from './things.js';
 import { hasSome } from './used-up.js';
@@ -20,7 +21,7 @@ const GONE = "t.state IN ('sold', 'given_away', 'thrown_out')";
 /** Without the word that stands for an unknown one, because that is not a number. */
 const SERIAL = `CASE lower(t.serial_number) WHEN '${UNKNOWN_NUMBER.toLowerCase()}' THEN '' ELSE t.serial_number END`;
 const PLAIN_SERIAL = String.raw`regexp_replace(lower(${SERIAL}), '[\s\u00a0\u2007\u202f\ufeff:-]', '', 'g')`;
-const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || ${assistant ? "CASE WHEN lower(t.description) LIKE '%ilo factory defaults,%' THEN '' ELSE t.description END" : 't.description'} || ' ' || t.elevation
+const haystack = (kind: Database['kind'], withoutLogins: boolean) => `lower(COALESCE(t.old_code, '') || ' ' || t.name || ' ' || ${withoutLogins ? "CASE WHEN lower(t.description) LIKE '%ilo factory defaults,%' THEN '' ELSE t.description END" : 't.description'} || ' ' || t.elevation
   || ' ' || CASE WHEN t.serial_number = '' THEN '' ELSE ${SERIAL} || ' ' || replace(${SERIAL}, '-', '') || ' ' || ${PLAIN_SERIAL} END
   || ' ' || t.asset_tag || ' ' || t.barcode || ' ' || t.seller
   || ' ' || COALESCE(t.one_off_kind, '')
@@ -34,16 +35,16 @@ const haystack = (kind: Database['kind'], assistant: boolean) => `lower(COALESCE
   || ' ' || COALESCE(t.slot, '')
   || CASE WHEN t.drawer_owner = t.parent_id THEN CASE t.drawer_size WHEN 'case' THEN ' case ' ELSE ' drawer ' END || t.drawer ELSE '' END
   || CASE WHEN t.organizer IS NOT NULL THEN ' organizer' WHEN t.toolbox IS NOT NULL THEN ' toolbox' WHEN t.grid IS NOT NULL THEN ' case' ELSE '' END
-  ${assistant ? '' : "|| ' ' || COALESCE(login.hostname, '')"}
+  ${withoutLogins ? '' : "|| ' ' || COALESCE(login.hostname, '')"}
   || ' ' || COALESCE(notes.text, '')
   || ' ' || COALESCE(tags.text, '')
   || ' ' || COALESCE(v.name, '') || ' ' || COALESCE(p.name, '') || ' ' || COALESCE(p.model, '')
   || ' ' || COALESCE(parts.text, '')
   || ' ' || COALESCE(numbers.text, ''))`;
 /** Everything with the texts to look through, made once and not again for each word. */
-const withTexts = (kind: Database['kind'], assistant: boolean) => `WITH texts AS MATERIALIZED (
+const withTexts = (kind: Database['kind'], withoutLogins: boolean) => `WITH texts AS MATERIALIZED (
   SELECT t.id, t.old_code, t.name, t.asset_tag, t.barcode, t.product, t.one_off_kind, t.state, t.created_at, t.removed_at,
-    CASE WHEN t.serial_number = '' THEN '' ELSE ${PLAIN_SERIAL} END AS plain_serial, ${haystack(kind, assistant)} AS fields,
+    CASE WHEN t.serial_number = '' THEN '' ELSE ${PLAIN_SERIAL} END AS plain_serial, ${haystack(kind, withoutLogins)} AS fields,
     CASE WHEN ${PART} THEN lower(around.name) || ', ' ELSE '' END AS around
   FROM things t LEFT JOIN products p ON p.id = t.product LEFT JOIN vendors v ON v.id = p.vendor
   LEFT JOIN things around ON around.id = t.parent_id
@@ -264,7 +265,7 @@ export async function search(db: Database, query: string, { scanned, oneOffs, ho
     values,
     `${distance} <= 1 DESC, ${GONE}, ${distance},
      CASE WHEN ${isPartOfNumber} THEN t.old_code END NULLS FIRST, lower(t.name), t.created_at, t.id ${legacy}`,
-    limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant), from: 'texts', suggest: suggest ? addClose : undefined, tagged },
+    limit ?? Infinity, include, offset, { before: withTexts(db.kind, assistant || !mayWrite()), from: 'texts', suggest: suggest ? addClose : undefined, tagged },
   );
   if (!assistant) await markResults(db, page.rows);
   for (const row of page.rows) {

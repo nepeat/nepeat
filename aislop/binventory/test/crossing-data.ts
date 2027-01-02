@@ -98,7 +98,7 @@ export async function fill({ db, directory }: TestApp, site: Site, marker: strin
   });
   const orderFile = await send<{ id: string }>('POST', `/api/orders/${order.id}/files?name=${marker}.png`, undefined, upload);
   const invoice = `${marker}-paper`;
-  await asMember(household, userId, () => keepSent({ db, userId, now: 1 }, openDirectory(directory), {
+  await asMember(household, userId, 'owner', () => keepSent({ db, userId, now: 1 }, openDirectory(directory), {
     paper: invoice, file: { size: png.length, body: new Blob([png]).stream() },
     invoice: sentInvoice.parse({
       title: `${marker} invoice`, kind: 'Bill', seller: `${marker} shop`, number: null, date: DAY, currency: 'USD', total: '3.00', lines: [],

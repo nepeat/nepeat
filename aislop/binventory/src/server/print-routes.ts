@@ -20,7 +20,7 @@ import {
   type ToComputer,
 } from '../shared/printing.js';
 import { actorFor, changeOnce, inTransaction, listLimit, readBody, type Actor, type AppEnv } from './context.js';
-import { inHousehold, requireHousehold } from './households.js';
+import { inHousehold, requireHousehold, roleIn } from './households.js';
 import { drawingFont, drawPicture } from './label-canvas.js';
 import { prepareBatch } from './label-batch.js';
 import {
@@ -78,7 +78,8 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
   });
   let looking: NodeJS.Timeout | undefined;
 
-  const serveComputer = (household: number, session: string) => {
+  const serveComputer = (household: number, session: string, person: number) => {
+    const isAllowed = async () => await isActive(db, session) && await roleIn(db, household, person) !== 'member';
     let connection: Connection | undefined;
     let isReady = false;
     let isOffering = false;
@@ -106,7 +107,7 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
           const job = await takeJob(db, connection);
           if (!job) return;
           isReady = false;
-          if (await isActive(db, session) && isOpen(socket)) return send(socket, { type: 'job', ...job });
+          if (await isAllowed() && isOpen(socket)) return send(socket, { type: 'job', ...job });
           const { job: id, attempt } = job;
           await saveResult(db, connection, { type: 'result', job: id, attempt, outcome: 'returned', problem: null });
           if (isOpen(socket)) socket.close(SIGNED_OUT);
@@ -118,7 +119,7 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
     let offer = () => {};
 
     const receive = async (socket: WSContext, message: FromComputer) => {
-      if (!(await isActive(db, session))) return socket.close(SIGNED_OUT);
+      if (!(await isAllowed())) return socket.close(SIGNED_OUT);
       if (message.type === 'hello') {
         connection = await welcome(db, randomUUID(), message);
         isReady = message.problem === null && message.holding.length === 0;
@@ -138,7 +139,7 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
     return {
       onOpen(_: Event, socket: WSContext) {
         stopListening = inHousehold(household, () => db.listen(() => inTurn(socket, async () => {
-          if (!(await isActive(db, session))) socket.close(SIGNED_OUT);
+          if (!(await isAllowed())) socket.close(SIGNED_OUT);
         })));
         offer = offerTo(socket);
         offers.set(offer, household);
@@ -193,7 +194,10 @@ export function printRoutes(db: Database, publicUrl: string, files: FileStore) {
     if (isIncomplete && (dpi || length !== SMALL_LENGTH)) return c.json({ png: null });
     return c.json({ png: canvas.toBuffer('image/png').toString('base64') });
   });
-  app.get('/socket', upgradeWebSocket((c) => serveComputer(requireHousehold(), (c.get('session') as AppEnv['Variables']['session']).id)));
+  app.get('/socket', upgradeWebSocket((c) => {
+    const { id, userId } = c.get('session') as AppEnv['Variables']['session'];
+    return serveComputer(requireHousehold(), id, userId);
+  }));
 
   const actor = (userId: number): Actor => ({ db, userId, now: Date.now() });
   app.post('/batch', async (c) => {

@@ -4,13 +4,14 @@ import type { PickAddition, PickChange, PickEntry, PickFinish, PickList, PickSum
 import { isBin, isGone, type Thing } from '../shared/types.js';
 import { changeOnce, fail, type Actor } from './context.js';
 import { finishGather, previewGather, undoGather, type GatherReceipt } from './gather.js';
+import { mayWrite, requireOwn } from './households.js';
 import { requireAvailable } from './loan-items.js';
 import type { Queries } from './storage.js';
 import { findThings, getThing } from './things.js';
 
 const RECENT = 30 * 24 * 60 * 60 * 1000;
 const changed = () => fail(409, 'The list changed. Check it again before continuing.');
-type Header = Omit<PickList, 'entries' | 'finishes'>;
+type Header = Omit<PickList, 'entries' | 'finishes'> & { creator: number };
 type Entry = Omit<PickEntry, 'thing'> & { actor: number | null };
 type Receipt = { inventory: GatherReceipt; entries: Entry[] };
 
@@ -39,12 +40,17 @@ export async function pickLists(db: Queries): Promise<PickSummary[]> {
 
 async function header(db: Queries, id: number, allowClosed = false) {
   const list = await db.first<Header>(
-    `SELECT l.id, l.name, l.closed_at AS "closedAt", l.created_at AS "createdAt", u.name AS "createdBy", l.revision
+    `SELECT l.id, l.name, l.closed_at AS "closedAt", l.created_at AS "createdAt", u.name AS "createdBy", l.created_by AS "creator", l.revision
      FROM pick_lists l JOIN users u ON u.id = l.created_by WHERE l.id = ?`, id,
   );
   if (!list) throw fail(404, 'No such pick list.');
   if (!allowClosed && list.closedAt !== null) throw fail(409, 'This pick list is closed.');
   return list;
+}
+
+/** Members tick and finish every list, and change what is on it only on their own. */
+function requireOwnList(list: Header, person: number) {
+  if (!mayWrite() && list.creator !== person) throw fail(403, 'Only writers can change a list that somebody else made.');
 }
 
 const entries = (db: Queries, id: number) => db.all<Entry>(
@@ -109,7 +115,9 @@ export const addPicks = (actor: Actor, input: PickAddition) =>
       id = row!.id;
     } else {
       id = target.id;
-      revision = (await header(db, id)).revision + 1;
+      const list = await header(db, id);
+      requireOwnList(list, userId);
+      revision = list.revision + 1;
       for (const row of await entries(db, id)) existing.add(row.id);
       await db.run('UPDATE pick_lists SET revision = ? WHERE id = ?', revision, id);
     }
@@ -161,10 +169,11 @@ async function finish(actor: Actor<Queries>, id: number, revision: number, actio
 
 async function undo(actor: Actor<Queries>, id: number, revision: number) {
   const { db } = actor;
-  const last = await db.first<{ revision: number; receipt: string }>(
-    'SELECT revision, receipt FROM pick_finishes WHERE list_id = ? ORDER BY revision DESC LIMIT 1', id,
+  const last = await db.first<{ revision: number; actor: number; receipt: string }>(
+    'SELECT revision, actor, receipt FROM pick_finishes WHERE list_id = ? ORDER BY revision DESC LIMIT 1', id,
   );
   if (!last) throw changed();
+  requireOwn(last.actor);
   const receipt = JSON.parse(last.receipt) as Receipt;
   const current = await entries(db, id);
   await undoGather(actor, receipt.inventory);
@@ -188,6 +197,7 @@ export const changePick = (actor: Actor, id: number, input: PickChange) =>
     const { db, now, userId } = current;
     const list = await header(db, id, input.kind === 'undo');
     const revision = list.revision + 1;
+    if (['remove', 'rename', 'close'].includes(input.kind)) requireOwnList(list, userId);
     if (input.kind === 'mark' || input.kind === 'remove') {
       const entry = (await entries(db, id)).find((row) => row.id === input.id);
       if (!entry || entry.revision !== input.revision) {
@@ -199,6 +209,7 @@ export const changePick = (actor: Actor, id: number, input: PickChange) =>
         await db.run('DELETE FROM pick_entries WHERE list_id = ? AND thing_id = ?', id, input.id);
       } else {
         const amount = input.quantity;
+        if (amount === null && entry.actor !== null) requireOwn(entry.actor);
         if (entry.gathered && amount !== null) {
           throw fail(409, `${entry.markedBy} already gathered ${entry.name}. Undo the tick to change it.`);
         }

@@ -45,7 +45,7 @@ const BILL = {
     { kind: 'discount', name: 'Coupon', quantity: null, unit: null, amount: '-3.00' },
   ],
 };
-const member = <T>(work: () => T) => asMember(1, 1, work);
+const member = <T>(work: () => T) => asMember(1, 1, 'owner', work);
 const send = (paper: string, more: object = {}) => {
   const bytes = new Uint8Array(JPEG);
   const file = { name: 'invoice.jpg', type: 'image/jpeg', sha256: createHash('sha256').update(bytes).digest('hex') };

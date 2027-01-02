@@ -284,7 +284,7 @@ a full payload it also draws that exact QR code. Scan or search for either form
 to find the item, except for UniFi: only the MAC in the QR identifies the device.
 The six characters are case-sensitive and not searchable. The UniFi field is
 created on first save. Anyone with the code can connect while the device is in pairing
-mode. Members of the space and their connected assistants can read it. The code
+mode. Writers of the space and their connected assistants can read it, other members cannot. The code
 is not printed on inventory labels or sent to product or photo services by these
 fields. Use **Scan QR**, not a photo for identification, for private labels.
 
@@ -1339,7 +1339,7 @@ resume; close cancels open invites and allows 14 days to restore.
 **People** shows sign-in addresses, roles in each space and last use.
 **Invite Codes** lists the operator’s own invitations to start a space,
 their outcomes and mistyped codes. Open invitations can be copied again.
-Invitations to join a space are visible to its members,
+Invitations to join a space are visible to its writers and owners,
 not listed in Admin.
 
 **UX Preview** (`/admin/ux-preview`) shows every part that the pages are made
@@ -1357,7 +1357,7 @@ and country and becomes the owner of a new, empty space after signing in.
 
 In **Account**, open **People and settings**. Owners can edit the name and
 country, set up printers, invite or remove people and make another person an
-owner. **Hand over ownership** makes you a member instead. Members can leave
+owner. **Hand over ownership** makes you a writer instead. Everybody else can leave
 at any time; the last owner must hand over or close the space first.
 Whatever is still being sent when somebody leaves is not saved. Closing
 requires the exact name. Everyone loses access immediately; the site
@@ -1371,6 +1371,31 @@ them in a new tab stay in it. A label or a link to a
 thing, order, pick list, type or script opens its space in this tab only.
 A draft or queued save stays with its original space. Come back to that
 space to finish it.
+
+### What a member, a writer and an owner may do
+
+| | Member | Writer | Owner |
+| --- | --- | --- | --- |
+| Look at and search everything, except what the next row names | yes | yes | yes |
+| Factory logins, pairing codes, invite codes, receipts, invoices from papers, the addresses on an order | | yes | yes |
+| Move items and loose bins, count, take, put back, lend, return, mark in use | yes | yes | yes |
+| Undo a move, a count, a loan or a finished pick list | their own | yes | yes |
+| Make pick lists, tick and finish them | yes | yes | yes |
+| Rename, close or change a pick list | their own | yes | yes |
+| Print the label of something that exists, cancel a label | yes, and cancel their own | yes | yes |
+| Add, edit, split, sell, throw out or delete; move fixed places; bring back what was sold or thrown out | | yes | yes |
+| Types, attributes, tags, notes, photos, hints, orders, receiving, suggestions, scripts, labels with other text | | yes | yes |
+| Print for other devices from this computer | | yes | yes |
+| People, roles, invites, printers, the sign-in and the name of the space | | | yes |
+
+Everybody who was in a space before there were members with fewer rights is a writer. An assistant
+may do what the person may who connected it, and no more when that changes. Who comes in through the
+[sign-in of a space](#a-sign-in-for-one-space) is never its owner there.
+
+The server decides, in `src/server/rights.ts`: every route and every tool of an assistant has its right
+in a list there, and one without is refused to everybody. A route for members asks `requireWriter` or
+`requireOwn` (`src/server/households.ts`) where it goes further than a place or a number. A change asks
+again while it is saved.
 
 ### Limits of a space
 

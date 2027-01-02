@@ -62,7 +62,7 @@ import { listHistory } from './history.js';
 import { activityHistory, subjectHistory } from './subject-history.js';
 import { pace } from './pace.js';
 import { householdSignInRoutes } from './household-sign-in.js';
-import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, membershipsOf } from './households.js';
+import { asMember, chooseHousehold, FIRST, inHousehold, keepHousehold, mayWrite, membershipsOf } from './households.js';
 import { loanRoutes } from './loan-routes.js';
 import { lendingDetails, loanCount } from './loans.js';
 import { householdRoutes, isAdmin } from './invites.js';
@@ -86,6 +86,7 @@ import { printRoutes } from './print-routes.js';
 import { createProduct, getProductDetail, listProducts, listVendors, removeProduct, updateProduct } from './products.js';
 import { correction, correctRack, saveRackPhoto, undoRackPhoto } from './rack-photos.js';
 import { receiptRoutes } from './receipt-routes.js';
+import { requireRights } from './rights.js';
 import { removeScan, saveScan } from './scan3d-uploads.js';
 import { scanOf } from './scans3d.js';
 import { scriptRoutes } from './script-routes.js';
@@ -348,8 +349,9 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     }
     c.set('memberships', households);
     c.set('household', household);
-    return asMember(household.id, userId, next, session.only !== null);
+    return asMember(household.id, userId, household.role, next, session.only !== null);
   });
+  app.use(requireRights);
 
   app.route('/oauth', consentRoutes(db, publicUrl, splash));
   app.use('/api/*', announceChanges(db));
@@ -456,7 +458,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       empty: !(await db.first('SELECT 1 FROM things LIMIT 1')),
       ...(c.req.query('home') === undefined ? await allPlaces(db) : await nextToCount(db)), lists: await countLists(db, dates.past), dates,
       ...await returnAttention(db, day), loans: await loanCount(db),
-      suggestions: await suggestionCount(db),
+      ...(mayWrite() && { suggestions: await suggestionCount(db) }),
     });
   });
   app.get('/api/tags', async (c) => c.json(await listTags(db)));
@@ -606,7 +608,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       now,
       thing,
       hint: isPlaceType(thing.type) ? await getHint(db, id) : null,
-      suggestions: await suggestions(db, 's.thing_id = ?', [id]),
+      suggestions: mayWrite() ? await suggestions(db, 's.thing_id = ?', [id]) : [],
       attributes,
       ...await manualLinks(db, thing),
       ...(scan && { scan }),
@@ -616,7 +618,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
       ...await lendingDetails(db, thing),
       version: editVersion(thing, all, attributes, login),
       deleteVersion: await deleteVersion(db, thing, attachments, attributes, login),
-      hasFactoryLogin: Boolean(login),
+      hasFactoryLogin: mayWrite() && Boolean(login),
       contents,
       files: attachments,
       history: history.rows,
@@ -758,10 +760,10 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
 
   app.get('/files/:id', async (c) => {
     const { id: first } = c.get('household');
-    const others = c.get('memberships').map(({ id }) => id).filter((id) => id !== first);
-    for (const id of others) {
-      const found = await inHousehold(id, () => hasFile(db, c.req.param('id')));
-      if (found) return inHousehold(id, () => readFile(db, files, c.req.param('id')));
+    const { userId, only } = c.get('session');
+    for (const { id, role } of c.get('memberships').filter(({ id }) => id !== first)) {
+      const inside = <T>(work: () => T) => asMember(id, userId, role, work, only !== null);
+      if (await inside(() => hasFile(db, c.req.param('id')))) return inside(() => readFile(db, files, c.req.param('id')));
     }
     return readFile(db, files, c.req.param('id'));
   });
@@ -789,7 +791,7 @@ export function createApp({ db, metrics, runner, site, signIn, signInFetch, ...o
     const multiple = homes.length > 1 ? ` data-multiple="${encodeURIComponent(JSON.stringify(homes))}"` : '';
     const { userId } = c.get('session');
     const operator = await isOperator(db, c.get('session')) ? ` data-admin="${admin}"` : '';
-    const page = (await c.res.text()).replace('<html ', `<html data-user="${userId}" data-household="${c.get('household').id}" data-origin="${origin}"${multiple}${operator} `);
+    const page = (await c.res.text()).replace('<html ', `<html data-user="${userId}" data-household="${c.get('household').id}" data-role="${c.get('household').role}" data-origin="${origin}"${multiple}${operator} `);
     c.res = new Response(page, { headers: { 'content-type': 'text/html; charset=UTF-8', 'content-security-policy': APP_CONNECTIONS } });
     c.res.headers.delete('content-length');
   });
