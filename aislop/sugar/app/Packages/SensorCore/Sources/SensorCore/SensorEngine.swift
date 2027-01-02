@@ -48,6 +48,9 @@ public enum EnginePhase: Equatable, Sendable {
   case releasingLease
   case cooldown(seconds: TimeInterval)
   case retryBackoff(seconds: TimeInterval, reason: String)
+  /// The sensor refused the stored key `rejectionLimit` times in a row. The
+  /// loop has stopped: only a new pairing or the person can help.
+  case keyRejected
   case stopped
   case ended
 }
@@ -80,6 +83,8 @@ public actor SensorEngine {
     public var ttlSeconds: Int
     public var maxCycles: Int?
     public var pollInterval: TimeInterval
+    /// Refused handshakes in a row before the loop stops.
+    public var rejectionLimit: Int
 
     public init(
       serial: String,
@@ -89,7 +94,8 @@ public actor SensorEngine {
       policy: CoexistencePolicy = .default,
       ttlSeconds: Int = 150,
       maxCycles: Int? = nil,
-      pollInterval: TimeInterval = 30
+      pollInterval: TimeInterval = 30,
+      rejectionLimit: Int = 3
     ) {
       self.serial = serial
       self.activationEpoch = activationEpoch
@@ -99,6 +105,7 @@ public actor SensorEngine {
       self.ttlSeconds = ttlSeconds
       self.maxCycles = maxCycles
       self.pollInterval = pollInterval
+      self.rejectionLimit = rejectionLimit
     }
   }
 
@@ -130,10 +137,12 @@ public actor SensorEngine {
     public var releaseReason: ReleaseReason?
     public var error: String?
     public var ended: Bool
+    public var keyRejected: Bool
 
     public init(
       captured: Int = 0, uploaded: Int = 0, duplicates: Int = 0,
-      releaseReason: ReleaseReason? = nil, error: String? = nil, ended: Bool = false
+      releaseReason: ReleaseReason? = nil, error: String? = nil, ended: Bool = false,
+      keyRejected: Bool = false
     ) {
       self.captured = captured
       self.uploaded = uploaded
@@ -141,6 +150,7 @@ public actor SensorEngine {
       self.releaseReason = releaseReason
       self.error = error
       self.ended = ended
+      self.keyRejected = keyRejected
     }
   }
 
@@ -352,7 +362,8 @@ public actor SensorEngine {
         try? await host.releaseLease(serial: serial, deviceId: deviceId)
       }
       await log.append(.warning, "cycle failed: \(ReaderErrorText.detail(error))")
-      return CycleReport(error: ReaderErrorText.message(error))
+      return CycleReport(
+        error: ReaderErrorText.message(error), keyRejected: KeyRejection.matches(error))
     }
   }
 
@@ -455,6 +466,7 @@ public actor SensorEngine {
   private func run() async {
     let policy = configuration.policy
     var attempt = 0
+    var rejections = 0
     var cycles = 0
     while !Task.isCancelled, !_ended {
       if let max = configuration.maxCycles, cycles >= max {
@@ -474,6 +486,17 @@ public actor SensorEngine {
           }
           continue
         }
+        if report.keyRejected, !Task.isCancelled {
+          rejections += 1
+          if rejections >= configuration.rejectionLimit {
+            await log.append(
+              .error,
+              "the sensor refused the stored key \(rejections) time(s) in a row; stopped until it is paired again"
+            )
+            await setPhase(.keyRejected)
+            return
+          }
+        }
         attempt += 1
         let delay = policy.failureBackoff(attempt: attempt)
         await setPhase(.retryBackoff(seconds: delay, reason: error))
@@ -484,6 +507,7 @@ public actor SensorEngine {
         continue
       }
       attempt = 0
+      rejections = 0
       let reason = report.releaseReason ?? .linkLost
       let delay = policy.delayAfterRelease(reason: reason)
       if delay > 0 {

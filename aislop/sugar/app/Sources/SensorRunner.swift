@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import ProtocolKit
@@ -74,6 +75,30 @@ enum BackfillAnchorStore {
   }
 }
 
+/// Remembers per sensor that it refused the current key, across launches. Only
+/// a digest is stored, so a new pairing is told apart from the refused one.
+enum RejectedKeyStore {
+  static var defaults: UserDefaults = .standard
+  private static func key(_ serial: String) -> String { "rejectedKey.\(serial)" }
+
+  static func digest(kAuth: String, blePin: String) -> String {
+    SHA256.hash(data: Data("\(kAuth)|\(blePin)".lowercased().utf8))
+      .map { String(format: "%02x", $0) }.joined()
+  }
+
+  static func contains(_ digest: String, serial: String) -> Bool {
+    defaults.string(forKey: key(serial)) == digest
+  }
+
+  static func save(_ digest: String, serial: String) {
+    defaults.set(digest, forKey: key(serial))
+  }
+
+  static func clear(_ serial: String) {
+    defaults.removeObject(forKey: key(serial))
+  }
+}
+
 /// Observable facade over `SensorEngine` for the UI. One runner drives the
 /// selected sensor while BLE Reader is enabled in Settings.
 @MainActor @Observable final class SensorRunner {
@@ -119,7 +144,16 @@ enum BackfillAnchorStore {
   }()
 
   private var engine: SensorEngine?
-  private var host: LiveSensorHost?
+  private var keyDigest = ""
+  /// Builds the host that talks to the server and the sensor; tests swap in a
+  /// scripted one.
+  var makeHost: (Server, Sensor, CoexistencePolicy, ReaderLog) -> any SensorEngineHost = {
+    server, sensor, policy, log in
+    let live = LiveSensorHost(server: server, policy: policy, log: log)
+    live.remember(sensor)
+    return live
+  }
+  var reconnectBackoff: TimeInterval = 3
   private var task: Task<Void, Never>?
   private var configKey = ""
   private var serial: String?
@@ -137,7 +171,6 @@ enum BackfillAnchorStore {
         task = nil
         if let current = engine { Task { await current.stopAndWait() } }
         engine = nil
-        host = nil
         configKey = ""
         generation += 1
         serial = nil
@@ -160,7 +193,6 @@ enum BackfillAnchorStore {
     task = nil
     let previous = engine
     engine = nil
-    host = nil
     serial = sensor.serial
     setPhase(.idle)
     snapshot = ReaderSnapshot()
@@ -187,9 +219,10 @@ enum BackfillAnchorStore {
     // pending connect to the remembered peripheral needs more than one window.
     policy.connectTimeout = 75
     policy.scanWindow = 30
-    let live = LiveSensorHost(server: server, policy: policy, log: log)
-    live.remember(sensor)
+    policy.reconnectBackoff = reconnectBackoff
     let serial = sensor.serial
+    keyDigest = RejectedKeyStore.digest(kAuth: kAuth, blePin: blePin)
+    let alreadyRefused = RejectedKeyStore.contains(keyDigest, serial: serial)
     let engine = SensorEngine(
       configuration: SensorEngine.Configuration(
         serial: serial,
@@ -198,8 +231,10 @@ enum BackfillAnchorStore {
         wearDurationMinutes: (sensor.wearDurationDays ?? 14) * 1440,
         policy: policy,
         ttlSeconds: hold ? 300 : 150,
-        pollInterval: 30),
-      host: live,
+        pollInterval: 30,
+        // A key that was refused before this launch gets one more try.
+        rejectionLimit: alreadyRefused ? 1 : 3),
+      host: makeHost(server, sensor, policy, log),
       log: log,
       onState: { [weak self] phase, snapshot in
         Task { @MainActor in
@@ -212,7 +247,6 @@ enum BackfillAnchorStore {
         }
       })
     self.engine = engine
-    self.host = live
     Task {
       await previous?.stopAndWait()
       #if DEBUG
@@ -256,6 +290,11 @@ enum BackfillAnchorStore {
     guard generation == self.generation, engine != nil else { return }
     setPhase(phase)
     self.snapshot = snapshot
+    if phase == .keyRejected {
+      RejectedKeyStore.save(keyDigest, serial: serial)
+    } else if snapshot.progress.handshakeCompleted {
+      RejectedKeyStore.clear(serial)
+    }
     if snapshot.progress.backfillSent { fullResyncPending = false }
     SensorLinkStore.remember(
       serial: serial, peripheralUUID: snapshot.peripheralUUID,
@@ -290,6 +329,11 @@ enum BackfillAnchorStore {
     savedDemo = demo
   }
 
+  /// Starts the reader again with the credentials it has.
+  func reconnect() {
+    configure(server: savedServer, sensor: savedSensor, demo: savedDemo, force: true)
+  }
+
   func syncNow() {
     guard let engine else { return }
     Task { _ = await engine.runOnce() }
@@ -315,7 +359,6 @@ enum BackfillAnchorStore {
     task = nil
     let current = engine
     engine = nil
-    host = nil
     configKey = ""
     generation += 1
     setPhase(.idle)
@@ -381,6 +424,9 @@ enum BackfillAnchorStore {
           reason:
             "The sensor was not found in 90 seconds of scanning. Keep the iPhone near the sensor; it will be tried again."
         )
+      case "rejected":
+        snap = ReaderSnapshot()
+        phase = .keyRejected
       case "streaming":
         snap.phase = .streaming(remaining: nil)
         snap.progress.backfillSent = true

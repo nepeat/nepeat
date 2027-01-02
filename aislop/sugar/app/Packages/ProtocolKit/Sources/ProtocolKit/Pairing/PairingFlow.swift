@@ -182,7 +182,10 @@ extension PairingFlowError: LocalizedError {
             return "A Bluetooth write timed out after \(Int(seconds)) seconds (\(label))."
         case .sensorCertificateVerificationFailed:
             return "The sensor certificate could not be verified."
-        case .authenticationInterrupted(let phase, _):
+        case .authenticationInterrupted(let phase, let evidence):
+            if evidence.linkLost {
+                return "The sensor dropped the Bluetooth link during the handshake (\(phase.title))."
+            }
             return "The sensor stopped answering during the handshake (\(phase.title))."
         }
     }
@@ -230,12 +233,18 @@ public struct AuthEvidence: Sendable, Equatable {
     public let elapsed: TimeInterval
     /// `String(describing:)` of the transport/flow error that ended it.
     public let underlying: String
+    /// The link went down, as opposed to a timeout or an unexpected answer.
+    public let linkLost: Bool
 
-    public init(lastCommandSent: UInt8?, lastBytesReceived: Data?, elapsed: TimeInterval, underlying: String) {
+    public init(
+        lastCommandSent: UInt8?, lastBytesReceived: Data?, elapsed: TimeInterval, underlying: String,
+        linkLost: Bool = false
+    ) {
         self.lastCommandSent = lastCommandSent
         self.lastBytesReceived = lastBytesReceived
         self.elapsed = elapsed
         self.underlying = underlying
+        self.linkLost = linkLost
     }
 }
 
@@ -799,7 +808,7 @@ public actor PairingFlow {
         authStartedAt = Date()
     }
 
-    /// Wrap transport-level interruptions (end of notify stream, notify or
+    /// Wrap transport-level interruptions (lost link, end of notify stream, notify or
     /// command-response timeout, unexpected command response) into
     /// `authenticationInterrupted` with the current phase and evidence. Every
     /// other error passes through unchanged, including an already-wrapped one.
@@ -809,19 +818,35 @@ public actor PairingFlow {
             lastCommandSent: lastCommandSent,
             lastBytesReceived: lastBytesReceived,
             elapsed: Date().timeIntervalSince(authStartedAt),
-            underlying: String(describing: error)
+            underlying: String(describing: error),
+            linkLost: Self.isLinkLoss(error)
         )
         log("authentication interrupted phase=\(authPhase.rawValue) lastCommand=\(lastCommandSent.map { String(format: "0x%02x", $0) } ?? "none") underlying=\(evidence.underlying)")
         return PairingFlowError.authenticationInterrupted(phase: authPhase, evidence: evidence)
     }
 
+    /// A lost link fails a pending write with `SensorSessionError.disconnected`
+    /// and a pending notify with `notifyStreamEnded`.
+    nonisolated static func isLinkLoss(_ error: Error) -> Bool {
+        #if canImport(CoreBluetooth) && (canImport(UIKit) || canImport(AppKit))
+        switch error {
+        case SensorSessionError.disconnected, SensorSessionTransportError.notifyStreamEnded:
+            return true
+        default:
+            break
+        }
+        #endif
+        return false
+    }
+
     nonisolated static func isInterruption(_ error: Error) -> Bool {
+        if isLinkLoss(error) { return true }
         if case PairingFlowError.unexpectedCommandResponse = error {
             return true
         }
         #if canImport(CoreBluetooth) && (canImport(UIKit) || canImport(AppKit))
         switch error {
-        case SensorSessionTransportError.notifyStreamEnded, SensorSessionTransportError.notifyTimeout:
+        case SensorSessionTransportError.notifyTimeout:
             return true
         default:
             break

@@ -515,7 +515,7 @@ import ProtocolKit
         snapshot.lastPatchStatus = snapshot.telemetry.lastStatusText
         await log.append(
           .info,
-          "patchStatus state=\(status.patchState) lc \(status.currentLifeCount) error=\(status.errorData)"
+          "patchStatus state=\(status.patchState) lc \(status.currentLifeCount) error=\(status.errorData) disconnect reasons stack=\(Self.text(status.stackDisconnectReason)) app=\(Self.text(status.appDisconnectReason))"
         )
         await emit()
         await requestBackfillIfNeeded(
@@ -676,6 +676,10 @@ import ProtocolKit
 
     private func emit() async {
       onSnapshot?(snapshot)
+    }
+
+    nonisolated private static func text(_ value: Int8?) -> String {
+      value.map(String.init) ?? "-"
     }
 
     nonisolated static func describe(_ error: Error) -> String {
