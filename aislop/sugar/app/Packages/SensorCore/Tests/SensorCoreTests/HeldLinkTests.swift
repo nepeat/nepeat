@@ -272,17 +272,18 @@ final class HeldLinkTests: XCTestCase {
   private var app: HeldLink?
   private let log = ReaderLog()
 
-  private func launch(foreground: Bool = false) async throws -> HeldLink {
+  private func launch(foreground: Bool = false, newLink: Bool = false) async throws -> HeldLink {
     let clock = clock
+    var configuration = HeldLink.Configuration(
+      serial: "TEST", activationEpoch: 1_799_000_000, warmupMinutes: 60,
+      wearDurationMinutes: 20160,
+      credentials: try ReaderCredentials(
+        accountID: "test-account", kAuth: kAuth, blePin: Data([1, 2, 3, 4])),
+      peripheralID: sensor.id, expectedName: nil, anchor: host.anchor, diagnostics: diagnostics,
+      pairing: CachedReconnectStrategy(r2: phoneR2))
+    configuration.dropsRestoredLink = newLink
     let link = HeldLink(
-      configuration: HeldLink.Configuration(
-        serial: "TEST", activationEpoch: 1_799_000_000, warmupMinutes: 60,
-        wearDurationMinutes: 20160,
-        credentials: try ReaderCredentials(
-          accountID: "test-account", kAuth: kAuth, blePin: Data([1, 2, 3, 4])),
-        peripheralID: sensor.id, expectedName: nil, anchor: host.anchor, diagnostics: diagnostics,
-        pairing: CachedReconnectStrategy(r2: phoneR2)),
-      central: central, host: host, log: log, foreground: foreground, now: { clock.time })
+      configuration: configuration, central: central, host: host, log: log, foreground: foreground, now: { clock.time })
     app = link
     await link.start()
     return link
@@ -489,6 +490,19 @@ final class HeldLinkTests: XCTestCase {
     try await settle()
     XCTAssertEqual(sensor.handshakes, 2)
     XCTAssertNotNil(host.saved, "a further relaunch can take it up")
+  }
+
+  func testATestLaunchEndsTheRestoredLinkAndRunsTheHandshake() async throws {
+    _ = try await connected()
+    try await minute(201)
+    central.appEnded()
+    let second = try await launch(newLink: true)
+    central.emit(.restored([RestoredPeripheral(id: sensor.id, connected: true)]))
+    central.emit(.poweredOn)
+    try await until("asked again") { self.central.pending }
+    central.sensorAccepts()
+    try await until("link up") { await second.currentStatus().diagnostics.connectedSince != nil }
+    XCTAssertEqual(sensor.handshakes, 2)
   }
 
   func testLinkLostDuringTheRelaunchIsAskedForAgain() async throws {
