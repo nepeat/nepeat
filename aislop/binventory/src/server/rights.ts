@@ -38,7 +38,7 @@ export const ROUTE_RIGHTS: Readonly<Record<string, Right | 'apart'>> = Object.fr
     // Places and numbers. What of it goes further asks `requireWriter`, and `requireOwn` when it takes something back.
     'POST /api/moves', 'POST /api/things/:thing/move', 'POST /api/things/:thing/move/undo', 'POST /api/things/:thing/count',
     'POST /api/things/:thing/pick', 'POST /api/things/:thing/restock', 'POST /api/things/:thing/stock', 'POST /api/things/:thing/lot',
-    'POST /api/things/:thing/stock/undo', 'POST /api/loans/:thing', 'POST /api/loans/:thing/return', 'POST /api/loans/:thing/undo',
+    'POST /api/things/:thing/stock/count', 'POST /api/things/:thing/stock/undo', 'POST /api/loans/:thing', 'POST /api/loans/:thing/return', 'POST /api/loans/:thing/undo',
     'POST /api/picks', 'POST /api/picks/:id',
     'POST /api/print/fold', 'POST /api/print/batch', 'POST /api/print/jobs', 'POST /api/print/answers',
   ],

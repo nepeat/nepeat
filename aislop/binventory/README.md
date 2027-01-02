@@ -747,8 +747,12 @@ it, such as on Move and Stow, shows the same numbers but has no buttons to chang
 `src/client/tally.ts` counts the taps, and `src/client/take-or-stow.tsx` draws the buttons.
 
 On the item page **Take** stops at the exact count; **Add** does not. If the shelf disagrees,
-**Correct count** opens Edit. History shows the old and new quantities, not a withdrawal.
-**Undo count correction** is available until the next action on that item.
+**Count** takes the number that is really there, from members too. It replaces an estimate such as
+`>95`, and 0 takes the last of it out of its bin. If somebody changed the number while you counted,
+it asks you to check. A lot has its own **Count**. History shows the old and new quantities, not a
+withdrawal. **Undo count correction** is available until the next action on that item, and a member
+sees it only for their own count. `POST /api/things/:thing/stock/count` takes `count` and `was`, the
+number or estimate before.
 Edits to details such as the name, description, serial number, price and seller appear
 together in History with their previous values. Factory logins and pairing codes stay out.
 Orders and item types show edits on their own pages, including changes by assistants.

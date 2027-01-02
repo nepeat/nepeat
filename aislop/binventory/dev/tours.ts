@@ -485,6 +485,10 @@ export const tours: Record<string, Step[]> = {
       },
     },
     { name: 'correction', path: ({ nails }) => `/${nails}`, do: (page) => page.getByText('90 left', { exact: true }).first().waitFor() },
+    { name: 'count', path: ({ nails }) => `/${nails}`, do: async (page) => {
+      await page.getByText('90 left', { exact: true }).first().waitFor();
+      await page.getByRole('main').getByRole('button', { name: 'Count', exact: true }).click({ timeout: 2000 }).catch(() => undefined);
+    } },
     { name: 'edits', path: ({ nails }) => `/${nails}`, do: (page) => page.locator('.history').scrollIntoViewIfNeeded() },
     { name: 'out', path: ({ empty }) => `/${empty}`, do: (page) => page.locator('.title-line').getByText('Out', { exact: true }).waitFor() },
     {

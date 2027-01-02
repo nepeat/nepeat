@@ -6,9 +6,11 @@ import { isUsedUp, type EventDetail, type Thing } from '../shared/types.js';
  */
 export const hasSome = (thing: string) => `(COALESCE(${thing}.quantity, 1) > 0 AND COALESCE(${thing}.level, '') <> 'out')`;
 
+export const stockOf = ({ quantity, estimate, level, lots, sighting }: Thing): NonNullable<EventDetail['used']> =>
+  ({ quantity, level, sighting, ...(estimate && { estimate }), ...(lots && { lots }) });
+
 /** What the history keeps when the last of something goes. */
 export const usedUpBy = (before: Thing): Pick<EventDetail, 'used'> => {
   if (isUsedUp(before)) return {};
-  const { quantity, estimate, level, lots, sighting } = before;
-  return { used: { quantity, level, sighting, ...(estimate && { estimate }), ...(lots && { lots }) } };
+  return { used: stockOf(before) };
 };

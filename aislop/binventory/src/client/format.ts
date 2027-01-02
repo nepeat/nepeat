@@ -157,7 +157,7 @@ export function describeEvent(event: ActivityEvent): string {
   const [was, is] = [spotOf(detail.fromDrawer, detail.fromCompartment), spotOf(detail.toDrawer, detail.toCompartment)];
   const place = to && tagged(to) + (is && `, ${is}`);
   const previous = from && tagged(from) + (was && `, ${was}`);
-  const action = LOT_ACTIONS[type];
+  const action = detail.correctionUndone ? 'Undid count, back to' : LOT_ACTIONS[type];
   const amount = detail.estimate ?? detail.left;
   const stock = [amount, detail.level].filter((part) => part !== undefined).join(' · ');
   if (detail.lot && action) {
@@ -223,8 +223,8 @@ export function describeEvent(event: ActivityEvent): string {
     case 'missed':
       return `Not seen when counting ${from && tagged(from)}, now ${detail.sighting}`;
     case 'counted':
-      if (detail.previousQuantity !== undefined) {
-        return `${detail.correctionUndone ? 'Undid count correction' : 'Corrected count'} from ${detail.previousQuantity} to ${detail.left}`;
+      if (detail.previousQuantity !== undefined || detail.previousEstimate) {
+        return `${detail.correctionUndone ? 'Undid count correction' : 'Corrected count'} from ${detail.previousEstimate ?? detail.previousQuantity} to ${amount}`;
       }
       if (stock) return `Counted: ${stock}`;
       return `Counted: ${detail.confirmed} confirmed, ${detail.found} found, ${detail.missed} missing`;

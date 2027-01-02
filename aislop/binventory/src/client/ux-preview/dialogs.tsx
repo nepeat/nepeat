@@ -1,4 +1,5 @@
 import { AddPicksDialog } from '../add-to-picks.js';
+import { CountForm } from '../count-stock.js';
 import { CompartmentDestination, SpotDialog } from '../compartments.js';
 import { Dialog, Question } from '../dialog.js';
 import { DEFAULT_ROWS, DrawerDestination, OrganizerDialog } from '../drawers.js';
@@ -61,6 +62,7 @@ export const Dialogs = () => (
     <DialogBlock name="Add a 3D scan">{(close) => <AddScanDialog product={1} name="Moth & Kettle Soup can" read={readCan} onClose={close} />}</DialogBlock>
     <Block name="Height of a 3D scan"><ScanHeight size={SCAN.size} busy={false} onHeight={nothing} close={nothing} /></Block>
     <DialogBlock name="New type">{(close) => <NewTypeDialog initial={TYPE} onChosen={nothing} onClose={close} />}</DialogBlock>
+    <DialogBlock name="Count">{(close) => <Dialog title="Count Wood screws" onClose={close}>{(cancel, finish) => <CountForm thing={screws} cancel={cancel} finish={finish} />}</Dialog>}</DialogBlock>
     <DialogBlock name="New item">{(close) => <AddDialog into={basement} offer="asset" onAdded={nothing} onClose={close} />}</DialogBlock>
     <Block name="Finish a pick list"><FinishPicks list={PICKS} close={nothing} /></Block>
   </>

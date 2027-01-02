@@ -63,6 +63,7 @@ interface EventRow {
   id: number;
   at: number;
   actor_name: string;
+  actor_id: number;
   type: EventType;
   detail: string;
 }
@@ -97,7 +98,7 @@ export async function listHistory(
 ): Promise<{ rows: HistoryEvent[]; total: number }> {
   const rows = await db.all<EventRow & { total: number }>(
     `SELECT ${thing ? 'COUNT(*) OVER ()' : '0'} AS total, e.id, e.at, e.type, e.detail,
-            u.name || COALESCE(' via ' || e.assistant, '') AS actor_name,
+            u.name || COALESCE(' via ' || e.assistant, '') AS actor_name, e.actor AS actor_id,
             ${referenceTo('t', 'thing')}, ${referenceTo('f', 'from')}, ${referenceTo('d', 'to')}
      FROM events e
      JOIN users u ON u.id = e.actor
@@ -120,6 +121,7 @@ export async function listHistory(
     id: row.id,
     at: row.at,
     actor: row.actor_name,
+    actorId: row.actor_id,
     type: row.type,
     thing: readReference(row, 'thing')!,
     from: readReference(row, 'from'),
@@ -129,6 +131,7 @@ export async function listHistory(
   for (const { detail } of events) {
     const { attribute } = detail;
     delete detail.used;
+    delete detail.was;
     delete detail.out;
     delete detail.previousNote;
     delete detail.hiddenFields;
