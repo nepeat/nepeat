@@ -85,15 +85,16 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
     id,
   );
   const invoices = await db.all<PairedInvoice>('SELECT paper, title FROM sent_invoices WHERE order_id = ? ORDER BY sent_at, paper', id);
-  const version = fingerprint([order, lines, fees]);
+  // The history of an order hides the addresses from everybody. A version made from what is hidden would confirm a guess.
+  const shown = mayWrite() ? order : { ...order, billingAddress: null, shippingAddress: null };
+  const shownFiles = mayWrite() ? files : [];
+  const version = fingerprint([shown, lines, fees]);
   const checks = order.returnBy ? await orderChecks(db, id) : undefined;
   return {
-    ...order,
-    // The history of an order hides these from everybody.
-    ...(!mayWrite() && { billingAddress: null, shippingAddress: null }),
+    ...shown,
     ...(checks && { checks }),
     version,
-    deleteVersion: fingerprint([version, arrivals, files, ...(checks?.map(({ version }) => version) ?? [])]),
+    deleteVersion: fingerprint([version, arrivals, shownFiles, ...(checks?.map(({ version }) => version) ?? [])]),
     fees,
     lines: lines.map(({ product, ...line }) => {
       const arrived = arrivals.filter((arrival) => arrival.line === line.id).map(({ line: _, ...arrival }) => arrival);
@@ -104,7 +105,7 @@ export async function getOrder(db: Queries, id: number): Promise<Order> {
         arrivals: arrived,
       };
     }),
-    files: mayWrite() ? files : [],
+    files: shownFiles,
     ...(invoices.length && mayWrite() && { invoices }),
   };
 }
