@@ -31,6 +31,11 @@ struct Sensor: Codable, Identifiable {
   var accountID: String?
   var kAuth: String?
   var blePin: String?
+  enum CodingKeys: String, CodingKey {
+    case serial, label, activationTime, state, lastReadingAt, warmupMinutes, wearDurationDays
+    case accountID = "accountId"
+    case kAuth, blePin
+  }
   var id: String { serial }
   var title: String { label.flatMap { $0.isEmpty ? nil : $0 } ?? serial }
 }
@@ -182,6 +187,11 @@ struct API {
   }
   struct ReleaseRequest: Encodable { let deviceId: String }
   struct EndedPatch: Encodable { let state = "ended" }
+  struct CredentialPatch: Encodable {
+    let kAuth: String
+    let blePin: String
+    let label: String?
+  }
   struct Failure: Decodable {
     struct Detail: Decodable {
       let code: String
@@ -254,6 +264,34 @@ struct API {
   func add(_ input: Enrollment) async throws -> Sensor {
     guard input.valid else { throw Problem("Check the sensor details.") }
     return try await call("sensors", body: JSONEncoder().encode(input))
+  }
+  /// Saves a pairing: creates the sensor record, or updates the credentials of
+  /// an existing record (for example after taking over an already-registered
+  /// sensor, where the PIN and kAuth have just changed).
+  func enroll(_ input: Enrollment) async throws -> Sensor {
+    do {
+      return try await add(input)
+    } catch let error as APIError where error.code == "exists" {
+      do {
+        return try await patchCredentials(
+          serial: input.serial, kAuth: input.kAuth, blePin: input.blePin,
+          label: input.label.isEmpty ? nil : input.label)
+      } catch {
+        throw Problem(
+          "The sensor is already registered and its new credentials could not be saved: \(error.localizedDescription)"
+        )
+      }
+    }
+  }
+  func patchCredentials(
+    serial: String, kAuth: String, blePin: String, label: String? = nil
+  ) async throws -> Sensor {
+    guard !serial.isEmpty, serial.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) })
+    else { throw Problem("Unsupported sensor serial.") }
+    return try await call(
+      "sensors/\(serial)",
+      body: JSONEncoder().encode(CredentialPatch(kAuth: kAuth, blePin: blePin, label: label)),
+      method: "PATCH")
   }
   func end(_ serial: String) async throws -> Sensor {
     guard !serial.isEmpty, serial.allSatisfy({ $0.isLetter || $0.isNumber || "-_".contains($0) })

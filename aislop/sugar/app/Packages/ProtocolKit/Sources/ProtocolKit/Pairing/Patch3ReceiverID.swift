@@ -31,6 +31,12 @@ public struct Patch3ReceiverID: Equatable, Hashable, Sendable, Codable {
         littleEndianData.map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Display form of the numeric value (`0x61343231` → `"61343231"`).
+    /// The NFC command body sends `littleEndianData`, not this order.
+    public var bigEndianHex: String {
+        String(format: "%08x", value)
+    }
+
     public var displayString: String {
         String(format: "0x%08x / %@", value, littleEndianHex)
     }

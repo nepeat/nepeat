@@ -189,6 +189,118 @@ final class PairingStrategyTests: XCTestCase {
   func testRecommendedModeFollowsPatchInfoState() {
     XCTAssertEqual(NFCPairingPlanner.recommendedMode(stateByte: 0x01), .freshActivation)
     XCTAssertEqual(NFCPairingPlanner.recommendedMode(stateByte: 0x04), .takeover)
+    XCTAssertNil(NFCPairingPlanner.recommendedMode(stateByte: 0x06))
+    XCTAssertNil(NFCPairingPlanner.recommendedMode(stateByte: 0x08))
+  }
+
+  func testTerminatedSensorIsRejectedBeforeAnySwitchCommand() throws {
+    let states: [UInt8] = [0x06, 0x08]
+    for state in states {
+      let info = try Patch3NFCPatchInfo(raw: Self.sensorPatchInfoFrame(state: state))
+      XCTAssertEqual(info.recommendedCommandCode, .switchReceiver)
+      XCTAssertThrowsError(
+        try NFCPairingPlanner.validate(patchInfo: info, mode: .takeover)
+      ) { error in
+        XCTAssertEqual(error as? NFCActivationError, .sensorTerminated)
+      }
+      // The scan-result mapper refuses too, even with a valid activation response.
+      let response = try Patch3NFCActivationResponse(
+        raw: Data(hexString: "00a50058f9b8df22cc3225ec72102f0000ad06"))
+      XCTAssertThrowsError(
+        try NFCPairingService.pairedSensor(
+          result: Patch3NFCScanResult(patchInfo: info, activationResponse: response),
+          mode: .takeover, receiverID: 7)
+      ) { error in
+        XCTAssertEqual(error as? NFCActivationError, .sensorTerminated)
+      }
+    }
+    // An active sensor still passes.
+    let active = try Patch3NFCPatchInfo(raw: Self.sensorPatchInfoFrame(state: 0x04))
+    XCTAssertNoThrow(try NFCPairingPlanner.validate(patchInfo: active, mode: .takeover))
+  }
+
+  func testPairedSensorReceiverIDIsBigEndianDisplayAndWireIsLittleEndian() throws {
+    let response = try Patch3NFCActivationResponse(
+      raw: Data(hexString: "00a50058f9b8df22cc3225ec72102f0000ad06"))
+    let info = try Patch3NFCPatchInfo(raw: Self.sensorPatchInfoFrame(state: 0x04))
+    let receiverID = try NFCPairingPlanner.receiverID(accountID: "a421")
+    let paired = try NFCPairingService.pairedSensor(
+      result: Patch3NFCScanResult(patchInfo: info, activationResponse: response),
+      mode: .takeover, receiverID: receiverID)
+    XCTAssertEqual(paired.receiverIDHex, "61343231", "display hex is big-endian")
+    XCTAssertEqual(Patch3ReceiverID(receiverID).littleEndianHex, "31323461")
+    // The 0xA8 body puts the receiver ID little-endian after the time.
+    let body = NFCActivationCommand.metcrc(timeSeconds: 0x69ee_2bfc, receiverID: receiverID)
+    XCTAssertEqual(body.prefix(8).hex, "fc2bee6931323461")
+  }
+
+  func testBLERetryRepeatsDiscoveryFailuresWithTheSameNFCResult() async throws {
+    var attempts = 0
+    var sleeps: [TimeInterval] = []
+    let value = try await BLEPairingRetry.run(
+      maxAttempts: 3, delay: 5,
+      attempt: {
+        attempts += 1
+        if attempts < 3 { throw NFCActivationError.sensorNotFound }
+        return Data([0xaa])
+      },
+      sleep: { sleeps.append($0) })
+    XCTAssertEqual(value, Data([0xaa]))
+    XCTAssertEqual(attempts, 3)
+    XCTAssertEqual(sleeps, [5, 5])
+  }
+
+  func testBLERetryStopsOnHandshakeFailure() async {
+    var attempts = 0
+    var sleeps: [TimeInterval] = []
+    do {
+      _ = try await BLEPairingRetry.run(
+        maxAttempts: 3, delay: 5,
+        attempt: { () async throws -> Data in
+          attempts += 1
+          throw NFCActivationError.identityMissing
+        },
+        sleep: { sleeps.append($0) })
+      XCTFail("expected identityMissing")
+    } catch {
+      XCTAssertEqual(error as? NFCActivationError, .identityMissing)
+    }
+    XCTAssertEqual(attempts, 1, "credential/handshake failures are not retried")
+    XCTAssertTrue(sleeps.isEmpty)
+  }
+
+  func testBLERetryRetriesScannerTimeoutAndGivesUpAfterLastAttempt() async {
+    XCTAssertTrue(BLEPairingRetry.isRetryable(SensorScannerError.timeout("30s")))
+    XCTAssertTrue(BLEPairingRetry.isRetryable(SensorScannerError.connectionFailed("lost")))
+    XCTAssertFalse(BLEPairingRetry.isRetryable(SensorScannerError.bluetoothPoweredOff))
+    XCTAssertTrue(BLEPairingRetry.isRetryable(NFCActivationError.sensorNotFound))
+    XCTAssertFalse(BLEPairingRetry.isRetryable(NFCActivationError.scanFailed("other")))
+
+    var attempts = 0
+    var sleeps: [TimeInterval] = []
+    do {
+      _ = try await BLEPairingRetry.run(
+        maxAttempts: 3, delay: 1,
+        attempt: { () async throws -> Data in
+          attempts += 1
+          throw SensorScannerError.timeout("120s")
+        },
+        sleep: { sleeps.append($0) })
+      XCTFail("expected timeout")
+    } catch {
+      guard case SensorScannerError.timeout = error else {
+        XCTFail("expected timeout, got \(error)")
+        return
+      }
+    }
+    XCTAssertEqual(attempts, 3)
+    XCTAssertEqual(sleeps, [1, 1])
+  }
+
+  func testBLERetryDefaultsAreLongerThanTheOldPairingWindow() {
+    // Defaults documented on BLEPairingRunner: 3 attempts, 120 s connect each.
+    XCTAssertEqual(BLEPairingRetry.defaultAttempts, 3)
+    XCTAssertGreaterThanOrEqual(BLEPairingRetry.defaultDelay, 5)
   }
 
   func testBleLocalNameStripsSeparators() {
@@ -291,6 +403,8 @@ private extension Data {
     }
     self = data
   }
+
+  var hex: String { map { String(format: "%02x", $0) }.joined() }
 }
 
 
