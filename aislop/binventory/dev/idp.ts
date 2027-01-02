@@ -108,6 +108,7 @@ export async function createTestIdp({ issuer, clientId, clientSecret, redirectUr
       aud: clientId,
       sub: createHash('sha256').update(grant.email).digest('hex'),
       iat: now,
+      auth_time: now,
       exp: now + 300,
       nonce: grant.nonce,
       email: grant.email,

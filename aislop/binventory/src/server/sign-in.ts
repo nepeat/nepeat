@@ -58,10 +58,12 @@ function localPath(path: string | undefined): string {
   return url.origin === origin && !local.startsWith('//') ? local : '/';
 }
 
+const CONFIRMED = '/account?login=confirmed';
+
 /** Leads through a fresh sign-in with the login that is in use, which is asked for before logins change. */
 export const confirmPath = ({ issuer }: ActiveSession, providers: readonly Provider[]) =>
   `/auth/sign-in?${new URLSearchParams({
-    to: '/account?login=confirmed', with: providers.find(({ key }) => key === issuer)!.id, again: '1',
+    to: CONFIRMED, with: providers.find(({ key }) => key === issuer)!.id, again: '1',
   })}`;
 
 /** The service could not be reached or did not say anything about the sign-in. */
@@ -179,8 +181,8 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     const email = typeof about['email'] === 'string' ? about['email'] : '';
     return {
       subject: claims.sub, email, verified: (provider.trustEmails === true || about['email_verified'] === true) && email !== '',
-      // A service that still knew the browser did not ask for anything, so that is no fresh sign-in.
-      ...(typeof claims.auth_time === 'number' && { signedInAt: Math.min(Date.now(), claims.auth_time * 1000) }),
+      // A service that still knew the browser did not ask for anything, so that is no fresh sign-in, and nor is one that says nothing.
+      ...(provider.key !== GOOGLE && { signedInAt: Math.min(Date.now(), (claims.auth_time ?? 0) * 1000) }),
     };
   };
 
@@ -189,6 +191,10 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
     if (session?.id !== sessionId) {
       onFailure('other_session');
       return refuseLogin(c, 403, 'You signed out or changed accounts in the meantime. Start again from your account page.');
+    }
+    if (!isRecent(session)) {
+      onFailure('expired');
+      return refuseLogin(c, 403, 'It took too long. Start again from your account page.');
     }
     const result = await addLogin(db, session.userId, provider.key, identity);
     if (result === 'taken') {
@@ -294,7 +300,8 @@ export function signInRoutes({ db, allowNewHouseholds, settings, splash, onFailu
       await inHousehold(login.household, () => db.announce(''));
       keepHousehold(c, login.household);
     }
-    return c.redirect(attempt.returnTo);
+    const isFresh = identity.signedInAt === undefined || isRecent({ signedInAt: identity.signedInAt });
+    return c.redirect(attempt.returnTo === CONFIRMED && !isFresh ? '/account?login=remembered' : attempt.returnTo);
   };
 
   const app = new Hono<SignInEnv>();

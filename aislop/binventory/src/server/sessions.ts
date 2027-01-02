@@ -22,7 +22,7 @@ export interface ActiveSession {
 
 export const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 export const sessionCookie = (token: string) => `${SESSION_COOKIE}=${token}`;
-export const isRecent = (session: ActiveSession, now = Date.now()) => now - session.signedInAt < RECENT_MILLISECONDS;
+export const isRecent = (session: Pick<ActiveSession, 'signedInAt'>, now = Date.now()) => now - session.signedInAt < RECENT_MILLISECONDS;
 
 export async function createSession(db: Queries, loginId: number, now = Date.now(), signedInAt = now): Promise<string> {
   const token = randomBytes(32).toString('base64url');

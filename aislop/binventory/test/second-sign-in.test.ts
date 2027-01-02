@@ -1,5 +1,6 @@
 import type { JWTPayload } from 'jose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startHousehold } from '../src/server/households.js';
 import { createSession } from '../src/server/sessions.js';
 import { GOOGLE, readSignInSettings } from '../src/server/settings.js';
 import { approveEmail } from '../src/server/users.js';
@@ -164,6 +165,15 @@ describe('a linked service', () => {
     expect(await providersOf(browser)).toEqual(['Main', 'Other']);
   });
 
+  it('is not linked when the last sign-in is too old by the time of the answer', async () => {
+    const browser = await open();
+    await browser.signIn(EMAIL, withMain);
+    const callback = await browser.approve(await browser.askToAdd('other'), SECOND);
+    await makeOld(browser);
+    expect((await browser.visit(callback)).status).toBe(403);
+    expect(await providersOf(browser)).toEqual(['Main']);
+  });
+
   it('is not linked by an answer that another service gave', async () => {
     const browser = await open();
     await browser.signIn(EMAIL, withMain);
@@ -200,6 +210,10 @@ describe('removing a login', () => {
     const authorize = await browser.begin(location);
     expect(authorize.searchParams.get('max_age')).toBe('60');
     await browser.visit(await browser.approve(authorize, SECOND));
+    expect((await remove(browser, logins[0]!.id)).status).toBe(200);
+    expect(landed(await browser.visit(await browser.approve(await browser.begin(location), SECOND)))).toBe('/account?login=remembered');
+    browser.other.tampering.claims = { ...UNVERIFIED, auth_time: undefined };
+    expect(landed(await browser.signIn(SECOND, location))).toBe('/account?login=remembered');
     expect((await remove(browser, logins[0]!.id)).status).toBe(200);
     browser.other.tampering.claims = at(5);
     await browser.signIn(SECOND, location);
@@ -341,14 +355,13 @@ describe('an invite', () => {
 
   it.skipIf(!SERVER)('takes a known person into another household without a verified address', async () => {
     const browser = await linked();
-    await running.db.run("INSERT INTO households (id, name, created_at, country) VALUES (2, 'Elm Street', 0, 'Canada')");
-    await running.db.run("INSERT INTO users (name, created_at) VALUES ('friend', 0)");
-    await running.db.run("INSERT INTO members (household_id, user_id, role, joined_at) SELECT 2, id, 'owner', 0 FROM users WHERE name = 'friend'");
+    const friend = await running.db.first<{ id: number }>("INSERT INTO users (name, created_at) VALUES ('friend', 0) RETURNING id");
+    const home = await startHousehold(running.db, 'Elm Street', friend!.id);
     const invite = await create();
-    await running.db.run("UPDATE invites SET household_id = 2, created_by = (SELECT id FROM users WHERE name = 'friend') WHERE id = ?", invite.id);
+    await running.db.run('UPDATE invites SET household_id = ?, created_by = ? WHERE id = ?', home, friend!.id, invite.id);
     await browser.call('POST', '/auth/sign-out');
     expect((await accept(browser, invite.code, SECOND)).status).toBe(302);
-    expect(await running.db.all('SELECT household_id AS home FROM members WHERE user_id = 1 ORDER BY household_id')).toEqual([{ home: 1 }, { home: 2 }]);
+    expect(await running.db.all('SELECT household_id AS home FROM members WHERE user_id = 1 ORDER BY household_id')).toEqual([{ home: 1 }, { home }]);
   });
 });
 

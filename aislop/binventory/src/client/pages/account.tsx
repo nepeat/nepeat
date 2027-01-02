@@ -51,7 +51,7 @@ export function AccountPage({ outcome }: { outcome: string | null }) {
         <a class="button link" href="/about" target="_blank" rel="noreferrer">About binventory</a>
       </div>
       {notice && <Notice tone="good">{notice}</Notice>}
-      <Problem text={actionError} />
+      <Problem text={actionError ?? (outcome === 'remembered' ? 'That service did not ask you to sign in again. Sign in with another login first.' : undefined)} />
       <Problem text={catError} />
       {cat !== undefined && <Gamification class="cat-check" checked={preference ?? !!cat} disabled={busy || preference !== undefined}
         onChange={(gamification) => {
