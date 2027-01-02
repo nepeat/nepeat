@@ -12,6 +12,7 @@ import { More } from '../pages.js';
 import { AssistantsSection } from '../pages/assistants.js';
 import { HomeReminders } from '../pages/home.js';
 import { HouseholdSection, InviteList } from '../pages/household.js';
+import { OwnSignIn } from '../pages/household-sign-in.js';
 import { WaitingInvoices } from '../pages/invoice.js';
 import { LoanList } from '../pages/loans.js';
 import { OrderList } from '../pages/orders.js';
@@ -169,6 +170,7 @@ export const Cards = () => (
     <Block name="Manuals still here"><ManualReminder links={{ manuals: [manual] }} /></Block>
     <Block name="Finished pick list"><FinishedPicks list={PICKS} /></Block>
     <Block name="Space"><HouseholdSection /></Block>
+    <Block name="Own sign-in"><OwnSignIn /></Block>
     <Block name="Assistants"><AssistantsSection /></Block>
     <Block name="Section"><Section title="Contents" action={<a href="/stow">Stow here</a>}><p class="empty">Nothing in here yet.</p></Section></Block>
   </>

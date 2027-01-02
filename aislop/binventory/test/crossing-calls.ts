@@ -209,12 +209,18 @@ export function calls(a: Home, o: Home): Call[] {
     on('POST /oauth/answer', '/oauth/answer', { ticket: 'a'.repeat(43), allow: null }),
     on('GET /oauth/authorize', '/oauth/authorize?x=1'),
     on('POST /auth/add-login', '/auth/add-login', { provider: 'none' }),
+    on('POST /auth/test-provider', '/auth/test-provider', { household: o.household }),
+    on('GET /api/household/sign-in', '/api/household/sign-in'),
+    on('PUT /api/household/sign-in', '/api/household/sign-in', { name: 'Own', issuer: 'https://auth.example.org/', clientId: 'inventory', secret: 'invented' }),
+    on('POST /api/household/sign-in/on', '/api/household/sign-in/on'),
+    on('POST /api/household/sign-in/off', '/api/household/sign-in/off'),
+    on('DELETE /api/household/sign-in', '/api/household/sign-in'),
   ];
 }
 export const OPEN = [
   'GET /about',
   'GET /.well-known/oauth-authorization-server', 'GET /.well-known/oauth-protected-resource', 'GET /.well-known/oauth-protected-resource/mcp', 'GET /healthz', 'GET /readyz', 'GET /icon.svg', 'GET /apple-touch-icon.png',
-  'GET /manifest.webmanifest', 'GET /assets/*', 'GET /splash/:file{[\\w-]+\\.(js|svg|woff2)}', 'GET /auth/sign-in', 'GET /auth/invite', 'POST /auth/invite', 'GET /auth/callback', 'POST /auth/sign-out', 'POST /oauth/register', 'POST /oauth/token',
+  'GET /manifest.webmanifest', 'GET /assets/*', 'GET /splash/:file{[\\w-]+\\.(js|svg|woff2)}', 'GET /auth/sign-in', 'GET /auth/invite', 'POST /auth/invite', 'GET /auth/callback', 'GET /auth/callback/home/:household{[1-9]\\d{0,8}}', 'GET /auth/home/:address', 'POST /auth/home/:address', 'POST /auth/sign-out', 'POST /oauth/register', 'POST /oauth/token',
   'POST /api/daemon/challenge', 'POST /api/daemon/pair', 'POST /api/daemon/token',
 ];
 /** Tried below in a way of their own. */
@@ -222,7 +228,7 @@ export const APART = [
   'GET /admin', 'GET /admin/households', 'GET /admin/people', 'GET /admin/invite-codes', 'GET /admin/ux-preview', 'GET /admin/ux-preview/game',
   'GET /api/admin', 'GET /api/admin/build', 'GET /api/admin/people', 'GET /api/admin/invites',
   'GET /api/admin/invalid-codes', 'POST /api/admin/invites',
-  'DELETE /api/admin/invites/:id', 'PUT /api/admin/homes/:id/premium', 'PUT /api/admin/homes/:id',
+  'DELETE /api/admin/invites/:id', 'PUT /api/admin/homes/:id/premium', 'PUT /api/admin/homes/:id/sign-in', 'PUT /api/admin/homes/:id',
   'ALL /mcp', 'GET /api/changes', 'GET /api/print/socket', 'POST /api/daemon/poll', 'POST /api/daemon/status',
   'POST /api/daemon/result', 'POST /api/daemon/zebra/poll', 'POST /api/daemon/zebra/result', 'PUT /mcp/photo',
 ];
