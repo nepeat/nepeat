@@ -52,10 +52,20 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nepeat.sugar.tests
+  SugarUITests:
+    platform: iOS
+    type: bundle.ui-testing
+    sources: [UITests]
+    dependencies:
+      - target: Sugar
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nepeat.sugar.uitests
 schemes:
   Sugar:
     build:
       targets:
         Sugar: all
+        SugarUITests: [test]
     test:
-      targets: [SugarTests]
+      targets: [SugarTests, SugarUITests]

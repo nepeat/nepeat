@@ -266,7 +266,7 @@ struct Dashboard: View {
           Graph(model: model)
         } else {
           Graph(model: model).containerRelativeFrame(.vertical) { height, _ in
-            min(340, max(180, height - 520))
+            min(340, max(typeSize.isAccessibilitySize ? 260 : 180, height - 520))
           }
         }
         windowPicker
@@ -389,6 +389,7 @@ struct Graph: View {
   let model: Model
   @State private var selection: Date?
   @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .headline) private var labelSpace: CGFloat = 40
   var body: some View {
     let start = Date(timeIntervalSince1970: Double(model.now - model.window.seconds))
     let end = Date(timeIntervalSince1970: Double(model.now))
@@ -402,65 +403,80 @@ struct Graph: View {
     if model.points.isEmpty {
       emptyGraph
     } else {
-      Chart {
-        RectangleMark(
-          yStart: .value("Range low", model.range.low), yEnd: .value("Range high", model.range.high)
-        )
-        .foregroundStyle(Color.leaf.opacity(0.07))
-        ForEach(model.points) { reading in
-          AreaMark(
-            x: .value("Time", reading.date), yStart: .value("Base", low),
-            yEnd: .value("Glucose", Double(reading.valueMgdl))
-          )
-          .foregroundStyle(
-            LinearGradient(
-              colors: [Color.leaf.opacity(0.23), Color.leaf.opacity(0.01)],
-              startPoint: .top, endPoint: .bottom))
-          LineMark(x: .value("Time", reading.date), y: .value("Glucose", Double(reading.valueMgdl)))
+      GeometryReader { geometry in
+        Chart {
+          if model.range.low < high, model.range.high > low {
+            RectangleMark(
+              yStart: .value("Range low", max(low, model.range.low)),
+              yEnd: .value("Range high", min(high, model.range.high))
+            )
+            .foregroundStyle(Color.leaf.opacity(0.07))
+          }
+          ForEach(model.points) { reading in
+            AreaMark(
+              x: .value("Time", reading.date), yStart: .value("Base", low),
+              yEnd: .value("Glucose", Double(reading.valueMgdl))
+            )
+            .foregroundStyle(
+              LinearGradient(
+                colors: [Color.leaf.opacity(0.23), Color.leaf.opacity(0.01)],
+                startPoint: .top, endPoint: .bottom))
+            LineMark(
+              x: .value("Time", reading.date), y: .value("Glucose", Double(reading.valueMgdl))
+            )
             .foregroundStyle(Color.leaf).lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
-        }
-        if let point = selected ?? model.points.last {
-          PointMark(x: .value("Time", point.date), y: .value("Glucose", Double(point.valueMgdl)))
-            .symbol {
-              Circle().fill(Color.gold).stroke(Color.ink, lineWidth: 2).frame(width: 10, height: 10)
-            }
-        }
-        if let selected {
-          RuleMark(x: .value("Selected", selected.date)).foregroundStyle(Color.quiet)
-            .annotation(
-              position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
-            ) {
-              Text(
-                "\(selected.displayValue) · \(selected.date.formatted(date: .abbreviated, time: .shortened))"
-              )
-              .font(.caption.bold()).padding(6).background(Color.surface, in: Capsule())
-            }
-        }
-      }
-      .chartXScale(domain: start...end)
-      .chartYScale(domain: low...high)
-      .chartPlotStyle { plot in
-        plot.padding(.trailing, 10).clipped()
-      }
-      .chartYAxis {
-        AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
-          AxisGridLine(stroke: StrokeStyle(dash: [3, 4]))
-          AxisValueLabel()
-        }
-      }
-      .chartXAxis {
-        AxisMarks(values: xAxisValues(start: start)) { value in
-          AxisValueLabel {
-            if let date = value.as(Date.self) {
-              Text(
-                model.window.seconds > 86400
-                  ? date.formatted(.dateTime.month(.abbreviated).day())
-                  : date.formatted(date: .omitted, time: .shortened))
-            }
+          }
+          if let selected {
+            RuleMark(x: .value("Selected", selected.date)).foregroundStyle(Color.quiet)
+              .annotation(
+                position: .top, spacing: 6,
+                overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+              ) {
+                let value = Text(selected.displayValue).font(.headline.bold().monospacedDigit())
+                let time = Text(selected.date, format: timestamp).font(.subheadline.weight(.medium))
+                Text("\(value)  \(time)")
+                  .lineLimit(1).minimumScaleFactor(0.6)
+                  .foregroundStyle(Color.inkOnGold).padding(.horizontal, 12).padding(.vertical, 5)
+                  .background(Color.gold, in: Capsule())
+                  .frame(maxWidth: geometry.size.width)
+              }
+          }
+          if let point = selected ?? model.points.last {
+            PointMark(x: .value("Time", point.date), y: .value("Glucose", Double(point.valueMgdl)))
+              .symbol {
+                Circle().fill(Color.gold).stroke(Color.ink, lineWidth: 2).frame(
+                  width: 10, height: 10)
+              }
           }
         }
-      }.chartXSelection(value: $selection)
+        .chartXScale(domain: start...end)
+        .chartYScale(domain: low...high)
+        .chartYAxis {
+          AxisMarks(position: .leading, values: .automatic(desiredCount: typeSize.isAccessibilitySize ? 2 : 4)) { _ in
+            AxisGridLine(stroke: StrokeStyle(dash: [3, 4]))
+            AxisValueLabel()
+          }
+        }
+        .chartXAxis {
+          AxisMarks(values: xAxisValues(start: start)) { value in
+            AxisValueLabel {
+              if let date = value.as(Date.self) {
+                Text(
+                  model.window.seconds > 86400
+                    ? date.formatted(.dateTime.month(.abbreviated).day())
+                    : date.formatted(date: .omitted, time: .shortened))
+              }
+            }
+          }
+        }.chartXSelection(value: $selection)
+      }
+      .padding(.top, labelSpace).padding(.trailing, 10)
     }
+  }
+
+  private var timestamp: Date.FormatStyle {
+    let time = Date.FormatStyle.dateTime.hour().minute()
+    return model.window.seconds >= 86400 ? time.month(.abbreviated).day() : time
   }
 
   /// Two time labels at large text sizes so they do not overlap.
